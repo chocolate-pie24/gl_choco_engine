@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-10-05
+最終更新: 2026-11-29
 状態: Accepted / Project-wide Boundary Model
 
 ## 1. 文書の位置づけ
@@ -40,7 +40,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 本書は、個々のAPIでcanonical validatorをいつ実行するか、DEBUG / TEST / RELEASEごとのvalidation depth、`DATA_CORRUPTED`後のcleanup規則、FATAL / DEGRADED等のsystem state transitionを直接規定しない。
 
-validation固有の実行規則とresult classificationの正本は`validation_policy.md`とする。module固有のownership、lifetime、representation、validationは各header / sourceのModule Boundary Contract、Module Internal Contract、Module Validation Policy、API-specific Validation Policyで定義する。
+validation固有の実行規則とresult classificationの正本は`validation_policy.md`とする。Memory Domainのarchitecture、allocation authority、ownershipの詳細は`memory_model.md`を正本とする。module固有の公開API contractはheaderのDoxygen、内部representation、invariant、実際のvalidation処理は最新のsource codeを参照する。Documentationの記述方針は`documentation_guide.md`および`validation_policy.md`に従う。
 
 本書は、layer architectureとも独立した軸である。layerはdependency / responsibilityの配置を説明し、Boundary Modelはtrust / authority / ownership / integrityの切り替わりを説明する。
 
@@ -260,7 +260,7 @@ external stream stateの変化やI/O failureを、GLCE wrapperのcanonical corru
 
 ### 5.6 Memory Input Boundary
 
-`engine/memory`以下はEngine内部private domainであり、Application APIではない。
+`engine/memory`はEngineの基盤domainである。CPU Allocatorの公開APIと、内部allocation mechanismであるLow-level AllocatorおよびGPU Allocatorの内部APIを区別する。Directory配置やheader上の型の可視性だけで、allocator-managed stateをApplication-controlled inputとは分類しない。
 
 そのため、`free_list_allocator_t`や`linear_allocator_t`等のrepresentationが内部header上で可視であることは、Application-controlled public valueであることを意味しない。
 
@@ -278,6 +278,8 @@ allocator-managed state
 - initialize済みallocator state、metadata、pool relation等のestablished internal state
 
 前者のinvalidityと後者のintegrity failureは同じものとして扱わない。
+
+GPU Allocatorでは、callerから渡されるcapacity、size、alignment、rollback point等のrequestと、成立済みの論理Range管理stateを同様に区別する。GPU AllocatorはGPU Buffer上の論理Rangeのauthorityを持つが、実GPU StorageやGPU Commandの実行状態のauthorityではない。GPU Bufferの利用・lifetime管理は対応するBuffer ManagerとRenderer Backendの責務とし、実StorageおよびCommandの状態はGraphics API / driver側のauthorityに属する。詳細は`memory_model.md`を参照する。
 
 ---
 
@@ -307,9 +309,10 @@ Engine-controlled state
 |---|---|---|---|---|
 | Platform System | Application-supplied platform config / request | Platform-owned runtime state | invalid caller inputとしてreject | Platform internal state corruption候補 |
 | Renderer / Renderer Frontend相当 | renderer config、camera / matrix / resource request等 | Renderer-owned runtime state / resource relation | argument / operation contractに応じてreject | Renderer-owned established state corruption候補 |
-| Event System | Application / orchestration側request | Engine event state / published view backing state | invalid requestとしてreject | Event System internal state corruption候補 |
 | Camera / Camera Registry | config、keybind、camera operation request | camera / registry-owned state | invalid input / bad operationとしてreject | established camera / registry state corruption候補 |
 | Resource creation APIs | config / descriptor / value metadata | opaque resource object | input validity failureとしてreject | constructed / established resource state corruption候補 |
+
+独立したEngine Event Systemは廃止済みである。Platform Systemが自身のEvent Storageを所有し、`platform_event_view_t`を公開する。ApplicationはそのViewをBorrowし、必要なEvent Sourceの統合とConsumerへの提供を担当する。Application固有のEvent IntegrationをEngine-owned event stateとして扱わない。詳細は`design_decisions.md`の2026-11-19「Event Integration Architecture — Event Systemの撤去」を参照する。
 
 ### 6.3 Core Rule: caller-controlled input vs established internal state
 
@@ -344,7 +347,7 @@ opaque object  → DATA_CORRUPTED
 - そのstateが正規lifecycleを通して成立済みか。
 - そのstateのintegrityを誰が保証するcontractになっているか。
 
-例えば`engine/memory`配下のallocator structはinternal header上でfieldが見えていても、Engine内部private module stateとして扱う。
+例えば`engine/memory`配下のlow-level allocator structはinternal header上でfieldが見えていても、正規のinitialize後は成立済みのmodule-managed stateとして扱う。
 
 ### 6.5 Caller-Controlled Input
 
@@ -408,11 +411,11 @@ Internal Integrity Boundary Ownerは、自身のowned stateについてauthority
 |---|---|---|---|---|
 | Resource Registry | registry table、resource identity、registration relation、count / capacity | resource / registration request | argument / operation contractに応じてreject | registry internal relation / metadataのintegrity failure |
 | Resource / Shader | resource lifecycle、shader-owned CPU/GPU relation | config、geometry / texture reference、update request | input / operation-specific failure | established resource / shader stateのintegrity failure |
-| Event System | event aggregation state、buffer / published view relation | Platform由来event representation | update / input failureとして処理 | Event System-owned state / relationのintegrity failure |
+| Platform System | Platform-owned event storage、snapshot / published view relation | OS / Window System由来のevent fact | outside failureとして扱い、必要に応じてreject / contain | Platform-owned state / relationのintegrity failure |
 | Camera Registry | registered camera identity、registration relation | camera object / registration request | input / bad operationとしてreject | registry internal relation / metadataのintegrity failure |
 | Containers | queue / string objectとowned storage | operation argument / source data | input contractに応じてreject | established container state / owned storage relationのintegrity failure |
 | Geometry / Texture Resource | owned CPU resource / metadata / storage relation | source value / descriptor / candidate data | input validity failureとしてreject | established resource stateのintegrity failure |
-| Memory Allocator | allocator metadata、pool relation、allocation state | allocation / free / rollback request | request contractに応じてreject | allocator-managed stateのintegrity failure |
+| Memory Allocator | allocator metadata、CPU poolまたはGPU論理Rangeの管理state | allocation / free / rollback等のrequest | request contractに応じてreject | allocator-managed stateのintegrity failure |
 
 ### 7.3 Owner Responsibility
 
@@ -430,6 +433,8 @@ Internal Integrity Boundary Ownerは、少なくとも次についてauthority�
 - deep validationをRELEASE_BUILDで常時実行すること
 - lower moduleのstateを重複validationすること
 - system-wide FATAL / DEGRADED stateを直接決定すること
+
+Objectのlifetime ownerと、そのObjectのallocation方式や内部representationを管理するModuleは必ずしも同一ではない。上位Moduleは自身のownership relationについてauthorityを維持しつつ、下位Moduleのallocation方式や内部validityの定義に依存しない。具体的なvalidatorの責務分離と検査方法は`validation_policy.md`を正本とする。
 
 ### 7.4 Lower module resultとの関係
 
@@ -524,7 +529,7 @@ Boundary Modelはdependency layerとは別軸である。
 Application Layer
         ↓
 Subsystem Layer
-    Platform / Renderer / Camera / Event
+    Platform / Renderer / Camera
         ↓
 Resource Layer
     Texture / Geometry / Shader / Registry
@@ -613,22 +618,22 @@ boundary_model.md
     ↓
 project-wide boundary / trust / authority / integrity model
 
-module header
+module header / API Doxygen
     ↓
-Module Boundary Contract
+public API contract / ownership / lifetime
+    success and failure guarantees
 
 module source
     ↓
-Module Internal Contract
-    ↓
-Module Validation Policy
-    ↓
-API-specific Validation Policy
+internal representation / invariant
+    actual validation / state transition / cleanup
 ```
 
 本書は個別moduleのcontractを置き換えない。
 
-各moduleでは、本書のBoundary categoryを必要に応じて参照しつつ、実際のownership、lifetime、validation、result、cleanup behaviorをmodule固有のcontractとして定義する。
+各moduleでは、本書のBoundary categoryを必要に応じて参照しつつ、利用者が守るべき入力契約、ownership、lifetime、および成功時・失敗時の保証をheaderのDoxygenで示す。内部validationの実行位置、検査順序、depth、private helperへの委譲等は最新のsource codeを正本とし、実装から読み取れない非自明な意図は必要に応じて該当箇所の近くに記述する。
+
+Module Boundary Contract、Module Internal Contract、Module Validation Policy、API-specific Validation Policyを独立したdocumentation blockとして設けることは要求しない。これは記述形式の変更であり、Boundaryそのものやmodule固有のcontract、validationの実行規則を廃止するものではない。詳細は`validation_policy.md` Section 1.1および`documentation_guide.md`を参照する。
 
 ---
 

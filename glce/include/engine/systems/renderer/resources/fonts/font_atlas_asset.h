@@ -23,7 +23,7 @@ typedef struct font_atlas_asset {
     uint32_t first_character;
     uint32_t last_character;
 
-    int32_t advance_x;
+    int32_t advance_x;  // 次の文字までの距離
     int32_t line_height;
 
     const uint8_t* pixels;

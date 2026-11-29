@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-11-27
+最終更新: 2026-11-29
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -1516,7 +1516,8 @@ Free List Allocator自身をheap allocationで生成すると、そのheap alloc
 
 ## Decision: メモリ管理基盤を役割別Allocatorで構成し、engine/memory配下へ集約する
 
-**Status:** Accepted
+**Status:** Accepted  
+**Update (2026-11-29):** 役割別Allocatorと独立Memory Domainの方針は維持する。General / Subsystem / Frame Allocatorは実装済みで、`engine/memory/cpu_allocators/`へ移動した。`low_level_allocators/`は維持し、GPU論理Range管理は`gpu_allocators/`へ分離した。以下のDirectory図、Frame Allocatorの導入予定およびOwnership例は当時の記録である。現行構造は2026-11-29「Memory DomainをCPU Allocator・GPU Allocator・Low-level Allocatorに分離する」および`memory_model.md`を参照する。  
 **Date:** 2026-09-22
 **Scope:** Memory Management / Allocator Architecture / Module Ownership / Directory Structure
 
@@ -3974,6 +3975,7 @@ Material Configurationの`ambient`省略時のデフォルト`diffuse * 0.1f`、
 ## Decision: Renderer専用ResourceをRenderer Domainへ統合し、Range AllocatorをMemory Domainへ移動する
 
 **Status:** Partially Superseded（Directory統合は実装済み。Resource Domainの将来の配置方針を変更。Range Allocatorの移動は維持）  
+**Update (2026-11-29):** Range AllocatorのMemory Domainへの配置は維持するが、現行の配置は`engine/memory/gpu_allocators/range_allocator/`へ変更した。以下の`low_level_allocators`への配置は当時の履歴とする。2026-11-29「Memory DomainをCPU Allocator・GPU Allocator・Low-level Allocatorに分離する」を参照する。  
 **Update (2026-11-26):** 当時のDirectory統合は実装済みであり、現行SourceもRenderer配下のResource Domainを維持している。一方、Resource DomainをSystemsから独立させる方向を決定した。実際の移動はText Rendering完了後とし、GPU依存Moduleを含む最終配置・Ownershipは別途設計する。2026-11-26「Resource DomainをSystemsから独立させる」を参照する。  
 **Date:** 2026-10-15  
 **Scope:** Renderer / Resource Domain / Directory Architecture / Memory Range Allocation
@@ -4176,6 +4178,7 @@ Shader別Meshを導入する際、既存`untextured_mesh_render_resource_draw()`
 ## Decision: Renderer Resource Directory Consolidationの実装完了とResource Core廃止に伴うResult Domain再編
 
 **Status:** Partially Superseded（Directory統合・Result Domain再編の実装履歴。Texture型の配置と将来のResource Domain配置を更新）  
+**Update (2026-11-29):** 項目3およびDirectory図の`range_allocator`は、現在`engine/memory/gpu_allocators/range_allocator/`に配置している。旧配置は当時の履歴とする。2026-11-29のMemory Domain分離Decisionを参照する。  
 **Update (2026-11-26):** 項目9のTexture Filter / Wrap設定型とValidatorは`renderer_backend/core/renderer_backend_texture_types.h/.c`へ移し、GPU Formatとともに`texture_gpu_config_t`として整理した。CPU側は`texture_cpu_pixel_layout_t`を`resources/textures/core/texture_cpu_resource_types.h/.c`へ置く。旧`texture_resource_info_t`は廃止した。Resource DomainのSystemsからの独立化はText Rendering完了後に行う。2026-11-26のTexture表現分離およびResource Domain独立のDecisionを参照する。旧Resource Core廃止とResult Domain分離は維持する。  
 **Date:** 2026-10-15  
 **Scope:** Renderer Resource / Directory Architecture / Geometry・Loader・Texture Result / Migration History
@@ -8452,6 +8455,7 @@ Font Catalogを自動生成する案では、ファイル名からFamily / Size�
 ## Decision: UI Text Meshを独立Vertical Sliceとし、Font GPU Textureを専用管理する
 
 **Status:** Accepted（独立Vertical Slice方針を維持。Font Registry / PipelineおよびText専用Shader / VAOの基本実装済み。Text Geometry / Draw経路の統合・Runtime Verificationは未完了）  
+**Update (2026-11-29):** Dynamic VBOにはFrame単位のLinear Allocationを採用し、`linear_range_allocator`および`linear_vbo_manager`を追加した。Text Geometryは文字列をBorrowするOpaque Object、Text MeshはDraw Range / Font ID / Colorを保持するValue Typeとする方針を確定した。Text Geometry / Meshの実装と描画経路への統合、Reset Authority、GPU Synchronizationは未完了である。2026-11-29のGPU Buffer AllocationおよびText Geometry / Mesh Lifetime分離Decisionを参照する。  
 **Update (2026-11-27 / F3):** `ui_text_mesh_shader`およびText専用VAOの基本実装が完了した。通常UIとのProgram / VAOの独立性に加え、Vertex型も独立させ、`ui_text_vertex_t`を採用した。ShaderはProgramとVAOを所有し、VBOおよびFont GPU Textureは所有しない。以下の旧UpdateにおけるText Shader未実装の記述は当時の履歴とする。2026-11-27「UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する」および「Font BitmapはGlyph Maskとして扱い、文字色をUniformで指定する」を参照する。Text Geometry、Dynamic VBO、Render Resource / Frontend統合、上位Ownerの具体化およびGPU Runtime Verificationは引き続き後続Workで扱う。  
 **Update (2026-11-27):** `font_pipeline`の実装が完了した。RegistryはAsset Pointer Identityに基づいてGPU Resourceを共有する。独立Text Sliceの方針は維持するが、Text Shader / Geometry / Renderer Frontend統合と上位Ownerの具体的な構成は未実装である。下記の2026-11-26 UpdateにおけるPipeline未実装の記述は当時の履歴とする。2026-11-27「Font Asset Identityの解決とRuntime Resource管理を分離する」を参照する。  
 **Update (2026-11-26):** 仮称`font_texture_cache`による独自管理案を、既存Resource Registryと同じReference Count方式の`font_registry`へ具体化した。静的CPU AssetはBorrow、GPU ResourceはRegistryが所有し、最後のReleaseで破棄する。通常Texture Registryとは独立した管理を維持する。以下のCache案・Entry管理未確定という記述は当時の履歴とし、2026-11-26「Font GPU Resourceの管理には既存Registry Architectureを適用する」を参照する。Text Sliceへの統合と`font_pipeline`は未実装。  
@@ -8741,6 +8745,7 @@ GLCEがBackend初期化とTexture Uploadを管理する現在の構造では、U
 ## Decision: Font GPU Resourceの管理には既存Registry Architectureを適用する
 
 **Status:** Partially Superseded（Registry管理方式は維持。Identity / Name Ownership / Pipelineの設計は2026-11-27 Decisionで更新）  
+**Update (2026-11-29):** GPU ResourceのAllocation方式を上位Registryへ漏らさない方針を、今回のLinear VBO Managerでも採用した。独立したObjectのAllocation方式を知るModule自身のValidatorで必要なAllocation Validityを検査し、上位ModuleはChild Validatorへ委譲する方向とする。Automatic Validationを全APIへ一律追加しない。既存Validatorの横断修正は後続Workとし、一般規則は`validation_policy.md`で扱う。以下のChoco Stringに関する記述は当時の実装状態を記録したものである。  
 **Update (2026-11-27):** Reference Count方式、固定Capacity、CPU AssetのBorrowとGPU ResourceのOwnは維持する。一方、Name + Cell DimensionsによるRegistry検索をAsset Pointer Identityへ変更し、Resource NameとChoco Stringへの依存を除去した。RegistryはAssetのFieldを参照しない。`font_pipeline`および`font_gpu_resource_destroy()`も実装済み。以下のName所有・寸法比較・Choco String検査・Pipeline未実装に関する本文は当時の履歴であり、現行IdentityとLifecycleの正本は2026-11-27「Font Asset Identityの解決とRuntime Resource管理を分離する」とする。  
 **Date:** 2026-11-26  
 **Scope:** Font Catalog / Font Registry / GPU Resource Ownership / Reference Rights / Validation Boundary
@@ -9205,6 +9210,7 @@ Positionは従来どおりfloat型を維持し、既存UI Shaderと同様のMode
 ## Decision: Font BitmapはGlyph Maskとして扱い、文字色をUniformで指定する
 
 **Status:** Accepted / Implemented（ShaderおよびColor設定APIの基本実装済み。描画Stateとの統合・Runtime Verificationは未完了）  
+**Update (2026-11-29):** 上位の文字色保持についてはText Meshの`color` Field（`vec4u8_t`）を採用する方針を確定した。Meshの実装、Draw単位でのUniform設定および描画State統合は後続Workで扱う。  
 **Date:** 2026-11-27  
 **Scope:** Text Rendering / Glyph Mask / Text Color / Shader Uniform / Resource Sharing
 
@@ -9285,3 +9291,308 @@ Text Color Uniform
 - 2026-11-27「UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する」
 - `font_text_rendering_spec.md`
 - `glce_font_text_rendering_workplan.md`
+---
+
+## Decision: Memory DomainをCPU Allocator・GPU Allocator・Low-level Allocatorに分離する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-11-29  
+**Scope:** Memory Architecture / Directory Structure / CPU and GPU Allocation / Ownership
+
+### Decision
+
+`engine/memory/`をEngine全体のMemory管理基盤として維持し、その内部を以下の3領域へ分離する。
+
+```text
+engine/memory/
+├── cpu_allocators/
+│   ├── general_allocator/
+│   ├── subsystem_allocator/
+│   └── frame_allocator/
+├── gpu_allocators/
+│   ├── range_allocator/
+│   └── linear_range_allocator/
+└── low_level_allocators/
+    ├── free_list_allocator/
+    └── linear_allocator/
+```
+
+- `cpu_allocators/`はCPU-side memoryの用途、lifetime、ownershipおよびaccountingを扱う上位Allocatorを配置する領域とする。
+- `low_level_allocators/`はcallerから供給された実Memory Poolを対象とするallocation mechanismの配置領域として維持する。General / Subsystem / Frame Allocatorが内部で利用する。
+- `gpu_allocators/`はGPU Buffer等を対象とした論理Byte Rangeのallocation mechanismを配置する領域とする。既存`range_allocator`をここへ移し、`linear_range_allocator`を追加する。
+
+GPU Allocatorという分類は、allocator objectやmetadataの格納先ではなく、管理対象を表す。GPU Allocator自身はCPU上で動作し、objectや必要な管理StorageをGeneral Allocatorから取得する。GPU Bufferの実体、Graphics API Handle、Vertex Data等は所有せず、Graphics APIやRenderer Backendにも依存しない。
+
+GPU Bufferの生成・転送・破棄はRenderer側のBuffer ManagerとRenderer Backendが担当する。Memory Domainへの配置はGPU Resource Ownershipの移管を意味しない。
+
+### Context
+
+Text Renderingの設計では、毎Frame変化し得る文字列からVertex Dataを生成し、Dynamic VBOへ転送する方針を採用した。既存の`range_allocator`は異なるlifetimeのAllocationを個別に解放するためのmechanismであるが、Frame単位で一括して破棄可能なRangeにはLinear Allocationが適していると判断した。
+
+当初は既存`vbo_manager`を用いてText Renderingを実装し、Linear方式のVBO Managerを後で追加することも考えられた。しかし、後からAllocation Strategyを変更すると、Text Meshの参照表現、Resource Lifetime、Resetの責務等にも変更が及ぶ可能性がある。そのため今回のText Rendering Workの中でLinear Range AllocatorとLinear VBO Managerまで実装することとした。
+
+CPU側には既に`linear_allocator`が存在する。しかし、これは実Memory PoolとPointerを扱い、CPU-sideの固定Alignment契約を持つ。GPU側で必要なのはByte OffsetとCapacityによる論理Rangeの管理であり、CPU Pointerの演算やMemory Pool自体を要求する必要はない。既存`range_allocator`も同じ論理Rangeを管理するため、二つをGPU Allocatorとしてまとめることとした。
+
+Directory構成の検討では、CPU側のallocation mechanismまで`cpu_allocators/`の下に含める案も考えられたが、既存`low_level_allocators/`を維持し、General / Subsystem / Frame Allocatorだけを`cpu_allocators/`へ移す構成を採用した。これにより、CPU側の用途・lifetimeを扱う上位Allocatorと、その実装に利用するlow-level mechanismの区別を維持する。
+
+### Rationale
+
+- 管理対象が実CPU Memoryなのか、GPU Buffer上の論理RangeなのかをDirectoryから読み取れる。
+- CPU側のPointer / 固定Alignment契約をGPU側の論理Offset管理へ持ち込まずに済む。
+- Free List方式とLinear方式のGPU Range管理を同じ領域で扱いつつ、RendererやGraphics APIへの依存を生じさせない。
+- GPU Allocator自身のCPU Storageと、管理対象となるGPU Buffer Storageのownershipを区別できる。
+- CPU側の上位Allocatorとlow-level mechanismの既存の責務分離を維持できる。
+
+### Rejected Alternatives
+
+- GPU Range Allocatorを引き続き`low_level_allocators/`へ配置する。CPU Memory Poolを扱う既存mechanismと管理対象の異なるGPU Range管理を明示的に分離する方針とした。
+- GPU Range AllocatorをRenderer内へ戻す。論理Rangeの割当にはGraphics APIやRendererのSemanticが不要であるため採用しない。
+- CPUの`linear_allocator`をそのままGPU Rangeへ使用する。実Memory Pool、PointerおよびCPU Alignmentに関する契約が異なるため採用しない。
+- CPU / GPUの全Allocatorを共通Interfaceやvtableへ統合する。現在の具体的利用関係はそのような抽象化を必要としない。
+
+### Consequences
+
+- 既存`range_allocator`のModule / API名と個別Allocation方式は維持する。Directory移動だけを理由に既存VBO Managerのallocation semanticsを変更しない。
+- General / Subsystem / Frame Allocatorの配置を`cpu_allocators/`へ更新する。既存のCPU-side ownership、accounting、low-level allocatorへの依存は維持する。
+- `engine/memory`をallocation-level validationのtrust rootとする既存方針を維持する。ただしCPU Storageのliveness、GPU論理Rangeの整合性、およびGraphics APIが管理する実Bufferの状態を同一の保証として扱わない。
+- Memory Architectureの現行モデルは`memory_model.md`を正本とし、個別API契約は各header / sourceを参照する。
+
+### Revisit Conditions
+
+- GPU以外にも論理Range Allocatorを使用する具体的なDomainが生じ、現在の分類が実態と合わなくなった場合。
+- GPU Buffer以外のStorageや異なるdevice memory modelへの対応により、現在のownership / allocation boundaryの再設計が必要になった場合。
+- CPU / GPU間で実際に共通のcontractが成立し、独立Moduleを維持するより共通化する方が複雑性を低減できる場合。
+
+### Related Decisions / Documents
+
+- 2026-09-22「メモリ管理基盤を役割別Allocatorで構成し、engine/memory配下へ集約する」
+- 2026-10-15「Renderer専用ResourceをRenderer Domainへ統合し、Range AllocatorをMemory Domainへ移動する」
+- `memory_model.md`
+- `font_text_rendering_spec.md`
+
+---
+
+## Decision: GPU BufferのAllocation StrategyをResource Lifetimeに応じて選択する
+
+**Status:** Accepted / Implemented（AllocatorとVBO Managerの実装段階。Text Renderingへの統合・Runtime Verificationは未完了）  
+**Date:** 2026-11-29  
+**Scope:** GPU Range Allocation / VBO Manager / Frame Lifetime / Rollback / Ownership
+
+### Decision
+
+既存の`vbo_manager`と`range_allocator`を維持し、Linear方式を使用する`linear_vbo_manager`と`linear_range_allocator`を独立Moduleとして追加する。
+
+```text
+個別Lifetimeの管理
+    vbo_manager
+        └── range_allocator
+            allocate / individual free
+
+共通Lifetimeの管理
+    linear_vbo_manager
+        └── linear_range_allocator
+            allocate / reset / rollback
+```
+
+Text RenderingのVertex DataにはFrame単位のGPU Range Allocationを採用する。Frameを跨ぐ長寿命VBO Objectのlifetimeと、そのVBO内に確保したVertex Rangeのlifetimeは別である。Linear VBO Manager自身を毎Frame生成・破棄することは要求しない。
+
+### Context — なぜLinear Allocationを今回導入するのか
+
+従来のGeometryはRegistryに登録され、異なる時点でimport / releaseされる。個別解放が必要なため、Free List方式のRange Allocatorが適している。
+
+一方、Text Renderingでは表示文字列の変化に応じてVertex Dataを生成・転送する。永続的なGeometry Identityや個別のRange解放を必要としないFrame-localな描画データについて、既存Range Allocatorの探索、Split、Coalesceおよび個別Allocation管理を利用する必要はない。
+
+Linear方式であればAllocationはAlignment計算、Capacity確認、Head更新で成立し、ResetもHeadを先頭へ戻すだけで成立する。Allocation mechanismの処理量は個別Allocation数に依存しない。これはAllocator本体の通常処理についての性質であり、DEBUG / TESTの診断検査やGPU Upload、同期を含む描画全体の実測性能を保証するものではない。
+
+当初はLinear方式の導入をText Rendering完成後に延期する案もあったが、一時的なFree List方式に合わせてText Renderingを構築し後から変更するより、今回必要なAllocation Strategyを先に整備する方が手戻りを減らせると判断した。
+
+### Linear Range Allocator
+
+主要な内部stateは`capacity`と`head_offset`であり、`capacity`は生成後に変更しない。
+
+Allocationでは要求された2の累乗Alignmentに従って現在のHeadを切り上げ、要求Sizeと加算時のOverflowおよびCapacityを確認してからHeadを更新する。返却値はByte Offsetであり、要求Size自体をAlignmentの整数倍へ丸める方式ではない。Alignment Paddingも消費Rangeに含まれる。
+
+Individual freeやper-allocation metadata、Allocation Identityは持たない。ResetではHeadを0へ戻す。RollbackはCaller-ownedな次のSnapshotを使用する。
+
+```c
+typedef struct linear_range_allocator_rollback_point {
+    size_t offset;
+} linear_range_allocator_rollback_point_t;
+```
+
+Rollback時はSnapshotのOffsetが現在のHead以下であることを確認し、Headのみを復元する。同じ位置へのRollbackも許容する。
+
+当初はRollback Pointに`capacity`を保持し、それも復元する案を検討した。しかしCapacityはAllocatorのlifetime中不変であり、別AllocatorのSnapshotによってCapacityが変更されるとVBO容量とのRelationを壊し得る。Capacityは復元対象から除外した。
+
+AllocatorへのPointerをRollback Pointに保持し、取得元のIdentityを検査する案も検討したが、今回はOffsetのみの表現を選択した。IdentityやGenerationの追跡は行わず、次をCaller Contractとする。
+
+- 同一Allocatorから取得したRollback Pointを使用する。
+- Resetを跨いで使用せず、先行Rollbackによって無効化されたPointを再使用しない。
+- Pointの内容をCallerが任意に変更しない。
+- Rollbackで無効になったRangeを以降使用しない。
+
+現在のHeadとの大小関係の検査は、Pointの出所やhistorical livenessを証明するものではない。
+
+### Linear VBO Manager
+
+Linear VBO ManagerはBackend ContextをBorrowし、ConfigをValue Copyし、Linear Range AllocatorとRenderer Backend VBOをOwnする。既存`vbo_manager`と同じBuffer Manager Domainに属し、共通Result型を利用するが、両者の共通interfaceやvtableは設けない。
+
+Configは`vbo_size`、`base_align`、`buffer_usage`を保持し、個別Allocation数の上限は設けない。Manager側でAlignmentを固定し、書込みSizeを`base_align`の整数倍に制約する。これにより通常の連続WriteでAlignment Paddingを必要としない構造を維持する。
+
+`write()`はVertex Dataを転送し、成功時にByte Offsetを返す。Vertex型やStride、`draw_range_t`への変換はManagerの責務に含めない。同一Vertex型専用BufferにおけるStrideとの整合は上位Moduleが保証する。
+
+Write前にRollback Pointを取得し、Allocation、Bind、Subload、Unbindを行う。Allocation後にRecoverable Failureが発生した場合は、Manager自身がAllocation状態をRollbackし、必要に応じてBinding状態を復旧する。成功時だけOffsetをOutputする。
+
+途中までAllocationされたかどうかを`out_allocated_`等でCallerに伝え、Callerへ後始末を要求する案は採用しない。AllocationとUploadを組み合わせたOperationのFailure Handlingは、それを担当するManager内部で完結させる。
+
+Rollbackは論理Allocation状態の復元であり、GPU Bufferへ転送済みのByte Dataの復元ではない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は既存Fail-stop Policyに従う。
+
+`reset()`は論理Rangeを一括で再利用可能とするOperationである。GPU Storageの解放・消去・再生成やGPU Commandの完了を意味しない。旧Rangeを安全に再利用できる時点、Reset AuthorityおよびGPU Synchronizationの具体契約はText Renderingの統合時に決定する。
+
+### Rationale
+
+- 個別解放が必要なResourceと、一括解放可能なResourceのAllocation Strategyを独立に選択できる。
+- Linear方式の通常AllocationとResetを単純なHead操作として維持できる。
+- Frame-localな描画Dataに永続的なAllocation Identityや個別Freeを要求せずに済む。
+- VBO ManagerがAllocation Strategyを内部に閉じ込め、上位ModuleにFailure途中の状態を公開せずに済む。
+- 既存VBO Managerを利用する長寿命Resourceの契約を変更せずにText Renderingを追加できる。
+
+### Rejected Alternatives
+
+- 既存VBO ManagerをLinear方式に全面置換する。任意順序の個別解放を必要とするResourceに対応できなくなるため採用しない。
+- 一時的にFree List方式でText Renderingを完成させ、後からLinear方式へ変更する。Lifetimeと描画Resourceの設計を先に確定する方針とした。
+- 既存ManagerへStrategy切替を組み込み、個別FreeとResetを共通APIにする。現時点では異なる契約を独立Moduleで表現する方針とした。
+- Rollback PointにCapacityの復元責務やAllocator Identity / Generationを持たせる。Capacityは不変とし、Pointの出所・lifetimeの保証は当面Caller Contractへ委ねる。
+- Recoverable Failure時のAllocation復元をCallerへ委譲する。Manager自身のOperation Boundaryへ閉じる方針とした。
+
+### Consequences
+
+- `linear_range_allocator`と`linear_vbo_manager`の実装をText Rendering Work中に追加した。Text Rendering側への接続は後続Workで行う。
+- Manager自身のAllocation方式はそのModule内部の実装詳細とし、上位Moduleは対応するValidatorへ委譲する。Automatic Validationの実行位置は`validation_policy.md`に従い、各APIのsemantic consumptionや診断価値から決める。既存下位Validatorへの横断適用は独立した後続Workとする。
+- 使用量取得・Diagnostic APIの追加は後続Workとする。
+- 実装完了は、最終修正後の全体Build / Link、Failure Injection、GPU Runtime Verification、性能測定の完了を意味しない。
+
+### Revisit Conditions
+
+- Frame内での個別Range解放が必要になった場合。
+- Rollback Pointの出所やGenerationの自動検出が具体的な要件となった場合。
+- GPU同期やUploadの実測結果からBuffer Strategyの変更が必要になった場合。
+- 異なるBuffer Manager間で共通の利用契約が具体的に成立し、抽象化の価値が確認された場合。
+
+### Related Decisions / Documents
+
+- 2026-09-27「Linear Allocatorはper-allocation metadataを持たないbump allocatorとする」
+- `memory_model.md`
+- `validation_policy.md`
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+---
+
+## Decision: Text Geometryと描画用Text MeshのLifetimeを分離する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-11-29  
+**Scope:** UI Text Geometry / Mesh Value / Borrow / Draw Range / Render Packet / Frame Lifetime
+
+### Decision
+
+Text Geometryは文字列をBorrowするOpaque Objectとし、基本Data Modelを以下とする。
+
+```c
+struct ui_text_geometry {
+    size_t char_count;
+    const char* text;
+};
+```
+
+`char_count`は`choco_string`の長さの契約を踏襲し、終端NULを含まない。Text Geometryは文字列自体のOwnershipを取得しない。また、Font ID、文字色、恒久的なVertex Arrayを保持しない。文字列の有効なlifetimeと参照可能な内容はCallerの契約とする。文字列更新時のAPIや詳細な契約は実装時に決定する。
+
+描画用のUI Text MeshはValue Typeとして、以下の情報を保持する方針とする。
+
+```c
+typedef struct ui_text_mesh {
+    draw_range_t draw_range;
+    uint16_t font_id;
+    vec4u8_t color;
+} ui_text_mesh_t;
+```
+
+上記は合意したData Modelであり、現時点で実装済みの型定義を表すものではない。
+
+Font IDはGeometryではなく、Materialに相当する描画Resourceの参照情報としてMesh側へ配置する。文字色もMesh側へ置き、Font AtlasおよびVertex Dataへ埋め込まない。
+
+Text Geometryから解決済みFont Atlas情報を用いて一時Vertex Dataを生成し、Linear VBO ManagerへUploadする。取得したByte OffsetとVertex CountからDraw Rangeを構成する。描画時はDraw Range、Font ID、Colorおよび描画用Matrixを利用し、CPU側文字列やText GeometryをDraw Inputとして要求しない。
+
+### Context — Render Packetを軽量に維持する
+
+既存Render PacketはMesh Valueと描画用Model MatrixをCopyして保持する。Text Renderingでも同じ描画Requestの構造を維持したい。一方、文字列は可変長であり、Render Packetが文字列本体をCopy / Ownする方式では、PacketのStorage、Lifetime、Cleanupに新たな責務が生じる。
+
+文字列をDraw時の追加Inputとして受け取る方法も検討したが、既存MeshとRender Packetの構造との整合が低下する。そこで文字列をBorrowするText Geometryを設け、文字列本体は描画用Packetの外へ置く方針とした。
+
+さらにMeshがText Geometryを直接参照する構成も検討した。しかしRenderer Frontendが最終的な描画に必要とするのはGPU上の描画対象範囲とFont、Colorであり、Upload後もText Geometryを参照させる必然性はない。
+
+このため、Text MeshはGeometry ObjectやGeometry IDではなく`draw_range_t`を保持する。Text Geometryの生成・文字列のBorrowと、GPU Rangeの生成・描画を分離することで、CPU DataのlifetimeをRender Packetまで延長する必要をなくす。
+
+```text
+Borrowed string / UI Text Geometry
+            + resolved Font Atlas Asset
+                       ↓
+              temporary Vertex Data
+                       ↓
+              Linear VBO Manager
+                       ↓
+                   Draw Range
+                       + Font ID / Color
+                       ↓
+                  UI Text Mesh
+                       + Model Matrix
+                       ↓
+                  Render Packet
+                       ↓
+                  Text Draw
+```
+
+Text専用Geometry Registryは設けない。Frame単位で生成するVertex Rangeに長寿命Geometry IdentityやRegistryによる個別Releaseを要求しないためである。既存のFont Registryは引き続きFont GPU ResourceのIdentityとReference Rightのauthorityとなる。
+
+### Rationale
+
+- 文字列をCopy / Ownする責務をRender Packetへ持ち込まずに済む。
+- 既存Render PacketのMesh ValueとMatrixを保持する構造を維持できる。
+- 文字列のBorrow、Glyph配置、Vertex生成と、最終的なDrawの責務を分離できる。
+- FontとColorを描画Resource情報としてMesh側に置き、文字列自体の表現から分離できる。
+- Uploadが完了した後はCPU側文字列やGeometryのlifetimeをDrawまで延長する必要がない。
+- Frame-localなGPU Rangeを管理するためだけにGeometry Registryを新設せずに済む。
+
+### Rejected Alternatives
+
+- Render Packetが文字列StorageをCopy / Ownする。可変長DataのStorage / Lifetime管理をPacketへ持ち込むため採用しない。
+- Draw時に文字列を追加Inputとして渡す。既存MeshとPacketの描画Request構造との整合性を優先した。
+- Text MeshがCPU Geometryを保持またはBorrowする。Upload後のDrawにCPU Geometryのlifetimeを要求する必要がないため採用しない。
+- Font IDをText Geometryに保持する。文字列の表現とMaterialに相当する描画Resource参照を分離する方針とした。
+- Text専用Geometry RegistryによってFrame-local RangeのIdentityと個別Releaseを管理する。現行のFrame単位Allocation方針では必要としない。
+
+### Consequences
+
+- `ui_text_geometry`のOpaque Objectと文字列取得APIを実装する。文字列の更新方法・具体Signatureは後続の設計で決定する。
+- 一時Vertex DataのStorage取得元、Vertex Topology、Glyph Cell境界とSampling保証、空文字列・改行・Tab・非対応文字・最大文字数等の入力契約は未確定である。
+- `draw_range_t`はGPU上の描画範囲を表すValueであり、Allocation Ownershipや永続Identityではない。Frame ResetやRollbackで無効となったRangeを描画へ使用しない。
+- Vertex生成に使用したFont AtlasとMeshの`font_id`によって解決されるAtlasが一致し、描画時まで対応するFont Resourceの利用権が維持されることが必要となる。
+- GPU Rangeを再利用するTiming、Reset Authority、GPU同期、Font Registryの具体的上位Owner、Sampler / Texture Unit、Blend / Depth Stateの統合は後続Workで決定する。
+- 通常UI Meshや既存の長寿命GeometryのRegistry / Ownership契約は変更しない。
+
+### Revisit Conditions
+
+- 長期間変化しないText GeometryのCacheや個別Releaseを必要とする具体的な用途が生じた場合。
+- Borrowed stringのlifetimeをCallerが管理できない具体的な利用形態が必要になった場合。
+- Render PacketをFrame間で保持・再利用する契約へ変更した場合。
+- Batchingや文字単位のMaterial / Color指定等によりText MeshのData Modelの再設計が必要になった場合。
+
+### Related Decisions / Documents
+
+- 2026-11-25「UI Text Meshを独立Vertical Sliceとし、Font GPU Textureを専用管理する」
+- 2026-11-27「UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する」
+- 2026-11-27「Font BitmapはGlyph Maskとして扱い、文字色をUniformで指定する」
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+

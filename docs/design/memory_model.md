@@ -23,11 +23,15 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
+最終更新: 2026-11-29
+
 ## 1. Purpose
 
-本書は、GLCEにおけるCPU-side memory managementの全体構造、各Allocatorの責務、ownership、およびvalidation上のtrust boundaryを説明する。
+本書は、GLCEにおけるCPU-side memory managementとGPU-side logical range managementの全体構造、各Allocatorの責務、ownership、およびvalidation上のtrust boundaryを説明する。
 
-個別APIの詳細なcontractは各header / sourceを、validationの一般規則は`validation_policy.md`を参照する。
+GPU Memoryについては、GLCEが管理する論理Byte RangeとGPU Buffer Resourceとの関係を対象とする。Graphics API / Driver内部の実Memory管理そのものは本書の対象としない。
+
+個別APIの詳細なcontractは各header / sourceを、validationの一般規則は`validation_policy.md`を参照する。設計判断の経緯は`design_decisions.md`に記録する。
 
 ---
 
@@ -35,21 +39,52 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 GLCEのMemory基盤は、単一のMemory Systemではなく、用途とlifetimeの異なるAllocatorを独立したmoduleとして構成する。
 
+現在のdirectory構成は以下とする。
+
 ```text
-engine/memory
-│
-├─ General Allocator
-│      │
-│      └─ Free List Allocator
-│
-└─ Subsystem Allocator
-       │
-       └─ Linear Allocator
+engine/memory/
+├── cpu_allocators/
+│   ├── general_allocator/
+│   ├── subsystem_allocator/
+│   └── frame_allocator/
+├── gpu_allocators/
+│   ├── range_allocator/
+│   └── linear_range_allocator/
+└── low_level_allocators/
+    ├── free_list_allocator/
+    └── linear_allocator/
 ```
 
-General AllocatorとSubsystem Allocatorは、memory lifetime、ownership、accounting等の上位semanticを持つ。
+`cpu_allocators/`の各Allocatorは、memory lifetime、ownership、accounting等の上位semanticを持つ。`low_level_allocators/`のFree List AllocatorとLinear Allocatorは、callerから渡された実CPU memory poolを管理するallocation mechanismであり、ApplicationやSubsystem等の上位semanticを持たない。
 
-Free List AllocatorとLinear Allocatorは、callerから渡されたmemory poolを管理するlow-level allocation mechanismであり、ApplicationやSubsystem等の上位semanticを持たない。
+`gpu_allocators/`の各Allocatorは、GPU Buffer等の論理Byte Rangeを管理する。GPU Allocator自身はCPU上で動作し、管理対象のGPU Bufferやその保存内容を所有しない。自身の管理情報を格納するCPU storageはGeneral Allocatorから取得する。
+
+### Allocation mechanismと利用moduleの関係
+
+```text
+CPU-side
+    General Allocator   ──> Free List Allocator
+    Subsystem Allocator ──> Linear Allocator
+    Frame Allocator     ──> Linear Allocator
+
+GPU-side
+    VBO Manager        ──> Range Allocator
+    Linear VBO Manager ──> Linear Range Allocator
+```
+
+| Module | 管理対象 | Allocation semantics |
+|---|---|---|
+| General Allocator | CPU汎用memory | individual allocation / free |
+| Subsystem Allocator | CPU subsystem-lifetime memory | linear allocation / reset / rollback |
+| Frame Allocator | CPU frame-local memory | linear allocation / reset |
+| Free List Allocator | caller-owned CPU memory pool | first-fit / split / coalesce |
+| Linear Allocator | caller-owned CPU memory pool | bump allocation / reset / rollback |
+| Range Allocator | GPU論理Byte Range | first-fit / individual free |
+| Linear Range Allocator | GPU論理Byte Range | bump allocation / reset / rollback |
+
+CPU側とGPU側ではallocation strategyに共通性があるが、実Memory PoolとPointerを扱う契約と、論理Offsetを扱う契約は異なる。現在は共通Allocator interfaceやvtableを設けず、それぞれ独立したmoduleとして維持する。
+
+Memory domainはRendererやPlatform等のruntime systemから利用される基盤であり、`engine/systems/`には属さない。GPU AllocatorもRenderer / Graphics APIには依存しない。VBO ManagerはGPU Bufferのlifecycleと転送を扱うため、Renderer Resource Domainに置く。
 
 ---
 
@@ -116,7 +151,34 @@ Subsystem Allocatorも、callerが要求したlogical allocation sizeをmemory t
 
 ---
 
-## 5. Low-level Allocators
+## 5. Frame Allocator
+
+Frame Allocatorは、一つのframeの処理中に必要となり、共通のlifetime boundaryで一括破棄できるCPU-side temporary resourceを管理するAllocatorである。
+
+Subsystem Allocatorと同様に、Allocator object自身とbacking memory poolをGeneral Allocatorから取得し、pool上のallocation mechanismをembedded Linear Allocatorへ委譲する。
+
+```text
+General Allocator
+    ├─ Frame Allocator object
+    └─ Frame backing memory pool
+            ↓
+       Frame Allocator
+            └─ Linear Allocator
+                   ↓
+              frame-local resources
+```
+
+Frame Allocatorはglobal singletonではない。これを利用するownerがobjectのlifetimeとreset timingを管理する。
+
+現行実装ではRender PacketがFrame Allocatorを生成・所有し、Render Packetのreset処理でFrame Allocatorをresetする。Frame Allocatorは個別freeを提供せず、現在のpublic APIにはrollback point / rollbackも設けていない。Resetはallocation stateとlogical accountingを初期状態へ戻す操作であり、backing memory poolを解放するものではない。Reset前のallocationは以後利用しない。
+
+Frame Allocatorは自身のmemory tag domainを持ち、callerが要求したlogical allocation sizeを集計する。現行のallocate処理は要求されたpayloadをzero-clearする。従って、下位Linear Allocatorのbump allocation自体の計算量と、Frame Allocatorのallocate全体の計算量は区別する。
+
+Text Renderingにおける一時Vertex Arrayのstorage取得元は、後続のGeometry / Render Resource設計時に決定する。Frame Allocatorが存在することだけを理由に、その利用を確定しない。
+
+---
+
+## 6. Low-level Allocators
 
 ### Free List Allocator
 
@@ -128,7 +190,7 @@ Free List Allocatorは、General Allocatorのphysical allocation mechanismとし
 
 ### Linear Allocator
 
-Linear Allocatorは、Subsystem Allocatorのphysical allocation mechanismとして使用するbump allocatorである。
+Linear Allocatorは、Subsystem AllocatorおよびFrame Allocatorのphysical allocation mechanismとして使用するbump allocatorである。
 
 ```text
 memory_pool
@@ -153,11 +215,110 @@ memory_pool <= ptr < head_ptr
 
 allocation payloadの先頭、特定allocationへの所属、historical allocation identityは保証しない。
 
+両Low-level Allocatorはmemory tagや上位のlifetime policyを持たず、backing memory pool自体も所有しない。
+
 ---
 
-## 6. Logical Accounting and Physical Usage
+## 7. GPU Allocators
 
-General AllocatorとSubsystem Allocatorは、callerが要求したallocation sizeをlogical accountingとして保持する。
+### 7.1 Logical RangeとGPU Buffer Storage
+
+GPU Allocatorは、capacityで表される論理領域`[0, capacity)`のByte Rangeを管理する。管理対象の実Memoryを指すPointerは保持する必要がなく、GPU Bufferを生成・破棄したり、データを転送したりする責務も持たない。
+
+```text
+VBO Manager / Linear VBO Manager
+    ├─ owns GPU Allocator
+    │      └─ logical capacity / allocation state
+    │         CPU storage supplied by General Allocator
+    │
+    ├─ owns Renderer Backend VBO
+    │      └─ Graphics API / Driver-managed buffer storage
+    │
+    └─ borrows Renderer Backend Context
+```
+
+Managerは同一のcapacityを論理AllocatorとGPU Bufferの生成に使用し、論理RangeとBuffer Storageの関係を成立させる。GPU Allocatorを破棄してもGPU Bufferそのものは解放されず、GPU Bufferの破棄も論理Allocatorの破棄とは別のoperationである。
+
+GPU Allocatorのcapacityは論理領域の大きさであり、General Allocatorから取得するCPU metadataのstorage sizeとは独立している。
+
+### 7.2 Range Allocator
+
+`range_allocator`は、異なるlifetimeを持つRangeのindividual allocation / freeを提供する。
+
+固定base alignmentを持ち、要求Sizeをalignmentの整数倍へ切り上げた上で、first-fit方式で連続したFREE Rangeを探索する。必要に応じてRangeをsplitし、free時には隣接するFREE Rangeをcoalesceする。
+
+Allocator自身とnode poolのCPU storageをGeneral Allocatorから取得する。Node poolはcreate時に確保し、通常のallocate / freeで新たなCPU-side dynamic allocationを必要としない。個別Allocation数には生成時に設定する上限がある。
+
+成功時には`range_allocation_t`を返す。Descriptorはowner、node index、offset、allocated sizeを持ち、free時の対象Rangeの特定に使用する。Allocation identityを管理するが、解放後に同一のdescriptor情報が再利用された場合のhistorical identityまで保証するものではない。
+
+既存`vbo_manager`はこのAllocatorを使用する。長寿命Geometry等、個々のRangeが異なる時点で生成・解放される場合に適している。
+
+### 7.3 Linear Range Allocator
+
+`linear_range_allocator`は、共通のlifetime boundaryでまとめて破棄できる論理Rangeを管理するbump allocatorである。主要な内部stateは以下だけである。
+
+```text
+capacity     : 管理対象の論理領域の大きさ（生成後不変）
+head_offset  : 現在の消費Rangeの終端
+
+0                    head_offset              capacity
+├────────────────────────┼────────────────────────┤
+│ consumed range         │ unused range           │
+```
+
+Allocationごとの`required_align`は非ゼロの2の累乗とする。Allocation開始Offsetをalignment境界へ切り上げ、要求Sizeを加えた値がcapacity以内であることを確認してHeadを更新する。
+
+```text
+aligned_offset = align_up(head_offset, required_align)
+new_offset     = aligned_offset + required_size
+
+成功時:
+    head_offset = new_offset
+    output      = aligned_offset
+```
+
+Alignment計算と加算のoverflowを検査する。要求Size自体をalignment単位へ切り上げることは要求せず、開始Offsetまでのpaddingも消費Rangeに含める。従ってHead自体は次回Allocationのalignment境界にあるとは限らない。
+
+Per-allocation metadata、Allocation Identity、個別Allocation数の上限、individual freeは持たない。ResetではHeadを0へ戻す。RollbackではCaller-ownedなOffset Snapshotを使用する。
+
+```c
+typedef struct linear_range_allocator_rollback_point {
+    size_t offset;
+} linear_range_allocator_rollback_point_t;
+```
+
+Rollback Pointが現在のHead以下であることを検査し、Headだけを復元する。Capacityは変更しない。同一位置へのRollbackも許容する。
+
+Rollback Pointの取得元AllocatorとGenerationは保持しない。Callerは同一Allocatorから取得した変更されていないPointを使用し、Resetや先行Rollbackによって無効になったPoint、およびRollbackで無効になったRangeを再利用しない。Offsetの大小関係だけでは出所やhistorical livenessを証明できない。
+
+通常のallocate / reset / rollbackにおけるRange管理mechanismはAllocation数に依存しないO(1) operationである。この性質はautomatic diagnostic validationや上位のGPU転送・同期を含めた実行時間の保証ではない。
+
+### 7.4 VBO ManagerとLinear VBO Manager
+
+両ManagerはRenderer Resource Domain内の独立moduleであり、既存の`vbo_manager`を`linear_vbo_manager`へ置き換えるものではない。Resourceのlifetimeに応じて選択する。
+
+| | VBO Manager | Linear VBO Manager |
+|---|---|---|
+| Allocation mechanism | Range Allocator | Linear Range Allocator |
+| Write成功時の出力 | Range Allocation Descriptor | Byte Offset |
+| Range解放 | individual free | reset |
+| 用途 | 異なるlifetimeのResource | 共通lifetimeのResource |
+
+Linear VBO Managerは`vbo_size`、`base_align`、`buffer_usage`をConfigとして保持する。全Writeに同じbase alignmentを適用し、Write Sizeはその整数倍とする。Vertex TypeやVertex Stride、Byte Offsetから`draw_range_t`への変換は上位moduleの責務である。
+
+Linear VBO Managerの`write()`はRollback Point取得、論理Range確保、VBO Bind、Vertex Subload、Unbindを組み合わせる。成功時のみByte OffsetをOutputする。Allocation後のRecoverable Failureでは、Manager内部で論理Allocation状態をRollbackし、必要に応じてBinding状態を復旧する。途中状態や後始末をCallerへ公開・委譲しない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は`validation_policy.md`のFail-stopに従う。
+
+Rollbackは論理Allocation状態の復元であり、転送済みGPU Dataの復元ではない。Resetも論理Rangeの一括解放であり、GPU Bufferの消去、再生成、実Storage解放、GPU Command完了を意味しない。
+
+Text RenderingではFrame単位のGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
+
+Linear Range AllocatorとLinear VBO Managerは実装済みであるが、Text Renderingへの統合、GPU RangeのReset Authority、GPU CommandとRange再利用の同期方法、Runtime Verificationおよび性能測定は後続Workで扱う。
+
+---
+
+## 8. Logical Accounting and Physical Usage
+
+General / Subsystem / Frame Allocatorは、callerが要求したallocation sizeをlogical accountingとして保持する。
 
 一方、low-level allocatorが管理するphysical memory usageには、alignment paddingやblock metadata等が含まれる場合がある。
 
@@ -173,9 +334,17 @@ physical used size
 
 両者は異なるsemanticを持つため、同一値であることを要求しない。
 
+GPU側でも、要求されたpayload sizeと論理Rangeの消費量は一致するとは限らない。Range Allocatorのallocated sizeにはalignment paddingが含まれ、Linear Range Allocatorのhead_offsetにもAllocation開始位置までのpaddingが含まれ得る。
+
+GPU論理Rangeの消費量、GPU Bufferのcapacity、GPU Allocator自身が使用するCPU metadata size、Graphics API / Driver内部の実Memory使用量は別のsemanticである。これらを同一のaccounting値として扱わない。
+
+Linear Range AllocatorおよびLinear VBO Managerの使用量取得・Diagnostic APIは後続Workで扱う。
+
 ---
 
-## 7. Alignment
+## 9. Alignment
+
+### CPU-side alignment
 
 CPU-side Allocatorが返すallocationは、原則として`alignof(max_align_t)`へalignmentする。
 
@@ -183,9 +352,19 @@ CPU-side Allocatorが返すallocationは、原則として`alignof(max_align_t)`
 
 alignment calculation等の共通処理は`engine/base/memory_utility`が担当する。
 
+### GPU-side alignment
+
+Range Allocatorはcreate時に固定base alignmentを指定し、各Allocationに同じalignmentを要求する。開始Offsetと実確保Sizeはその整数倍となる。
+
+Linear Range AllocatorはAllocationごとに非ゼロの2の累乗alignmentを指定し、開始Offsetをalignmentする。要求Sizeをalignment単位に切り上げる方式ではない。
+
+Linear VBO Managerでは上位Configのbase alignmentを全Allocationに適用し、Write Sizeをその整数倍に制約する。初期Headが0であるため、正規Writeの連続では追加のalignment paddingを必要としない。
+
+GPU Rangeのalignmentは論理Byte Offsetに対する契約であり、CPU Pointerのalignmentと同一ではない。Vertex StrideやGPU API固有の追加制約は、それをconsumeする上位moduleやRenderer Backendが扱う。
+
 ---
 
-## 8. Allocation-level Validation Authority
+## 10. Allocation-level Validation Authority
 
 `engine/memory`は、GLCE内部におけるallocation-level validationのauthorityである。
 
@@ -198,20 +377,26 @@ General / Free List based allocation
     allocation-level metadataあり
     → live allocationのpayload先頭を判定可能
 
-Subsystem / Linear based allocation
+Subsystem / Frame / Linear based allocation
     per-allocation metadataなし
     → current in-use rangeへのmembershipのみ判定可能
 ```
 
 上位validatorは、管理Allocatorが提供していないallocation identityを独自に仮定しない。
 
+CPU-side storageのallocation validityと、GPU論理Rangeのvalidityは区別する。Range Allocatorは自身が管理するRangeおよびallocation metadataのauthorityを持つ。Linear Range Allocatorはcapacityとhead_offsetの整合性を管理し、個別Rangeのidentityやhistorical livenessは提供しない。
+
+GPU Allocatorの内部stateがvalidであることは、GPU Bufferの実Storage、GPU Commandの完了、またはそのRangeに格納されたVertex Dataのsemantic validityを保証しない。
+
+Module自身が確保する独立ObjectのCPU-side allocation方式は、そのModuleの実装詳細として扱う。上位ModuleがChild Object自身のallocation方式を知って直接検査することを前提とせず、対応するChild Validatorへ委譲する。自身が直接管理するraw storageやcaller-provided storageは区別する。検査責務とautomatic validationの実行位置に関する詳細は`validation_policy.md`を正本とする。既存Validatorの横断整備は別Workで扱う。
+
 ---
 
-## 9. Memory Validation Trust Boundary
+## 11. Memory Validation Trust Boundary
 
 Memory基盤自身のvalidatorは、allocator metadataが完全に無傷であることを別のallocation authorityによって証明するものではない。
 
-各Allocatorは、既知のbacking memory range、capacity、physical layout、および局所metadata間の整合性から、検出可能なcorruptionを検査する。
+各Allocatorは、その管理対象に応じて既知のbacking memory range、論理capacity、physical layout、head position、および局所metadata間の整合性から、検出可能なcorruptionを検査する。
 
 ```text
 Upper-layer validator
@@ -225,39 +410,66 @@ Upper-layer validator
 ========================
         │
         ├─ Free List Allocator metadata
-        └─ Linear Allocator state
+        ├─ Linear Allocator state
+        ├─ Range Allocator metadata
+        └─ Linear Range Allocator state
 ```
 
 これはallocator metadataのvalidityを別のAllocatorへ再帰的に問い合わせ続ける構造を避け、GLCE内部でvalidationのtrust boundaryを明確にするためである。
 
 なお、このboundaryはGLCE software architecture内部のものであり、OS、libc、linker、virtual memory、hardware等まで含めて完全性を保証するものではない。
 
+GPU AllocatorがGeneral Allocatorから自身のCPU storageを確保する場合、そのallocation validityにはGeneral Allocatorのqueryを利用できる。これは既存のMemory domain内のstorage authorityを利用するものであり、allocator metadataの完全性を再帰的に証明することを意味しない。
+
+Graphics API / Driverが管理するGPU Bufferの実体は、GLCEのCPU-side allocation queryやGPU論理Rangeのvalidatorが証明できる対象ではない。GPU側のoperation resultと外部resourceの状態はRenderer Backendを介して扱う。GPU Error Handlingの詳細は独立した後続Workとする。
+
 ---
 
-## 10. Current Ownership Model
+## 12. Current Ownership Model
 
-現在の主要なownershipは次のようになる。
+### 12.1 CPU-side storageとlifetime owner
 
 ```text
-Process
-│
-└─ General Allocator
-   ├─ General backing memory pool
-   └─ Free List Allocator
-        │
-        ├─ Application state
-        ├─ general lifetime resources
-        │
-        └─ Subsystem Allocator
-             ├─ Subsystem Allocator object
-             ├─ Subsystem backing memory pool
-             └─ Linear Allocator
-                  │
-                  └─ subsystem lifetime resources
+Process / entry
+    └─ General Allocator
+         ├─ General backing memory pool
+         └─ Free List Allocator (mechanism)
+
+Application
+    └─ Subsystem Allocator
+         ├─ Subsystem backing memory pool
+         └─ Linear Allocator (embedded mechanism)
+
+Render Packet
+    └─ Frame Allocator
+         ├─ Frame backing memory pool
+         └─ Linear Allocator (embedded mechanism)
 ```
 
-low-level allocatorはbacking memory poolを所有しない。
+General Allocatorはprocess-wideなCPU storage providerである。Subsystem Allocator、Frame Allocator、その他General Allocatorから取得するObjectの利用上のownerは、それらのlifetimeを管理するmoduleであり、General AllocatorがそのObjectのdomain-specific lifecycleを管理することを意味しない。
 
-backing memoryのownershipとlifetimeは、それを利用する上位Allocatorが持つ。
+Subsystem / Frame AllocatorのObjectとbacking memory poolはGeneral Allocatorから取得する。Low-level Allocatorはbacking memory poolを所有しない。Backing memoryのownershipとlifetimeは、それを利用する上位Allocatorが持つ。
+
+### 12.2 GPU-side rangeとbuffer resource
+
+```text
+VBO Manager
+    ├─ Range Allocator
+    │    └─ range management metadata / node pool
+    ├─ Renderer Backend VBO
+    └─ Backend Context (borrow)
+
+Linear VBO Manager
+    ├─ Linear Range Allocator
+    │    └─ capacity / head_offset
+    ├─ Renderer Backend VBO
+    └─ Backend Context (borrow)
+```
+
+Managerは対応するGPU AllocatorとRenderer Backend VBOを所有する。GPU AllocatorのCPU storageはGeneral Allocatorから取得し、GPU Bufferの実StorageはGraphics API / Driverによって管理される。Backend Contextは上位ownerが保持し、Managerはborrowする。
+
+Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
+
+Text Rendering用Linear VBO Managerの具体的な上位Owner、Reset AuthorityとGPU Synchronizationは統合時に決定する。
 
 ---
