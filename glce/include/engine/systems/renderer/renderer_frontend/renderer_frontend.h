@@ -16,8 +16,6 @@ extern "C" {
 
 #include "engine/systems/renderer/core/renderer_types.h"
 
-#include "engine/systems/renderer/render_packet/core/render_packet_types.h"
-
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
 typedef struct renderer_frontend renderer_frontend_t;
@@ -52,6 +50,12 @@ typedef struct {
 } vbo_config_t;
 
 typedef struct {
+    size_t vbo_size;
+    size_t base_align;  // sizeof(ui_text_vertex_t)は12byteで2の冪乗ではないためfloatを指定する
+    buffer_usage_t buffer_usage;
+} linear_vbo_config_t;
+
+typedef struct {
     vbo_config_t vbo_config;
     size_t max_geometry_count;
 } line_mesh_resource_config_t;
@@ -74,10 +78,16 @@ typedef struct {
 } untextured_mesh_resource_config_t;
 
 typedef struct {
+    linear_vbo_config_t vbo_config;
+    size_t max_font_count;
+} ui_text_mesh_resource_config_t;
+
+typedef struct {
     line_mesh_resource_config_t line_mesh_resource_config;
     point_mesh_resource_config_t point_mesh_resource_config;
     ui_mesh_resource_config_t ui_mesh_resource_config;
     untextured_mesh_resource_config_t untextured_mesh_resource_config;
+    ui_text_mesh_resource_config_t ui_text_mesh_resource_config;
 } renderer_frontend_config_t;
 
 renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_config_t* config_, subsystem_allocator_t* allocator_, const char* executable_directory_, const char* shader_dir_, renderer_frontend_t** out_renderer_frontend_);

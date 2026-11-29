@@ -230,6 +230,9 @@ bool ui_text_mesh_geometry_is_valid(const ui_text_mesh_geometry_t* geometry_) {
     if(NULL == geometry_) {
         return false;
     }
+    if(!general_allocator_ptr_is_allocated(geometry_)) {
+        return false;
+    }
     if(0 == geometry_->vertex_count || 0 != (geometry_->vertex_count % 6)) {
         return false;
     }
