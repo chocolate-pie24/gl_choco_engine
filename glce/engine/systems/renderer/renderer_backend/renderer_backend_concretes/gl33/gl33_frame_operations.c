@@ -19,12 +19,14 @@
 #include "engine/systems/renderer/renderer_backend/vtables/renderer_backend_frame_operations_vtable.h"
 
 static void gl33_depth_test_set(bool enable_);
+static void gl33_blend_set(bool enable_);
 static renderer_backend_result_t gl33_viewport_set(int32_t x_, int32_t y_, int32_t framebuffer_width_, int32_t framebuffer_height_);
 static void gl33_framebuffer_clear(uint32_t mask_);
 static renderer_backend_result_t gl33_renderer_draw_arrays(rendering_primitive_t primitive_, const draw_range_t* draw_range_);
 
 static const renderer_frame_operations_vtable_t s_gl33_frame_operations_vtable = {
     .renderer_set_depth_test = gl33_depth_test_set,
+    .renderer_blend_set = gl33_blend_set,
     .renderer_viewport_set = gl33_viewport_set,
     .renderer_framebuffer_clear = gl33_framebuffer_clear,
     .renderer_draw_arrays = gl33_renderer_draw_arrays,
@@ -39,6 +41,15 @@ static void gl33_depth_test_set(bool enable_) {
         glEnable(GL_DEPTH_TEST);
     } else {
         glDisable(GL_DEPTH_TEST);
+    }
+}
+
+static void gl33_blend_set(bool enable_) {
+    if(enable_) {
+        glEnable(GL_BLEND);
+        glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    } else {
+        glDisable(GL_BLEND);
     }
 }
 

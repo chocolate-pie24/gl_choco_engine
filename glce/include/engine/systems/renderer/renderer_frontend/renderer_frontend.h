@@ -102,6 +102,8 @@ renderer_frontend_result_t renderer_frontend_draw_packet(render_packet_t* render
 //////////////////////////////////////////////////////////////////////////////////////////
 void renderer_frontend_depth_test_set(renderer_frontend_t* renderer_frontend_, bool enable_);
 
+void renderer_frontend_blend_set(renderer_frontend_t* renderer_frontend_, bool enable_);
+
 renderer_frontend_result_t renderer_frontend_viewport_set(renderer_frontend_t* renderer_frontend_, int32_t x_, int32_t y_, int32_t framebuffer_width_, int32_t framebuffer_height_);
 
 void renderer_frontend_framebuffer_clear(renderer_frontend_t* renderer_frontend_, uint32_t mask_);
@@ -208,6 +210,12 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t
 //////////////////////////////////////////////////////////////////////////////////////////
 // for UI Text Mesh
 //////////////////////////////////////////////////////////////////////////////////////////
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
+
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
+
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_);
+
 renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* renderer_frontend_, const char* font_name_, int32_t cell_width_, int32_t cell_height_, uint16_t* out_font_id_);
 
 renderer_frontend_result_t renderer_frontend_font_release(renderer_frontend_t* renderer_frontend_, uint16_t font_id_);

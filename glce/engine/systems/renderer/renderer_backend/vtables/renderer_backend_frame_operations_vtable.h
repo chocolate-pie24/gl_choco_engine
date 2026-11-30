@@ -19,12 +19,14 @@ extern "C" {
 typedef struct draw_range draw_range_t;
 
 typedef void (*pfn_renderer_depth_test_set)(bool enable_);
+typedef void (*pfn_renderer_blend_set)(bool enable_);
 typedef renderer_backend_result_t (*pfn_renderer_viewport_set)(int32_t x_, int32_t y_, int32_t framebuffer_width_, int32_t framebuffer_height_);
 typedef void (*pfn_renderer_framebuffer_clear)(uint32_t mask_);
 typedef renderer_backend_result_t (*pfn_renderer_draw_arrays)(rendering_primitive_t primitive_, const draw_range_t* draw_range_);
 
 typedef struct renderer_frame_operations_vtable {
     pfn_renderer_depth_test_set renderer_set_depth_test;
+    pfn_renderer_blend_set renderer_blend_set;
     pfn_renderer_viewport_set renderer_viewport_set;
     pfn_renderer_framebuffer_clear renderer_framebuffer_clear;
     pfn_renderer_draw_arrays renderer_draw_arrays;
