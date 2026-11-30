@@ -36,6 +36,7 @@ typedef struct line_mesh line_mesh_t;
 typedef struct point_mesh point_mesh_t;
 typedef struct ui_mesh ui_mesh_t;
 typedef struct untextured_mesh untextured_mesh_t;
+typedef struct ui_text_mesh ui_text_mesh_t;
 
 typedef struct phong_material phong_material_t;
 
@@ -203,6 +204,15 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_f
 renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, uint8_t red_, uint8_t green_, uint8_t blue_, int32_t texture_unit_index_, ui_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t* renderer_frontend_, const ui_mesh_t* mesh_);
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// for UI Text Mesh
+//////////////////////////////////////////////////////////////////////////////////////////
+renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* renderer_frontend_, const char* font_name_, int32_t cell_width_, int32_t cell_height_, uint16_t* out_font_id_);
+
+renderer_frontend_result_t renderer_frontend_font_release(renderer_frontend_t* renderer_frontend_, uint16_t font_id_);
+
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, ui_text_mesh_t* out_mesh_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Validator

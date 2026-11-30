@@ -27,6 +27,7 @@
 #include "engine/systems/renderer/renderer_backend/renderer_backend_frame_operations.h"
 
 #include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
+#include "engine/systems/renderer/resources/geometries/ui_text_mesh_geometry.h"
 
 #include "engine/systems/renderer/resources/buffer_managers/vbo_manager.h"
 #include "engine/systems/renderer/resources/buffer_managers/linear_vbo_manager.h"
@@ -39,6 +40,8 @@
 
 #include "engine/systems/renderer/resources/textures/core/texture_types.h"
 #include "engine/systems/renderer/resources/textures/texture_gpu_resource.h"
+
+#include "engine/systems/renderer/resources/fonts/font_catalog.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
 #include "engine/systems/renderer/resources/meshes/point_mesh.h"
@@ -62,6 +65,7 @@
 
 #include "engine/systems/renderer/resources/pipelines/texture/texture_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/materials/phong_material_pipeline.h"
+#include "engine/systems/renderer/resources/pipelines/font/font_pipeline.h"
 
 #include "engine/systems/renderer/render_packet/core/render_packet_types.h"
 #include "engine/systems/renderer/render_packet/render_packet.h"
@@ -1447,6 +1451,139 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t
     ret = RENDERER_FRONTEND_SUCCESS;
 
 cleanup:
+    return ret;
+}
+
+renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* renderer_frontend_, const char* font_name_, int32_t cell_width_, int32_t cell_height_, uint16_t* out_font_id_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    const font_atlas_asset_t* font_asset = NULL;
+    uint16_t tmp_font_id = 0;
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(font_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_font_id_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    font_asset = font_asset_catalog_find(font_name_, cell_width_, cell_height_);
+    if(NULL == font_asset) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_font_import(%s) - Font asset not found.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_resource_pipeline = font_pipeline_import(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->font_registry, 0, font_asset, &tmp_font_id);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("renderer_frontend_font_import(%s) - font_pipeline_import failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_font_id_ = tmp_font_id;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+renderer_frontend_result_t renderer_frontend_font_release(renderer_frontend_t* renderer_frontend_, uint16_t font_id_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    ret_resource_pipeline = font_pipeline_release(renderer_frontend_->ui_text_mesh_render_resource->font_registry, font_id_);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("renderer_frontend_font_release(%s) - font_pipeline_release failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+// TODO: ui_text_mesh_geometry pipelineの新設を検討する
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, ui_text_mesh_t* out_mesh_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+
+    const font_atlas_asset_t* font_asset = NULL;
+    ui_text_mesh_geometry_t* tmp_geometry = NULL;
+    ui_text_mesh_t tmp_mesh = { 0 };
+    const ui_text_vertex_t* tmp_vertices = NULL;
+    size_t tmp_vertex_count = 0;
+    size_t offset = 0;
+    size_t write_size = 0;
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(texts_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(positions_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    font_asset = font_registry_atlas_asset_get(renderer_frontend_->ui_text_mesh_render_resource->font_registry, font_id_);
+    if(NULL == font_asset) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - Provided font_id_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_geometry = ui_text_mesh_geometry_create(text_count_, texts_, positions_, font_asset, &tmp_geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - ui_text_mesh_geometry_create failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_geometry = ui_text_mesh_geometry_vertices_get(tmp_geometry, &tmp_vertices, &tmp_vertex_count);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - ui_text_mesh_geometry_vertices_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    if(!size_mul_checked(sizeof(ui_text_vertex_t), tmp_vertex_count, &write_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - VBO write size overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_buffer_manager = linear_vbo_manager_write(renderer_frontend_->ui_text_mesh_render_resource->vbo_manager, write_size, (const void*)tmp_vertices, &offset);
+    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
+        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - linear_vbo_manager_write failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(0 != (offset % sizeof(ui_text_vertex_t))) {
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - VBO offset is corrupted.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ui_text_mesh_geometry_destroy(&tmp_geometry);
+
+    tmp_mesh.color = color_;
+    tmp_mesh.font_id = font_id_;
+    tmp_mesh.range.first_vertex_count = offset / sizeof(ui_text_vertex_t);
+    tmp_mesh.range.vertex_count = tmp_vertex_count;
+
+    *out_mesh_ = tmp_mesh;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != tmp_geometry) {
+        ui_text_mesh_geometry_destroy(&tmp_geometry);
+    }
     return ret;
 }
 
