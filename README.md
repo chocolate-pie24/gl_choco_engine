@@ -16,6 +16,7 @@
     - [FreeBSD](#freebsd)
   - [Build](#build)
   - [Run](#run)
+    - [Known Issue on Wayland](#known-issue-on-wayland)
   - [Third-Party Components](#third-party-components)
   - [License](#license)
   - [Author](#author)
@@ -288,6 +289,26 @@ After building GLCE, run:
 ```bash
 ./bin/gl_choco_engine
 ```
+
+### Known Issue on Wayland
+
+On Linux environments using Wayland, GLCE may fail to initialize GLEW with the following error:
+
+`glewInit failed.`
+
+This issue is caused by an incompatibility between GLFW's Wayland/EGL backend and GLX-based GLEW initialization (`GLEW_ERROR_NO_GLX_DISPLAY`, error code 4).
+
+As a temporary workaround, run GLCE through XWayland:
+
+```bash
+XDG_SESSION_TYPE=x11 ./bin/gl_choco_engine
+```
+
+This workaround requires GLFW 3.4 or later built with both X11 and Wayland support, and an available XWayland environment.
+
+This issue and its workaround have been verified on Ubuntu 26.04.1 LTS.
+
+Related issue: [GLEW #172 — Linux runtime support for either GLX or EGL (Wayland)](https://github.com/nigels-com/glew/issues/172)
 
 ## Third-Party Components
 
