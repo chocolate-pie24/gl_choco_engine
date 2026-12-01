@@ -23,6 +23,13 @@ void renderer_backend_depth_test_set(renderer_backend_context_t* backend_context
     backend_context_->frame_operations_vtable->renderer_set_depth_test(enable_);
 }
 
+void renderer_backend_blend_set(renderer_backend_context_t* backend_context_, bool enable_) {
+    if(NULL == backend_context_ || NULL == backend_context_->frame_operations_vtable) {
+        return;
+    }
+    backend_context_->frame_operations_vtable->renderer_blend_set(enable_);
+}
+
 renderer_backend_result_t renderer_backend_viewport_set(renderer_backend_context_t* backend_context_, int32_t x_, int32_t y_, int32_t framebuffer_width_, int32_t framebuffer_height_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 

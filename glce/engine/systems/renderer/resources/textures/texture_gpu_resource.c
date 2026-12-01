@@ -5,11 +5,12 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 
-#include "engine/memory/general_allocator/general_allocator.h"
+#include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_texture.h"
@@ -22,7 +23,15 @@ struct texture_gpu_resource {
     const renderer_backend_context_t* backend_context;
 };
 
-texture_result_t texture_gpu_resource_create(const renderer_backend_context_t* backend_context_, int32_t texture_unit_index_, texture_min_filter_config_t min_filter_config_, texture_mag_filter_config_t mag_filter_config_, texture_wrap_config_t wrap_config_s_axis_, texture_wrap_config_t wrap_config_t_axis_, const texture_resource_info_t* resource_info_, const uint8_t* pixels_, texture_gpu_resource_t** out_texture_resource_) {
+texture_result_t texture_gpu_resource_create(
+    const renderer_backend_context_t* backend_context_,
+    int32_t texture_unit_index_,
+    const texture_gpu_config_t* config_,
+    int32_t width_,
+    int32_t height_,
+    const uint8_t* pixels_,
+    texture_gpu_resource_t** out_texture_resource_) {
+
     texture_result_t ret = TEXTURE_INVALID_ARGUMENT;
 
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
@@ -34,15 +43,10 @@ texture_result_t texture_gpu_resource_create(const renderer_backend_context_t* b
     bool texture_bound = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, TEXTURE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(resource_info_, ret, TEXTURE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(config_, ret, TEXTURE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_texture_resource_, ret, TEXTURE_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_texture_resource_, ret, TEXTURE_BAD_OPERATION);
     IF_ARG_NULL_GOTO_CLEANUP(pixels_, ret, TEXTURE_INVALID_ARGUMENT);
-    if(!texture_resource_info_is_valid(resource_info_)) {
-        ret = TEXTURE_INVALID_ARGUMENT;
-        ERROR_MESSAGE("texture_gpu_resource_create(%s) - Provided resource_info_ is not valid.", texture_result_to_str(ret));
-        goto cleanup;
-    }
 
     ret_general_allocator = general_allocator_allocate(sizeof(texture_gpu_resource_t), GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&tmp_texture_gpu_resource);
     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
@@ -51,7 +55,7 @@ texture_result_t texture_gpu_resource_create(const renderer_backend_context_t* b
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_texture_create(backend_context_, texture_unit_index_, min_filter_config_, mag_filter_config_, wrap_config_s_axis_, wrap_config_t_axis_, &tmp_backend_texture);
+    ret_renderer_backend = renderer_backend_texture_create(backend_context_, texture_unit_index_, config_, &tmp_backend_texture);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_create(%s) - renderer_backend_texture_create failed.", texture_result_to_str(ret));
@@ -66,7 +70,7 @@ texture_result_t texture_gpu_resource_create(const renderer_backend_context_t* b
     }
     texture_bound = true;
 
-    ret_renderer_backend = renderer_backend_texture_pixel_upload(backend_context_, resource_info_->width, resource_info_->height, resource_info_->channel_count, pixels_);
+    ret_renderer_backend = renderer_backend_texture_pixel_upload(backend_context_, tmp_backend_texture, width_, height_, pixels_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_create(%s) - renderer_backend_texture_pixel_upload failed.", texture_result_to_str(ret));

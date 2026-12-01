@@ -22,8 +22,8 @@
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 
-#include "engine/memory/general_allocator/general_allocator.h"
-#include "engine/memory/subsystem_allocator/subsystem_allocator.h"
+#include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
+#include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
 
 #include "engine/core/event/keyboard_event.h"
 
@@ -368,6 +368,7 @@ application_result_t application_run(void) {
         //   Buffer swap
         renderer_frontend_framebuffer_clear(s_application_state->renderer_frontend, RENDERER_CLEAR_COLOR_BIT | RENDERER_CLEAR_DEPTH_BIT);
         renderer_frontend_depth_test_set(s_application_state->renderer_frontend, true);
+        renderer_frontend_blend_set(s_application_state->renderer_frontend, false); // 各種描画で必要な段階でscene側でtrueにする
         ret_renderer_frontend = renderer_frontend_viewport_set(s_application_state->renderer_frontend, 0, 0, s_application_state->frame_state.framebuffer_width, s_application_state->frame_state.framebuffer_height);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = application_result_convert_renderer_frontend(ret_renderer_frontend);
@@ -571,6 +572,12 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     config_->untextured_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->untextured_mesh_resource_config.vbo_config.max_allocation_count = 512;
     config_->untextured_mesh_resource_config.vbo_config.vbo_size = 1 * GIB;
+
+    // UI Text Mesh
+    config_->ui_text_mesh_resource_config.max_font_count = 8;
+    config_->ui_text_mesh_resource_config.vbo_config.base_align = alignof(float);   // sizeof(ui_text_vertex_t)は12byteで2の冪乗ではないのでfloatを指定する
+    config_->ui_text_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
+    config_->ui_text_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
 }
 
 static application_result_t keybinds_initialize(application_state_t* state_) {

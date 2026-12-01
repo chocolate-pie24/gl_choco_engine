@@ -16,8 +16,6 @@ extern "C" {
 
 #include "engine/systems/renderer/core/renderer_types.h"
 
-#include "engine/systems/renderer/render_packet/core/render_packet_types.h"
-
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
 typedef struct renderer_frontend renderer_frontend_t;
@@ -38,6 +36,7 @@ typedef struct line_mesh line_mesh_t;
 typedef struct point_mesh point_mesh_t;
 typedef struct ui_mesh ui_mesh_t;
 typedef struct untextured_mesh untextured_mesh_t;
+typedef struct ui_text_mesh ui_text_mesh_t;
 
 typedef struct phong_material phong_material_t;
 
@@ -50,6 +49,12 @@ typedef struct {
     size_t base_align;
     buffer_usage_t buffer_usage;
 } vbo_config_t;
+
+typedef struct {
+    size_t vbo_size;
+    size_t base_align;  // sizeof(ui_text_vertex_t)は12byteで2の冪乗ではないためfloatを指定する
+    buffer_usage_t buffer_usage;
+} linear_vbo_config_t;
 
 typedef struct {
     vbo_config_t vbo_config;
@@ -74,10 +79,16 @@ typedef struct {
 } untextured_mesh_resource_config_t;
 
 typedef struct {
+    linear_vbo_config_t vbo_config;
+    size_t max_font_count;
+} ui_text_mesh_resource_config_t;
+
+typedef struct {
     line_mesh_resource_config_t line_mesh_resource_config;
     point_mesh_resource_config_t point_mesh_resource_config;
     ui_mesh_resource_config_t ui_mesh_resource_config;
     untextured_mesh_resource_config_t untextured_mesh_resource_config;
+    ui_text_mesh_resource_config_t ui_text_mesh_resource_config;
 } renderer_frontend_config_t;
 
 renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_config_t* config_, subsystem_allocator_t* allocator_, const char* executable_directory_, const char* shader_dir_, renderer_frontend_t** out_renderer_frontend_);
@@ -90,6 +101,8 @@ renderer_frontend_result_t renderer_frontend_draw_packet(render_packet_t* render
 // Frame Operations.
 //////////////////////////////////////////////////////////////////////////////////////////
 void renderer_frontend_depth_test_set(renderer_frontend_t* renderer_frontend_, bool enable_);
+
+void renderer_frontend_blend_set(renderer_frontend_t* renderer_frontend_, bool enable_);
 
 renderer_frontend_result_t renderer_frontend_viewport_set(renderer_frontend_t* renderer_frontend_, int32_t x_, int32_t y_, int32_t framebuffer_width_, int32_t framebuffer_height_);
 
@@ -193,6 +206,21 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_f
 renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, uint8_t red_, uint8_t green_, uint8_t blue_, int32_t texture_unit_index_, ui_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t* renderer_frontend_, const ui_mesh_t* mesh_);
+
+//////////////////////////////////////////////////////////////////////////////////////////
+// for UI Text Mesh
+//////////////////////////////////////////////////////////////////////////////////////////
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
+
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
+
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_);
+
+renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* renderer_frontend_, const char* font_name_, int32_t cell_width_, int32_t cell_height_, uint16_t* out_font_id_);
+
+renderer_frontend_result_t renderer_frontend_font_release(renderer_frontend_t* renderer_frontend_, uint16_t font_id_);
+
+renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, ui_text_mesh_t* out_mesh_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Validator

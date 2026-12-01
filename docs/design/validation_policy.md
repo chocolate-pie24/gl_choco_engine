@@ -13,7 +13,7 @@
 
 AIによる提案・生成内容は、それ自体を採用済み方針とはみなさない。GLCEの目的、制約、既存実装、設計判断との整合を確認して採用する。
 
-最終更新: 2026-11-22
+最終更新: 2026-11-29
 
 ---
 
@@ -132,9 +132,11 @@ Canonical validationは、対象objectが所有するinternal representation、s
 
 対象例はowned arrayの使用中要素、linked nodeとlink relation、countと実要素数、rangeの連続性・重複・合計、owned child、aggregate invariant、stable stateにtransient stateが残っていないこと等である。一般にO(n)以上、構造によってO(n²)となり得る。
 
-Root argumentとして渡されたobject自身のallocation identity / storage livenessは、当該objectのownership closureに含まれない。Ownerがいる場合はowner、caller-provided storageの場合はcaller contractの責務となる。
+Moduleが自身のAPIを通して独立したobjectのstorageを確保する場合、object自身のallocation validityも、そのModuleのcanonical validatorが検査する対象とする。利用するAllocatorと検査方法はModuleの実装詳細とし、上位Moduleへ公開することを要求しない。検査の保証範囲は利用するAllocatorが提供する情報に従う。
 
-Canonical validatorが存在することは、すべてのAPIでのautomatic canonical実行、constructor出力の毎回のself-validation、private shallow validatorの必須設置を意味しない。
+Objectのlifetime ownerと、object自身のallocation方式を管理するModuleは必ずしも一致しない。Caller-provided storageやembedded value等、Module自身が独立allocationを行わないobjectについては、Section 4.3および4.4に従う。
+
+Canonical validatorが存在することは、すべてのAPIでのautomatic canonical実行、constructor出力の毎回のself-validation、private shallow validatorの必須設置を意味しない。Object自身のallocation validityをcanonical validatorの検査対象とすることも、各APIのpointer dereference前にallocation queryを一律実行することを意味しない。Direct checkを含むautomatic validationの実施要否はSection 6に従う。
 
 独立したpublic lifecycleや任意mutationを持たず、checked construction / transformationだけで生成されるprivate temporary / derived contextは、standalone canonical validatorなしでvalid-by-constructionとしてよい。Downstream private operationは構築成功によるinternal contractを信頼し、自身が直接consumeするoperation-specific conditionだけを必要に応じて確認する。
 
@@ -201,8 +203,10 @@ Private shallow validatorは、実際にshallow depthを必要とするcall site
 
 Parentのcanonical validatorは、parentがlifetimeを所有するchildをownership closureとして扱う。
 
-- Owned pointerのallocation-level validityをMemory moduleから確認できる場合は、childをdereference / child validatorへ渡す前に確認することを候補とする。
-- Owned childに独立canonical validatorがあれば、その内部validityの検査を委譲してよい。Child rootのallocation validityの再検査は、child validatorには原則要求しない。
+- Child Module自身がstorageを確保する独立objectについては、child rootのallocation validityと内部validityの検査をChild Moduleのcanonical validatorへ委譲する。ParentはChild Moduleのallocation方式を仮定して特定Allocatorのqueryを直接実行しない。
+- Parentはchildの存在条件、ownership relation、およびparent自身が所有するaggregate invariantの検査を引き続き担当する。Child Validatorへの委譲は、これらの責務を移すものではない。
+- Module自身が直接確保・管理するraw buffer / array / node storage等については、そのModuleがallocation方式を認識し、利用可能なallocation-level informationを用いたstorage validity検査を担当する。
+- Caller-provided storageのvalidityはcaller contractを基本とする。Callerが別Module用のstorageを直接確保・管理する場合は、そのstorageの管理責任に基づいて検査する。対象Moduleへ特定Allocator由来という新しいprovenance条件を追加しない。
 - Embedded valueのように独立allocationを持たないchildにはallocation-level validationを要求しない。
 - Owned array / collectionのcanonical内部をどうhelperへ分割するかはmodule実装に委ね、raw array専用validatorをproject-wideで強制しない。
 - Borrowed objectのfull validityはborrow先のowner / system側validatorが担当し、borrowerのownership closureへ含めない。
@@ -216,8 +220,10 @@ Canonical validatorは、corruption状態でも可能な範囲でmemory-safeか�
 
 - NULL、count、size、capacity、overflowをdereferenceより前に検査する。
 - Traversalには管理上限または明確な終端条件を設け、cycleによる無限loopを防止する。
-- Raw owned pointerは、allocator metadata等から安全性を確認できるならdereference前に確認する。
-- Root argument自身のstorage validityは、そのstorageを所有するownerまたはcaller contractの責務であり、root validatorが証明するものではない。
+- Module自身が確保する独立objectのcanonical validatorでは、NULL検査後、root fieldをdereferenceする前に、利用可能なAllocatorのqueryによって確認できるallocation validityを検査する。Allocation方式の特定自体が未検証のroot fieldのdereferenceを必要とする場合等は、利用可能な情報と安全性の制約に従って検査方法を決定する。
+- Module自身が管理するraw owned storageは、allocator metadata等から安全性を確認できるならdereference前に確認する。独立したChild Moduleのobjectについては、そのModuleのvalidatorへ委譲する。Parentがchild内部を直接dereferenceすることで検査を迂回しない。
+- Caller-provided storageのvalidityはcaller contractまたは実際にstorageを管理するModuleの責務とする。Embedded valueやstack / static storage等に対して、存在しない独立allocationの検査を要求しない。
+- Allocation queryが提供するvalidityは、Allocatorが管理するallocation state / rangeに関する情報であり、任意pointerの完全なmemory safety、正しいobject type、historical identity等を一律に証明するものではない。
 - 破損し得るlinkage pointerを無条件に次のdereference先へ使用しない。既知の安全なrange / physical layoutから検査位置を導出できれば、それを優先してよい。
 
 完全なmemory-safe validationを要求できない場合はSection 2に従い、structureとoperationごとに安全性・複雑性・コストを判断する。
@@ -229,6 +235,8 @@ Canonical validatorは、corruption状態でも可能な範囲でmemory-safeか�
 Allocatorが利用できるmetadataは実装によって異なる。Free Listではper-allocation metadataとallocation payload / stateを検証し得るが、Linear Allocatorではper-allocation metadataを持たず、current in-use range等の粗い情報を扱う。上位validatorはMemory moduleが提供しないallocation identity、boundary、historical livenessを仮定しない。
 
 Memory module自身のvalidatorも、allocator metadataが無傷であることをさらに別のAllocatorが証明するものではない。既知のbacking range、capacity、physical layout、局所metadataの整合性を用いて検出可能なcorruptionを確認する。Low-level Allocatorが自身のpoolについてallocation authorityを持ち、General Allocator等の上位Allocatorがそれに依存する。別Allocatorへ証明を要求し続ける無限後退は行わない。
+
+CPU-side storageのallocation validityとGPU Buffer内の論理Rangeのvalidityは別のauthorityとして扱う。GPU Allocator自身のCPU storageを確保する場合は、既存のCPU-side allocation authorityを利用する。GPU論理Rangeの整合性は対応するGPU Allocatorが担当するが、実GPU StorageのvalidityやGPU Commandの完了を保証するものではない。Memory Domainの責務とownershipの詳細は`memory_model.md`を参照する。
 
 このsoftware trust boundaryはOS、libc、virtual memory、MMU、hardwareを含む完全性を保証しない。Guard page、sanitizer、MPU等は、独立した補助的な診断・保護mechanismとする。
 

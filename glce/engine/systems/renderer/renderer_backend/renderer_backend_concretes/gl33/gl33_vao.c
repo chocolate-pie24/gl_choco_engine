@@ -33,7 +33,7 @@
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 
-#include "engine/memory/general_allocator/general_allocator.h"
+#include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
 #include "engine/systems/renderer/core/renderer_types.h"
 
@@ -256,6 +256,9 @@ static renderer_backend_result_t gl33_vao_attribute_set(uint32_t layout_, int32_
         break;
     case RENDERER_TYPE_BYTE:
         mock_glVertexAttribPointer(layout_, size_, GL_BYTE, normalized_ ? GL_TRUE : GL_FALSE, (GLsizei)stride_, (void*)offset_);
+        break;
+    case RENDERER_TYPE_UNSIGNED_SHORT:
+        mock_glVertexAttribPointer(layout_, size_, GL_UNSIGNED_SHORT, normalized_ ? GL_TRUE : GL_FALSE, (GLsizei)stride_, (void*)offset_);
         break;
     default:
         ret = RENDERER_BACKEND_RUNTIME_ERROR;

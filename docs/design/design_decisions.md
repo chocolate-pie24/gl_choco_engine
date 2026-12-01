@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-11-24
+最終更新: 2026-12-01
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -1516,7 +1516,8 @@ Free List Allocator自身をheap allocationで生成すると、そのheap alloc
 
 ## Decision: メモリ管理基盤を役割別Allocatorで構成し、engine/memory配下へ集約する
 
-**Status:** Accepted
+**Status:** Accepted  
+**Update (2026-11-29):** 役割別Allocatorと独立Memory Domainの方針は維持する。General / Subsystem / Frame Allocatorは実装済みで、`engine/memory/cpu_allocators/`へ移動した。`low_level_allocators/`は維持し、GPU論理Range管理は`gpu_allocators/`へ分離した。以下のDirectory図、Frame Allocatorの導入予定およびOwnership例は当時の記録である。現行構造は2026-11-29「Memory DomainをCPU Allocator・GPU Allocator・Low-level Allocatorに分離する」および`memory_model.md`を参照する。  
 **Date:** 2026-09-22
 **Scope:** Memory Management / Allocator Architecture / Module Ownership / Directory Structure
 
@@ -2440,7 +2441,8 @@ GLCEではMemory基盤がallocation、ownership、backing range、allocator-spec
 
 ## Decision: Texture resource validation responsibilityをBMP Loader / Resource Core / Texture CPU Resourceへ分離する
 
-**Status:** Accepted  
+**Status:** Partially Superseded（External Trust BoundaryとOwnershipの分離は維持。共通Texture Metadata型は廃止）  
+**Update (2026-11-26):** BMP LoaderによるExternal Formatの検証・NormalizationとCPU ResourceによるStorage Ownershipの分離は維持する。ただし旧Resource Coreは2026-10-15に廃止され、今回さらに`texture_resource_info_t`を廃止した。CPU側は`texture_cpu_pixel_layout_t`、GPU側は`texture_gpu_config_t`で表現する。以下の旧型・配置・Validator名は当時の設計履歴である。2026-11-26「TextureのCPU側Pixel RepresentationとGPU側Storage Formatを分離する」を参照する。  
 **Date:** 2026-10-02  
 **Scope:** Texture / Resource / Validation / Trust Boundary
 
@@ -3214,6 +3216,8 @@ false positive側
 
 #### `texture_resource_info_t` / Texture CPU Resource
 
+2026-11-26注記: 以下は当時のSource Auditの記録である。旧`texture_resource_info_t`は廃止済みであり、現行Texture表現は2026-11-26のTexture表現分離Decisionを参照する。ここで説明するcaller-controlled inputと内部stateの区別は維持する。
+
 `texture_cpu_resource_create()`では、callerから渡された`texture_resource_info_t`がinvalidなら`RESOURCE_INVALID_ARGUMENT`とする。
 
 ```text
@@ -3970,7 +3974,9 @@ Material Configurationの`ambient`省略時のデフォルト`diffuse * 0.1f`、
 
 ## Decision: Renderer専用ResourceをRenderer Domainへ統合し、Range AllocatorをMemory Domainへ移動する
 
-**Status:** Accepted / Implementation Pending  
+**Status:** Partially Superseded（Directory統合は実装済み。Resource Domainの将来の配置方針を変更。Range Allocatorの移動は維持）  
+**Update (2026-11-29):** Range AllocatorのMemory Domainへの配置は維持するが、現行の配置は`engine/memory/gpu_allocators/range_allocator/`へ変更した。以下の`low_level_allocators`への配置は当時の履歴とする。2026-11-29「Memory DomainをCPU Allocator・GPU Allocator・Low-level Allocatorに分離する」を参照する。  
+**Update (2026-11-26):** 当時のDirectory統合は実装済みであり、現行SourceもRenderer配下のResource Domainを維持している。一方、Resource DomainをSystemsから独立させる方向を決定した。実際の移動はText Rendering完了後とし、GPU依存Moduleを含む最終配置・Ownershipは別途設計する。2026-11-26「Resource DomainをSystemsから独立させる」を参照する。  
 **Date:** 2026-10-15  
 **Scope:** Renderer / Resource Domain / Directory Architecture / Memory Range Allocation
 
@@ -4171,7 +4177,9 @@ Shader別Meshを導入する際、既存`untextured_mesh_render_resource_draw()`
 
 ## Decision: Renderer Resource Directory Consolidationの実装完了とResource Core廃止に伴うResult Domain再編
 
-**Status:** Accepted / Implemented（Source配置・Result型の再編）  
+**Status:** Partially Superseded（Directory統合・Result Domain再編の実装履歴。Texture型の配置と将来のResource Domain配置を更新）  
+**Update (2026-11-29):** 項目3およびDirectory図の`range_allocator`は、現在`engine/memory/gpu_allocators/range_allocator/`に配置している。旧配置は当時の履歴とする。2026-11-29のMemory Domain分離Decisionを参照する。  
+**Update (2026-11-26):** 項目9のTexture Filter / Wrap設定型とValidatorは`renderer_backend/core/renderer_backend_texture_types.h/.c`へ移し、GPU Formatとともに`texture_gpu_config_t`として整理した。CPU側は`texture_cpu_pixel_layout_t`を`resources/textures/core/texture_cpu_resource_types.h/.c`へ置く。旧`texture_resource_info_t`は廃止した。Resource DomainのSystemsからの独立化はText Rendering完了後に行う。2026-11-26のTexture表現分離およびResource Domain独立のDecisionを参照する。旧Resource Core廃止とResult Domain分離は維持する。  
 **Date:** 2026-10-15  
 **Scope:** Renderer Resource / Directory Architecture / Geometry・Loader・Texture Result / Migration History
 
@@ -4323,7 +4331,8 @@ renderer_backend/     resources/textures/
 
 ## Decision: Texture Resource MetadataのSemantic OwnerをTexture Domainとし、Loaderからの直接利用を当面維持する
 
-**Status:** Accepted / Implemented（現在のTexture Metadata／BMP Loaderの責務分担）  
+**Status:** Partially Superseded（旧Metadata表現を更新。BMP LoaderのExternal Trust BoundaryとCPU LayoutのSemantic Ownerは維持）  
+**Update (2026-11-26):** `texture_resource_info_t`とそのValidatorは廃止し、CPU側のPixel Layoutを`texture_cpu_pixel_layout_t`で表す。BMP Loaderはこの型を直接利用し、GPU Formatを決定しない。GPU Texture設定はRenderer Backend側が所有し、CPU表現からGPU表現への対応付けはPipeline等が担当する。以下の旧Metadata型に関する記述は当時の履歴とする。2026-11-26「TextureのCPU側Pixel RepresentationとGPU側Storage Formatを分離する」を参照する。  
 **Date:** 2026-10-15  
 **Scope:** Texture Metadata / Loader / External Trust Boundary / Dependency / Validation Ownership
 
@@ -4841,7 +4850,8 @@ Sample Robotの構築で、各Untextured Mesh Configが複数のOwned Stringを�
 
 ## Decision: Renderer Resource LifecycleをResource Manager / Shader / Mesh Renderer / Import Pipelineへ再編する
 
-**Status:** Accepted / Implementation Pending  
+**Status:** Partially Superseded（VAOのShader所有を変更。その他の歴史的再編経緯は維持）  
+**Update (2026-12-01):** 旧Shader / VAOの所有関係を2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」で変更した。Resource Managerに描画Operationを持ち込まないという却下理由は維持する。現在のFrontend構造ではVAOをRender Resourceへ移管する。以下の本文は当時の設計経緯として保持する。  
 **Date:** 2026-10-19（設計議論: 2026-10-18〜19）  
 **Scope:** Renderer Frontend / Resource Manager / Shader / VBO Manager / VAO / Mesh Renderer / Import Pipeline / Geometry・Material Registry / Model Resource Lifecycle / Ownership / Directory Architecture
 
@@ -5289,7 +5299,8 @@ Model ImportによるDependency解決、Model単位の重複排除、Registryの
 
 ## Decision: VBO ManagerをRenderer Frontendの共通基盤とし、Shader / Resource Managerから引数でBorrowする
 
-**Status:** Accepted  
+**Status:** Partially Superseded（VBO ManagerのFrontend所有は維持、ShaderのVAO構築・VBO Borrowを変更）  
+**Update (2026-12-01):** VAO構築に必要なVBOの利用はFrontend側へ移す。ShaderはVBOを必要としない構造へ変更する。VBO Managerの独立したAllocation AuthorityおよびRegistry / Pipelineの必要なOperationでのBorrowは維持する。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。  
 **Date:** 2026-10-19  
 **Scope:** Renderer / VBO Manager / Shader / Resource Manager / Ownership / Borrow / Transitional Migration
 
@@ -5488,6 +5499,7 @@ Resource ManagerとShaderの相互の厳密な生成順は、FrontendのComplete
 
 **決定日:** 2026-10-20〜21  
 **Status:** 採用・Untextured Meshの描画動作を確認済み（2026-10-21時点）。関連Cleanupと追加Validationは未完了。  
+**Update (2026-12-01):** FrontendへのDraw集約は維持する。ShaderのProgram / VAO / Uniformという旧責務分担のうちVAOの所有・設定・BindをFrontend側へ移す。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。実装は未着手。  
 **関連する過去Decision:** 2026-10-15「Renderer FrontendをResource Ownership Rootとし、Mesh RendererをStateless Draw Moduleとする」、2026-10-19「Renderer Resource LifecycleをResource Manager / Shader / Mesh Renderer / Import Pipelineへ再編する」、2026-10-19「VBO ManagerをRenderer Frontendの共通基盤とし、Shader / Resource Managerから引数でBorrowする」。これらは検討当時の履歴として保持し、本Decisionが**実装方式に関して後から更新した部分**を優先する。
 
 ### Context / Background
@@ -5554,7 +5566,8 @@ UpdateとDrawにより描画機能が明確になったため、`renderer_fronte
 
 ## Decision: Untextured MeshのVBOとGeometry ResourceのLifecycleをShaderから分離する
 
-**Status:** Accepted（Untextured Meshに実装済み。Runtime正常描画を確認済み。異常系・全Build構成の検証完了を意味しない）  
+**Status:** Partially Superseded（VBO / GeometryのShaderからの分離は維持。VAO所有を変更予定）  
+**Update (2026-12-01):** VBO ManagerとGeometry Registryの独立したLifetimeは維持し、VAOもShaderから分離する。Shader破棄はVAO破棄を担わなくなる。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。以下は2026-10-21の実装記録。  
 **Date:** 2026-10-21  
 **Scope:** Renderer / Untextured Mesh / VBO Manager / Geometry Registry / Geometry Pipeline / Resource Lifetime
 
@@ -5620,6 +5633,7 @@ Shaderの責務はShader Program、VAOおよびUniform Operationに限定する�
 ## Decision: Untextured Mesh ShaderのBackend ContextはOperation単位でBorrowし、長期保持しない
 
 **Status:** Accepted（Untextured Mesh Shaderに実装済み。他のShaderには未展開）  
+**Update (2026-12-01):** Backend ContextのOperation単位Borrow原則は維持する。VAO関連OperationはFrontend側へ移管するため、ShaderがVAOを管理する記述は変更前の履歴とする。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。  
 **Date:** 2026-10-21  
 **Scope:** Renderer / Shader / Backend Context / Borrow / API Boundary
 
@@ -6146,6 +6160,7 @@ W10の最小Render Packet設計時にFlat / Groupedの両案を比較し、必�
 ## Decision: Renderer FrontendをRenderer SubsystemのOwnership Rootとし、Modelの所有をApplication / Sceneへ分離する
 
 **Status:** Partially Superseded（Frontend / Registry / Backend ContextのOwnership判断は維持。Model関連型の名称とField責務は2026-10-28 Decisionで更新）  
+**Update (2026-12-01):** FrontendをComposition / Ownership Rootとする原則は維持する。Shaderが持つProgram / VAOのAuthorityのうちVAOをRender Resourceの直接所有へ移す。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。Backend ContextやModelのOwner変更は今回の対象外。  
 **Update (2026-10-28):** 本Decisionの`render_model_t`という共有描画設計情報の呼称、およびMeshとCoordinate IDの対応を同Objectで持つ想定は更新された。組立図の`model_assembly_config_t`と解決済みResource参照の`model_resource_map_t`を分け、個体状態は従来どおりApplication側で管理する。Renderer FrontendはCoordinateを知らず、Geometry / MaterialのResource AuthorityはRegistryに残る。  
 **Update (2026-10-27):** FrontendによるRegistry / VBO Manager / ShaderのCompositionとBackend ContextのApplication所有を維持する。旧Decisionが許容していた「汎用Model型・Model構築処理のEngine内配置」は2026-10-27のTargetでは採用せず、Model DomainをEngine全体から分離する。ただしSourceの移行は未完了。
 **Date:** 2026-10-25  
@@ -8293,6 +8308,8 @@ Material ValueはCPU側の反射係数を保持する。描画時に各Shaderが
 ## Decision: Renderer Resource Ownershipの再構成は描画Resource群の実装後に再評価する
 
 **Status:** Accepted（再構成の保留を決定。共有Registry構成そのものは未確定）  
+**Update (2026-12-01):** VAOのShaderからの分離だけを独立した先行Refactoring（TODO-080）として実施し、その後EBO（TODO-002）、Text Refactoring（TODO-076）へ進む。Registry共有、Resource Domain再編、Config全面再構成の保留は維持する。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」および2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」を参照。  
+**Update (2026-11-26):** Resource DomainをSystemsから独立させる方向は決定した。実装はText Rendering完了後とする。ただしDirectory配置とRegistryインスタンスの共有・長寿命Ownerの再構成は別判断であり、後者の具体構造は引き続き未確定。2026-11-26「Resource DomainをSystemsから独立させる」を参照する。  
 **Date:** 2026-11-24  
 **Scope:** Renderer Frontend / Mesh Vertical Slice / Geometry / Phong Material / Texture / Registry Ownership / Deferred Architecture
 
@@ -8361,3 +8378,1493 @@ MaterialとTextureは次の点でGeometryと異なる。
 - 2026-11-24「Phong MaterialをMesh固有の名称ドメインから分離する」
 - `design_notes.md`
 - `glce_near_term_todo.md`
+
+---
+
+## Decision: 固定幅Bitmap FontをOfflineでC Asset化し、静的Catalogから参照する
+
+**Status:** Accepted（CPU側Asset / Catalog実装済み）  
+**Update (2026-11-27):** CatalogはName / Cell Dimensionsから静的Assetを解決する役割を維持する。RegistryとPipelineは解決済みAsset Pointerを受け取るため、CatalogはRuntime Resource管理に直接依存せず、PipelineもCatalogを参照しない。2026-11-27「Font Asset Identityの解決とRuntime Resource管理を分離する」を参照する。  
+**Update (2026-11-26):** Font Atlas AssetとCatalogのCPU側機能は実装済み。Atlas / CellのPixel寸法および`advance_x` / `line_height`は`int32_t`とし、列数・文字コード範囲は`uint32_t`を維持する。CatalogのCell Dimensionsも`int32_t`へ統一した。論理Atlas寸法からPacked Dimensionsを導出するAPIを追加した。Generatorの入出力契約は`tools/bdf_font_atlas_generator/README.md`に記載する。GPU Resource生成とRegistryも別Moduleとして実装済みだが、描画経路の統合は未完了。  
+**Date:** 2026-11-25  
+**Scope:** Font / Asset Compilation / Embedded / Runtime Dependency / Static Resource Identity  
+**Updates:** 2026-11-24「Renderer Resource Ownershipの再構成は描画Resource群の実装後に再評価する」におけるText Renderingの未確定部分
+
+### Decision
+
+初期Text RenderingにはSpleenの固定幅Bitmap Fontを使用し、対象を印字可能ASCII `0x20`〜`0x7E`（95文字）、Spleenの6サイズ（5x8、6x12、8x16、12x24、16x32、32x64）に限定する。
+
+FontのBDFはGLCE Runtimeで解析しない。Repository Root直下の`tools/bdf_font_atlas_generator/generate.py`を用い、開発時にBDFから**固定セルFont Atlas、Font Metadata、および1bit/pixelのPixel Data**を生成する。生成結果は`glce/engine/systems/renderer/resources/fonts/generated/`以下の`.h/.c`へC言語の静的データとして埋め込む。BMP AtlasやRuntime用Font Metadata Fileは必要としない。
+
+- Glyphは文字コード昇順に16列の固定セルへ配置する。BDFの`FONTBOUNDINGBOX`、各Glyphの`BBX`と`DWIDTH`をConverterが解析・検証し、Glyph位置とBaselineを共通セルへ正規化する。
+- Atlasは1bit/pixel、row-major、MSB-first、各行のByte Padding、左上原点とする。`row_stride = (atlas_width + 7) / 8`とする。
+- 共通型`font_atlas_asset_t`はAtlas寸法、Cell寸法、列数、文字コード範囲、`advance_x`、`line_height`および`const uint8_t* pixels`を保持する。現時点でGlyph個別のUV / Advance配列は不要とする。
+- 各生成`.c`はPixel DataとAsset Descriptorを`static const`で保持する。`.h`には`const font_atlas_asset_t* <font>_asset_get(void)`というGetter APIを生成し、実行期間全体で有効なBorrowed Pointerを返す。Initialize / Deinitialize / Freeは不要。
+- Include Guardは生成先の`glce/`基準の実際の相対パスとファイル名から構成する。生成`.h/.c`にはDoxygenと自動生成元の記録を付け、`generate.py`はChatGPT生成と目的・使用方法を冒頭で明示する。
+- Font Catalogは`font_catalog.h/.c`の静的な検索機能とし、`font_asset_catalog_find(font_name, width, height)`によりAssetを取得する。名前・サイズ・Getterの対応表は**手動管理**し、自動生成しない。実行時の登録 / 削除、Allocation、Reference Count、Catalog Instanceの生成は不要。
+- Spleen由来のGlyph Dataに対応するBSD-2-ClauseのCopyright / License情報を、元Font Assetおよび生成物と結びつけて維持する。
+
+この決定の「静的」とは**CPU側のFont Atlas Asset**に限る。Runtime生成されるGPU Font TextureのCreate / Destroy / Lifetimeとは区別する。
+
+### Context
+
+BDFをRuntimeで解析する方法、BDFからBMP Atlasと別Metadata Fileを生成する方法、`.h/.c`にはMetadataだけ埋め込みBMP LoaderでPixel Dataを読み込む方法を検討した。
+
+初期要件では使用Font・文字集合・サイズが限定され、Fontは実行時に頻繁に変更されない。RuntimeのParser、ファイルI/O、長寿命CPU Pixel Allocationを設ける価値が小さい。一方、GPU Uploadや文字列描画は実行時操作として残る。
+
+Font Catalogを自動生成する案では、ファイル名からFamily / Sizeを推測するか、BDF MetadataをGLCEの検索名へ変換する追加規則が必要になる。6種類の対応関係であれば、手動の表を1か所に置く方が単純と判断した。
+
+`extern const font_atlas_asset_t`によるグローバルデータSymbol公開からGetter APIへ変更したのは、性能上の理由ではなく、生成`.c`をAssetの定義・所有の単位とし、外部にはBorrow操作のみを公開するためである。
+
+### Rationale
+
+- Font AssetのExternal Format / Glyph Rasterization / Baseline Normalizationを開発時のPython Toolへ閉じ込められる。
+- RuntimeはBDF LoaderやBMP Loaderを経由せず、検証済みの固定表現を参照できる。
+- 1bit/pixelの静的表現はROM / Flash容量を節約しやすく、Desktop / Embedded双方に利用できる。
+- Font Catalogの動的Registry化を避け、Asset IdentityのAuthorityを名前・寸法と静的Getterの対応表へ集約する。
+- MetadataとPixel DataのOwner / LifetimeをGenerated C Translation Unitへ閉じられる。
+- 実行中のGPU ResourceのLifetimeを静的Font Assetと混同しない。
+
+### Considered Alternatives
+
+- **Runtime BDF Parser / Glyph Rasterizer。** 初期の固定Font集合に対して、Parser、Error Handling、Allocation、File I/Oの責務が増えるため採用しない。
+- **BMP Atlas + Runtime Metadata Loader。** 生成するC Sourceだけで完結できるため採用しない。
+- **CソースにはMetadataのみ生成し、Pixel DataはBMP Loaderへ委譲する。** RuntimeのAsset取得経路が2つになり、今回の用途では一貫性が弱いため採用しない。
+- **1pixelを1byteまたはRGBAで静的保存する。** 固定幅Bitmap Fontの2値情報に対して静的容量を増やすため採用しない。
+- **Generated Assetを`extern const`変数として公開する。** 技術的には成立するが、生成`.c`へ実体を閉じ込めるGetter方式を選択する。
+- **CatalogのエントリをGeneratorで自動生成する。** 検索名 / サイズの解釈規則が増えるため、現在は手動の静的対応表を使用する。
+- **CPU Font Assetに通常の参照カウント付きRegistryを設ける。** Static Lifetimeでは登録・解放・Right管理が不要なため採用しない。
+
+### Consequences
+
+- 現時点の`font_atlas_asset.h`と`font_catalog.h/.c`、生成済みSpleen Asset群をこの静的Asset Layerとして利用する。
+- Font CatalogのAPI名と実際のファイル名は、`font_asset_catalog_find()` / `font_catalog.h/.c`である。
+- GPU Font Texture、Text Geometry、UI Text Shaderについては後続Decisionを参照する。
+- 生成済みAssetの契約と、BDF Converterが受理するBDFの条件・License条件を変更する場合は、Generatorと生成物を同時に更新する。
+
+### Revisit Conditions
+
+- Runtime Font Replacement / Hot Reload / User-provided Font / Multilingual Shaping等が正式要件になった場合。
+- 固定幅・固定セルの表現では目的のFontを正しく格納できなくなった場合。
+- Fontの種類・数が増え、Catalog手動対応表の保守が実際の負担になった場合。
+- EmbeddedのROM / Flash配置や静的データのLinkingについて、対象Hardwareの制約が具体化した場合。
+
+### Related Documents
+
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+- `glce/include/engine/systems/renderer/resources/fonts/font_atlas_asset.h`
+- `glce/engine/systems/renderer/resources/fonts/font_catalog.h`
+- `tools/bdf_font_atlas_generator/generate.py`
+
+---
+
+## Decision: UI Text Meshを独立Vertical Sliceとし、Font GPU Textureを専用管理する
+
+**Status:** Accepted / Implemented（初回描画成功。包括的検証は後続Work）  
+**Update (2026-12-01):** 通常UIとの独立性は維持し、Static / Dynamicを同じUI Text Sliceに置く。ProgramとFont Registryは共有し、VAO / VBOとCPU / GPUのAllocation経路は分離する。VAOはShaderでなくRender Resourceが所有するTargetとする。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」および2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。現行実装は変更前のまま。  
+**Update (2026-11-30):** 独立SliceをRenderer Frontendへ統合し、Shader / Font Registry / Linear VBO ManagerをText Render Resourceが所有する。旧Borrowed String Geometry案は後述の2026-11-30 Decisionで変更した。test_sceneで初回描画に成功した。以下の未実装記述は当時の履歴である。  
+**Update (2026-11-29):** Dynamic VBOにはFrame単位のLinear Allocationを採用し、`linear_range_allocator`および`linear_vbo_manager`を追加した。Text Geometryは文字列をBorrowするOpaque Object、Text MeshはDraw Range / Font ID / Colorを保持するValue Typeとする方針を確定した。Text Geometry / Meshの実装と描画経路への統合、Reset Authority、GPU Synchronizationは未完了である。2026-11-29のGPU Buffer AllocationおよびText Geometry / Mesh Lifetime分離Decisionを参照する。  
+**Update (2026-11-27 / F3):** `ui_text_mesh_shader`およびText専用VAOの基本実装が完了した。通常UIとのProgram / VAOの独立性に加え、Vertex型も独立させ、`ui_text_vertex_t`を採用した。ShaderはProgramとVAOを所有し、VBOおよびFont GPU Textureは所有しない。以下の旧UpdateにおけるText Shader未実装の記述は当時の履歴とする。2026-11-27「UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する」および「Font BitmapはGlyph Maskとして扱い、文字色をUniformで指定する」を参照する。Text Geometry、Dynamic VBO、Render Resource / Frontend統合、上位Ownerの具体化およびGPU Runtime Verificationは引き続き後続Workで扱う。  
+**Update (2026-11-27):** `font_pipeline`の実装が完了した。RegistryはAsset Pointer Identityに基づいてGPU Resourceを共有する。独立Text Sliceの方針は維持するが、Text Shader / Geometry / Renderer Frontend統合と上位Ownerの具体的な構成は未実装である。下記の2026-11-26 UpdateにおけるPipeline未実装の記述は当時の履歴とする。2026-11-27「Font Asset Identityの解決とRuntime Resource管理を分離する」を参照する。  
+**Update (2026-11-26):** 仮称`font_texture_cache`による独自管理案を、既存Resource Registryと同じReference Count方式の`font_registry`へ具体化した。静的CPU AssetはBorrow、GPU ResourceはRegistryが所有し、最後のReleaseで破棄する。通常Texture Registryとは独立した管理を維持する。以下のCache案・Entry管理未確定という記述は当時の履歴とし、2026-11-26「Font GPU Resourceの管理には既存Registry Architectureを適用する」を参照する。Text Sliceへの統合と`font_pipeline`は未実装。  
+**Date:** 2026-11-25  
+**Scope:** Renderer Frontend / UI Text Mesh / Shader / Render Resource / Font GPU Texture Ownership
+
+### Decision
+
+文字列の描画は通常の`ui_mesh`に混ぜず、**`ui_text_mesh`を独立したMesh Vertical Slice**として設計する。以下は独立したモジュール / Ownership Domainとする。
+
+- `ui_text_mesh_t`（文字描画Request / Valueの表現。具体Fieldは未確定）
+- `ui_text_mesh_shader`（専用Shader ProgramおよびText用VAOを担当する候補）
+- `ui_text_mesh_render_resource`（Text SliceのGPU Resource / Lifetimeを統括）
+- Font GPU Texture管理（仮称`font_texture_cache`。静的AssetとGPU Textureの対応を保持）
+- String → Glyph配置 → Text VertexのGeometry生成経路
+
+通常の`ui_mesh_shader`とはShader Programを共有しない。初期段階でVertex / Fragmentの一部に類似性があっても、Text専用Programを新設する。これにより、現行`ui_mesh_shader`のShader Program / VAO OwnershipをTextの都合で分解・共有化しない。
+
+文字列から生成するGeometryは**Dynamic VBO**を使用する方針とする。Text用VAO / VBOは通常UI側とは独立したResourceとし、GLのShader、Texture、VAO、VBO、Draw等のlow-level operationは既存Renderer Backendの共通Mechanismを利用・必要に応じて拡張する。
+
+静的なFont AssetはRegistryを持たない一方、GPU TextureはRenderer Backend Contextに従うLifetimeを持つ。**Font GPU Textureの長寿命OwnerはUI Text Mesh Render Resource Domain**とする。通常の`texture_registry`は経由せず、利用Font AssetとGPU Textureの対応を専用管理する。通常UIの`texture_id`をFontに流用することは要求しない。GPU TextureのGenerate / Deinitializeは必要であり、CPU Assetの不変性を理由に省略しない。
+
+### Context
+
+当初は既存`ui_mesh_shader`を再利用し、追加Dynamic VBOから同じShaderへDrawする案を検討した。しかし現行Shader ObjectはProgramとVAOを併せて管理しているため、異なるVBO構成の共有にはVAO管理を含む再設計が必要になる。
+
+また、通常UI MeshはGeometry / Texture Registry IDから描画Resourceを取得するが、Text Geometryは文字列から生成・更新され、Font Atlasは通常Textureとは異なる静的CPU AssetとGPU Residencyの関係を持つ。Font用GPU TextureをRegistry抜きで作るだけでは、Texture IDのIdentity / Storage / Release経路が欠落するという問題が生じた。
+
+### Rationale
+
+- 通常UI / UI TextのGeometry更新方式、Texture Identity、Lifetimeを独立に扱える。
+- Shaderの共有のためだけに既存UI SliceのVAO / Program Ownershipを再編せずに済む。
+- Text専用ShaderでPacked BitmapのBit Extraction等を自由に実装できる。
+- Font GPU TextureのOwnerを明示し、静的CPU Font AssetとGPU Resourceを別のLifetimeとして扱える。
+- 短期の重複よりVertical Sliceの責務と拡張可能性を優先できる。
+
+### Considered Alternatives
+
+- **通常`ui_mesh`へText Geometryを追加する。** Registry IDを中心とする通常UIと、動的Text Geometryの更新モデルが異なるため採用しない。
+- **通常`ui_mesh_shader`のProgramをTextと共有する。** 現行Shader / VAO Ownershipの変更が必要となり、Text固有のサンプリングにも制約があるため採用しない。
+- **通常`texture_registry`へFont Textureを登録する。** CPU Texture Resource保持や参照権管理を含む従来契約をFont専用Textureへ適用する必要がないため、現段階では採用しない。
+- **GPU Textureを毎回Create / Destroyする。** Text描画のたびにGPU Uploadするのではなく、Text SliceのLifetime中でGPU Textureを保持して再利用する方針を選択する。
+- **Font GPU Textureに通常UIの`texture_id`を付与する。** ID解決のためにTexture Registryとの接続が必要になるため、Font専用対応管理を採用する。
+
+### Consequences
+
+- Renderer Frontendに`ui_text_mesh_render_resource`を統合する作業を追加する。
+- 通常`ui_mesh`は従来構造を維持する。Text側のShader / Render Resource / Draw APIは新設する。
+- GPU TextureをFont Assetから作る際のBackend Texture Format、Sampling、Upload仕様は次Decisionに従う。
+- GPU Font Textureの生成タイミング（eager / lazy）、Entry管理の方法・上限、Backend Handleの公開範囲、Draw時の選択方法、Failure Rollback、Dynamic VBOの更新方式、Mesh Valueの文字列Lifetimeは実装前に決める。**専用管理を採用したことは、具体的なCache実装やAPIまで確定したことを意味しない。**
+
+### Revisit Conditions
+
+- Text / UIのShaderやResource管理で実際に維持コストの高い重複が確認された場合。
+- 複数Vertical Sliceで同一GPU Font Atlasを共有する具体的要求が生じた場合。
+- Dynamic VBOの性能・同期・容量制約が、別のBuffer Strategyを必要とする場合。
+
+### Related Documents
+
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+- 2026-11-24「Renderer Resource Ownershipの再構成は描画Resource群の実装後に再評価する」
+
+---
+
+## Decision: Font GPU AtlasをRGBAへ展開せずPacked Bitmapのまま整数Textureで扱う
+
+**Status:** Accepted / Implemented（Packed Bitmapによる初回描画成功。全Glyph等の検証は未完了）  
+**Update (2026-11-30):** GL_R8UIへのPacked UploadとBit Extractionを用いた基本文字描画に成功した。Sampling境界・全サイズ・通常Texture回帰等の検証は残る。旧Updateの統合未完了は当時の履歴である。  
+**Update (2026-11-27 / F3):** Text専用Fragment ShaderによるPacked Byteの取得とMSB-firstのBit Extractionを実装した。Texture座標は左上原点の非正規化Logical Atlas Pixel座標とし、Shader内の正規化・逆変換・Y反転を行わない。文字色はRGBA Uniformで指定し、Mask=0ではAlpha=0、Mask=1ではUniform Alphaを出力する。以下のMask=1を不透明とする記述は当初の想定であり、現行仕様は2026-11-27のText Vertex / 座標表現およびGlyph Mask / Text Colorの2件のDecisionに従う。旧UpdateのShader未実装という記述、本文の文字色・座標方向未確定という記述も当時の履歴である。Packed Upload方式と整数Textureの採用は維持する。Glyph Cell / Atlas境界、Sampler / Texture Unit、Blend / Depth StateおよびGPU Runtime Verificationは未完了である。  
+**Update (2026-11-27):** `font_gpu_resource_destroy()`を追加し、Font GPU Resourceの生成・破棄のAPIを同じModuleへ集約した。既存`texture_gpu_resource_t`の再利用とPacked Upload方式は維持する。RegistryとPipelineの実装も完了したが、ShaderとGPU Runtime Verificationは未完了である。  
+**Update (2026-11-26):** `font_gpu_resource`は既存`texture_gpu_resource_t`を再利用し、Packed Dimensions、R8UI、Nearest Filter、Clamp to Edgeを指定して静的Pixel Dataを直接Uploadする。GPU FormatはCreate時に確定する。GL33 Backend初期化時に`GL_UNPACK_ALIGNMENT = 1`を設定する方針へ整理した。2026-11-26のTexture表現分離およびTexture UploadのDecisionを参照する。GPU実機でのUpload・描画の確認は統合時に行う。  
+**Date:** 2026-11-25  
+**Scope:** Text Rendering / Font Texture / GPU Memory / Shader Sampling / OpenGL 3.3
+
+### Decision
+
+BDF Converterが出力した1bit/pixelのAtlasを、GPU Upload時にもRGBA8 / R8へ展開しない。OpenGL 3.3 Backendでは**`GL_R8UI`の整数TextureにPacked Byte列をそのまま格納**し、`ui_text_mesh_shader`がFragment Shaderで必要なBitを抽出する方式を採用する。
+
+`GL_R8UI`はNativeな1bit Textureではない。1 Texel（8bit）へ8論理Pixelを格納することで、**実効1bit/pixel相当の密度**を実現する。
+
+- Textureの物理寸法は`((atlas_width + 7) / 8, atlas_height)`とする。論理Atlas寸法は`font_atlas_asset_t`に保持する。
+- CPU AssetのRow-major / MSB-first / Byte Paddingの契約を保持して転送する。
+- GL33では`GL_R8UI`、`GL_RED_INTEGER`、`GL_UNSIGNED_BYTE`で整数TextureをUploadする方向とする。
+- Shaderは`usampler2D`と整数演算で`x / 8`に対応するByteを`texelFetch`し、`bit_index = 7 - (x % 8)`から0/1のMaskを得る。
+- 初期のSamplingはNearest相当とし、整数TextureのLinear Filteringや補間によるSmooth Renderingは要求しない。
+- Mask=0を透明、Mask=1を不透明として、Fragment OutputのAlphaを作る。Alpha BlendingのBackend描画State管理は別途実装する。
+- Texture生成・Upload等のGL API呼出しはRenderer Backendの責務とし、Font Resourceの外部APIにOpenGL固有のenumを漏らさない。
+
+文字色、拡大縮小、行間、UVとGPU Texture Rowの上下方向の変換、Sampler / Texture Unitの具体契約は、Text Slice実装時に定義する。
+
+### Context
+
+当初、既存UI Shaderを再利用するため、CPU Assetを1bit、Upload時に一時RGBA8へ展開してGPU上はRGBA Textureにする方針を採用した。途中ではGPU上をR8にする案や、R8 TextureのSwizzleを利用する案も検討した。
+
+しかし、その後に`ui_text_mesh`、`ui_text_mesh_shader`、`ui_text_mesh_render_resource`を独立させる設計へ変更した。通常UI ShaderのRGBA Sampling互換性を維持する必要がなくなったため、Packed BitmapをそのままGPUへUploadする方針を改めて採用した。
+
+例えば32x64セル、16列×6行のAtlasでは、論理512×384 Pixel（Packed Textureは64×384 Texel）に対し、Packed Dataは24KiB、RGBA8では768KiBとなる（Texture内部の実物理Allocation量はBackend / Driver依存）。Packed方式ならGPU容量だけでなくUpload時のRGBA一時RAMも不要になる。
+
+### Rationale
+
+- Static CPU Asset、Upload Buffer、GPU Storageの全段階でPacked Bitmapを維持できる。
+- Embeddedで問題になり得る一時RGBA BufferのPeak RAMを回避できる。
+- Shader ProgramがText専用になったため、GPU Bit Extractionの追加が通常UIへ波及しない。
+- Spleenの2値Bitmap特性とNearest Samplingが一致する。
+- OpenGL固有の整数Texture機能をBackendとText専用Shaderの実装境界に限定できる。
+
+### Considered Alternatives
+
+- **1bit Static Asset → Temporary RGBA8 → GPU RGBA8。** 既存UI Shader共有時には合理的だったが、専用Shaderを採用したため現在は採用しない。
+- **1bit Static Asset → Temporary R8 → GPU R8。** RGBAより少ないGPU Memoryだが、一時展開と1byte/pixelのGPU Storageを要するため採用しない。
+- **GPU向けのNative 1bit Texture Format。** OpenGL 3.3の通常Texture Uploadでは要求どおりの汎用1bit形式を直接使用できないため、R8UIをByte Packed Storageとして利用する。
+
+### Consequences
+
+- GPU Upload時のRGBA展開Module / Temporary Bufferは当面作らない。
+- GL33 BackendにPacked Font Atlasを格納するTexture操作、整数TextureのFilter設定、必要なBackend Handle / Lifetime APIを追加・確認する。
+- UI Text Fragment Shaderは通常UI Shaderとは独立し、整数Texture Sampling / Bit復元を行う。
+- GlyphごとのUVは論理Atlas座標で表現し、Shaderで論理Pixel → Packed Byte Texelへ変換する。Atlasの左上原点とGPU座標系の整合を実装時にテストする。
+- Alpha Blendingは描画結果の合成に必要であり、Text Shaderだけでは完結しない。
+
+### Revisit Conditions
+
+- 対象Graphics Backendに整数Textureがなく、Packed方式を同等に実現できない場合。
+- Text RenderingのProfileでBit ExtractionのCostが許容できない場合。
+- Filtered / Antialiased / Smooth Scaling等、2値Bitmap以外の描画品質が要件になった場合。
+- 文字色、複数Texture Unit等のRuntime描画要件に応じ、Sampler Contractを拡張する場合。
+
+### Related Documents
+
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+---
+
+## Decision: TextureのCPU側Pixel RepresentationとGPU側Storage Formatを分離する
+
+**Status:** Accepted / Implemented（Resource表現・Backend Texture操作の再編。GPU実機検証は別途実施）  
+**Date:** 2026-11-26  
+**Scope:** Texture / CPU Pixel Layout / GPU Storage Format / Semantic Ownership / Renderer Backend Boundary
+
+### Decision
+
+CPU側のPixel Dataの表現と、GPU側のTexture Storage / Samplingに関する設定を異なるSemanticとして扱う。CPU / GPU双方で共通のMetadata型を要求せず、従来の`texture_resource_info_t`を廃止する。
+
+CPU側では`texture_cpu_pixel_layout_t`が`width`、`height`、`channel_count`を保持する。現在の通常Texture CPU Resourceでは、各Channelを8bitとし、Pixel DataはChannelをInterleaveしたTightly PackedなByte列として扱う。Width / Heightは`int32_t`、Channel Countは`uint8_t`とする。現在のCPU Layoutが許容するChannel Countは1 / 3 / 4であり、BMP Loaderの対応範囲は3 / 4である。Pixel Data SizeはLayoutからchecked multiplicationによって導出し、独立したMetadata Fieldとして重複保持しない。
+
+GPU側では`texture_gpu_config_t`がGPU Storage Format、Min / Mag Filter、S / T方向のWrap設定を保持する。Texture Unit IndexはConfigに含めず、Resource生成時に別途指定する。GPU FormatはCreate時に確定し、以降のUploadでは改めて指定しない。現在のFormatは`TEXTURE_FORMAT_RGB8`、`TEXTURE_FORMAT_RGBA8`、`TEXTURE_FORMAT_R8UI`とする。R8UIでは現行のMin / Mag Filterの選択範囲において両方をNearestとする契約をGPU Config Validatorで定義する。
+
+CPU側とGPU側の対応付けは、CPU Resourceの表現そのものではなく、それをGPU Resourceへ接続するOperationの責務とする。
+
+```text
+BMP Loader / Solid Color Generator          Static Font Atlas Asset
+                ↓                                       ↓
+texture_cpu_resource                         font_gpu_resource
+                ↓                             R8UI / Packed Dimensions
+texture_pipeline                                       │
+RGB8 / RGBA8の選択                                     │
+                └─────────────┬─────────────────────────┘
+                              ↓
+                     texture_gpu_resource
+                              ↓
+                       Renderer Backend
+```
+
+通常TextureのPipelineはCPU Layoutを基にGPU Formatを決定する。Font Atlasは通常TextureのCPU Pixel Layoutへ変換せず、`font_gpu_resource`が論理Atlas寸法から導出したPacked Dimensionsと静的Pixel Dataを直接GPU Resource生成へ渡す。いずれの経路も既存の`texture_gpu_resource_t`を使用する。
+
+### Context
+
+Text Renderingの導入により、RGB / RGBAの通常Textureとは異なるR8UI整数Textureを扱う必要が生じた。Font Atlasは1bit/pixelのBitmapをByte単位にPackした静的Assetであるため、CPU上の論理Pixelの寸法とGPU上のTexelの寸法は一致しない。
+
+従来のようにCPU / GPUでTexture Metadataを共通化すると、CPU側のChannel CountにGPU Storage FormatやSamplingの意味まで持たせることになり、同じ1 Channelでも正規化値と符号なし整数値の違いを表現しにくい。また、通常Texture CPU ResourceをFontにも要求すると、静的Pixel Dataのために不要なCPU Resource ObjectやOwnership管理を導入することになる。
+
+当初はGPU FormatごとにUpload APIを分ける方法も検討した。しかしTexture Create時にFilter設定を行う以上、FormatがUpload時まで確定しない構造では、整数TextureとFilterの組み合わせをCreate時に判断できない。そのためFormatをGPU Configへ含めてCreate時に確定し、Upload処理は保持済みFormatに従う単一APIとした。
+
+### Semantic OwnershipとModule配置
+
+| 対象 | Semantic / Resource Owner |
+|---|---|
+| CPU Pixel Layout、Data Sizeの導出とLayout Validity | `resources/textures/core/texture_cpu_resource_types.h/.c` |
+| GPU Format、Filter、Wrapおよび組み合わせのValidity | `renderer_backend/core/renderer_backend_texture_types.h/.c` |
+| CPU Pixel StorageのOwnership | `texture_cpu_resource` |
+| Backend Texture HandleのOwnership | `texture_gpu_resource` |
+| CPU表現からGPU表現への対応付け | `texture_pipeline`、`font_gpu_resource`等の具体的な生成経路 |
+| Font Atlasの論理表現とPacked Dimensions | `font_atlas_asset` |
+
+型を同じTexture関連という理由だけで集約せず、各Semanticを定義・利用する責務に従って配置する。GPU Texture設定はBackend側の契約として扱い、OpenGL固有のEnumへの変換はConcrete Backend内部に閉じる。
+
+`renderer_types.h`の残りの型についても整理を検討したが、ファイルの廃止自体を目的としない。Applicationが使用するRenderer-levelの型をBackend Coreへ移し、ApplicationからBackendへの新たな依存を発生させる構成は採用しない。現行の共通Renderer型の配置とHeader公開範囲については、Renderer全体の責務整理と合わせて再評価する。
+
+### Rationale
+
+- CPU側のPixel表現を特定GPU Storage Formatへ固定せずに済む。
+- GPU FormatとSampling設定の整合性をCreate時に確認できる。
+- CPU ResourceとGPU Resourceで同じMetadataを重複保持する必要がなくなる。
+- 静的Asset等、通常Texture CPU Resourceを必要としない生成経路でもGPU Resourceを再利用できる。
+- CPU側のChannel CountとGPU上のTexel Formatの意味を区別できる。
+- 新しいCPU表現が必要になった場合、具体的なImport / Resource生成経路で対応できる。
+
+### Considered Alternatives
+
+- **CPU / GPU共通のTexture Metadataを維持する。** CPU StorageとGPU StorageのSemanticが異なり、FontのPacked表現を自然に扱えないため採用しない。
+- **Upload時にGPU Formatを指定する、またはFormat別のUpload APIを設ける。** FormatとCreate時のFilter設定との関係を別Operationに分散させるため採用しない。
+- **CPU側にもGPU Formatと同等の汎用Pixel Format体系を導入する。** 現行の通常CPU Pixel Layoutで必要な機能を表現でき、Fontには独立した静的表現があるため先行導入しない。
+- **すべてのGPU Textureを通常Texture CPU Resourceから生成する。** 静的Font Asset等に不要なCPU Resource生成・Storage管理を要求するため採用しない。
+
+### Consequences
+
+- BMP LoaderはExternal Trust Boundaryとしての責務を維持し、GPU Formatの選択を行わない。
+- 通常Texture RegistryのCPU / GPU Resource Ownership Commitは維持する。CPU側のMetadata変更はこのOwnershipを変更するものではない。
+- GPU ResourceはUpload後のCPU Pixel Storageを所有しない。Font生成時も静的Pixel Dataを一時Borrowする。
+- GPU Format固有のConfig検証はBackend Texture Typesへ集約する。実DeviceのCapability / Size LimitやGPU Error Handlingの具体方針は独立Workで設計する。
+
+### Revisit Conditions
+
+- 現行の8bit Interleaved CPU Layoutでは表現できないImage / Pixel Sourceを通常Textureとして共有する具体的需要が生じた場合。
+- Mipmap、HDR、Depth Texture、圧縮Texture等によってGPU FormatとConfigの関係を拡張する必要が生じた場合。
+- CPUとGPUのResource Domainを再配置し、現在のPipeline / Backend境界を再設計する場合。
+
+### Related Decisions / Documents
+
+- 2026-08-30「Texture RegistryをCPU / GPU Texture Resourceのownership commit boundaryとする」
+- 2026-10-02「Texture resource validation responsibilityをBMP Loader / Resource Core / Texture CPU Resourceへ分離する」
+- 2026-10-15「Texture Resource MetadataのSemantic OwnerをTexture Domainとし、Loaderからの直接利用を当面維持する」
+- 2026-11-25「Font GPU AtlasをRGBAへ展開せずPacked Bitmapのまま整数Textureで扱う」
+- `font_text_rendering_spec.md`
+
+---
+
+## Decision: GL33 BackendのTexture UploadはTightly Packed Pixel Dataを前提とする
+
+**Status:** Accepted / Implemented（Backend初期化とUpload経路。実GPUでの確認は別途実施）  
+**Date:** 2026-11-26  
+**Scope:** Renderer Backend / OpenGL 3.3 / Texture Upload / Pixel Store / State Ownership
+
+### Decision
+
+GL33 BackendのTexture Uploadへ渡すPixel Dataは、指定されたGPU Formatと物理Texture寸法に対応するTightly PackedなByte列とする。Row Alignmentのためだけの追加Paddingは要求しない。Packed Font Atlasの最終Byte内の未使用BitはFont Asset表現の一部であり、OpenGLのRow Alignment用Paddingとは区別する。
+
+`gl33_backend_initialize()`で`glPixelStorei(GL_UNPACK_ALIGNMENT, 1)`を実行する。各Texture UploadはこのBackend初期化済みStateを前提とし、個々のUploadでUnpack Alignmentを変更・復元しない。GLCEが管理するContextでこのStateを維持することを前提とする。
+
+Backendは低レベルなTexture操作を提供する。Upload APIは対象TextureがCallerによって事前にBindされていることを要求し、内部でBind / Unbindを行わない。Create、Bind、Upload、UnbindというResource生成手順とFailure時の処理は`texture_gpu_resource`が構成する。
+
+### Context
+
+Packed Font Atlasの導入時、`mock_glPixelStorei()`をUpload経路に追加せずに済むよう、1行あたりのByte数を4の倍数に制限する案を検討した。
+
+しかし、例えばSpleen 5x8の95文字を16列×6行へ配置したAtlasは、論理寸法80×48 Pixel、Packed寸法10×48 Texel（480 Byte）となる。R8UIでは1 Texelが1 Byteであるため1行は10 Byteであり、4の倍数ではない。4 Byte Alignmentを要求すれば、Atlasの配置規則を制限するか、表現上不要なRow Paddingを追加する必要がある。通常RGB8 Textureでも、Widthによっては同じ問題が生じる。
+
+GLCEがBackend初期化とTexture Uploadを管理する現在の構造では、Unpack Alignmentを初期化時に一度だけ1へ設定することで、余分なData加工やUploadごとのState変更を避けられると判断した。
+
+また、Upload APIの内部で自動的にTextureをBindする案も検討した。しかしBackendは個々の低レベルOperationのMechanismを提供し、複数Operationを組み合わせたResource Lifecycleは上位Resource Moduleが構成する方針であるため、Bindを暗黙に実行する構造は採用しなかった。
+
+### Rationale
+
+- Packed Font AtlasをそのままUploadでき、Alignmentのための再Packingを必要としない。
+- 通常RGB / RGBA Textureも同じTightly Packed契約で扱える。
+- TextureごとのPixel Store Stateの変更・復元を行わずに済む。
+- Backend操作のState前提と、GPU Resource生成のOrchestrationを区別できる。
+
+### Considered Alternatives
+
+- **Row Byte Countを4の倍数に限定する。** Font Atlasや通常RGB Textureの有効な寸法を不必要に制限するため採用しない。
+- **Uploadごとに`GL_UNPACK_ALIGNMENT`を変更し、元に戻す。** GLCE管理下のContextでは固定した契約を利用できるため現段階では採用しない。
+- **Upload API内部でBind / Unbindを行う。** Backendの個別OperationにResource生成手順の一部を暗黙に含めるため採用しない。
+
+### Consequences
+
+- Upload Callerは対象TextureのBindと、Format / 寸法に対応する十分なPixel Storageを保証する。
+- Font AtlasのPacked WidthはRow Byte Countと一致し、Alignment用の追加Storageを必要としない。
+- Backend初期化後のUnpack Alignmentを他のOperationで変更する機能を導入する場合は、本契約との整合を考慮する。
+- このDecisionはGPU APIの成功検出やHardware Capability検査の方針を確定するものではない。それらは独立したGPU Error Handling Workで検討する。
+
+### Revisit Conditions
+
+- 外部Library等が同じGL ContextのPixel Store Stateを変更する要件が生じた場合。
+- Row Strideを持つ外部BufferをCopyなしでUploadする必要が生じた場合。
+- 複数Contextの初期化・共有や別Graphics BackendによってUpload契約の見直しが必要となった場合。
+
+### Related Decisions / Documents
+
+- 2026-11-25「Font GPU AtlasをRGBAへ展開せずPacked Bitmapのまま整数Textureで扱う」
+- 2026-11-26「TextureのCPU側Pixel RepresentationとGPU側Storage Formatを分離する」
+- `font_text_rendering_spec.md`
+
+---
+
+## Decision: Font GPU Resourceの管理には既存Registry Architectureを適用する
+
+**Status:** Partially Superseded（Registry管理方式は維持。Identity / Name Ownership / Pipelineの設計は2026-11-27 Decisionで更新）  
+**Update (2026-11-29):** GPU ResourceのAllocation方式を上位Registryへ漏らさない方針を、今回のLinear VBO Managerでも採用した。独立したObjectのAllocation方式を知るModule自身のValidatorで必要なAllocation Validityを検査し、上位ModuleはChild Validatorへ委譲する方向とする。Automatic Validationを全APIへ一律追加しない。既存Validatorの横断修正は後続Workとし、一般規則は`validation_policy.md`で扱う。以下のChoco Stringに関する記述は当時の実装状態を記録したものである。  
+**Update (2026-11-27):** Reference Count方式、固定Capacity、CPU AssetのBorrowとGPU ResourceのOwnは維持する。一方、Name + Cell DimensionsによるRegistry検索をAsset Pointer Identityへ変更し、Resource NameとChoco Stringへの依存を除去した。RegistryはAssetのFieldを参照しない。`font_pipeline`および`font_gpu_resource_destroy()`も実装済み。以下のName所有・寸法比較・Choco String検査・Pipeline未実装に関する本文は当時の履歴であり、現行IdentityとLifecycleの正本は2026-11-27「Font Asset Identityの解決とRuntime Resource管理を分離する」とする。  
+**Date:** 2026-11-26  
+**Scope:** Font Catalog / Font Registry / GPU Resource Ownership / Reference Rights / Validation Boundary
+
+### Decision
+
+Font GPU Resourceの管理には独自のCache Architectureを導入せず、既存のResource Registryと同様のReference Count方式を採用する。通常の`texture_registry`とは別に`font_registry`を設けるが、GPU Resourceの型は既存の`texture_gpu_resource_t`を再利用する。
+
+Font CatalogとFont Registryは異なる責務を持つ。`font_catalog`は実行期間全体で有効なStatic Assetを検索する。一方`font_registry`はRuntimeに登録されたFont GPU Resourceと、その利用権・Lifetimeを管理する。
+
+Registryの検索KeyはFont Name、Cell Width、Cell Heightの組み合わせとする。Cell DimensionsはFont Atlas AssetのFieldから取得し、Registry Entryに重複保持しない。Atlas全体のLogical DimensionsやPacked DimensionsをFont Sizeの識別に使用しない。
+
+```text
+Font Catalog
+    static Font Name / Cell Dimensions / Asset Getterの対応
+
+Font Registry Entry
+    owns     resource_name
+    borrows  const font_atlas_asset_t* atlas_asset
+    owns     texture_gpu_resource_t* gpu_resource
+    manages  reference_count
+```
+
+Registryは生成済みGPU Resourceを受け取り、Register成功時にOwnershipを移転する。最初の利用権をRegisterで成立させ、登録済みResourceの再利用にはAcquireを使用する。Releaseで利用権を返却し、最後の利用権が失われた時点でGPU ResourceとRegistry所有のNameを破棄してEntryをEmpty Stateへ戻す。CPU Asset自体は破棄しない。
+
+Registry本体・Entry配列は既存Registryと同じSubsystem Allocatorによる固定Capacityの構造を使用する。GPU Resourceの生成とCatalog検索はRegistryの責務に含めない。後続のStatelessな`font_pipeline`でCatalog、GPU Resource生成、Registryを接続する方針とするが、具体的なPipeline APIや上位Ownerへの統合は未実装である。
+
+### Context
+
+2026-11-25のText Slice独立化のDecisionでは、Font GPU Textureを通常Texture Registryから分離し、仮称`font_texture_cache`によって管理することを想定していた。静的CPU AssetにはRuntimeの参照カウントやAllocation管理が不要であるが、GPU TextureはRuntimeに生成・破棄されるため、複数のTextから共有する場合にはLifetime管理が必要となる。
+
+実装を具体化すると、必要な機能はIdentityによる検索、登録、利用権取得、利用権解放、ResourceのBorrowであり、既存Registryが担当する責務と一致した。CPU側をOwnせずBorrowする点は異なるものの、それだけのために別のCache管理方式を導入する必要はないと判断した。
+
+Registry EntryへCell Width / Heightを独立Fieldとして保持する案も検討した。しかしStatic Assetに同じ情報が存在し、不変のFieldを参照できるため、重複保持を行わない構造とした。
+
+### Validation Boundary — Registryの契約とFontの契約を分離する
+
+Font RegistryのCanonical InvariantはRegistry自身の管理責務を対象とする。Empty / Registered State、Reference Count、Name、Borrowed Asset Pointer、Owned GPU Resource等の管理関係を検査する。
+
+Cell DimensionsはRegistryでは検索Keyとして比較するだけであり、配列Index、Allocation Size、Glyph配置等の計算には使用しない。このためCell Width / Heightの正値条件をRegistry固有のPreconditionやCanonical Invariantには含めない。
+
+- `exists`は一致するEntryが存在しない場合、通常の検索結果として`SUCCESS`と`false`を返す。
+- `acquire`は一致するEntryが存在しない場合、Registry Stateを変更せず`BAD_OPERATION`を返す。
+- `register`でもCell Dimensionsの値域だけを理由に拒否しない。例えば負数のCell Widthを持つAssetが渡されたとしても、Registryの検索・登録・Reference Count管理・Releaseは成立する。
+
+これは負数やゼロのCell DimensionsをFontとして有効と定義するものではない。Fontとしての寸法のValidityは、Glyph配置、Vertex生成等で実際にそのSemanticをConsumeするModuleが、Operationに必要な契約に従って扱う。Static Assetの生成契約も維持する。
+
+RegistryがBorrowするAssetは登録期間中に有効で、検索Keyに用いるFieldを含め不変であることをCallerの契約とする。また、登録するGPU Resourceが当該Font Atlas Assetから生成されたものであるという対応関係もCaller側で成立させる。RegistryはPixel Dataの内容やGPU Storageの由来を再認証しない。後続Pipelineでは正しいAssetからGPU Resourceを生成して登録する経路を構成する。
+
+### Validation Boundary — GPU ResourceのAllocation方式を隠蔽する
+
+`texture_gpu_resource_t`はOpaque Resourceである。Font Registryが必要とするのはGPU ResourceのValidityとOwnership Transfer / Destroy契約であり、そのObjectをGeneral Allocatorから確保したという実装詳細ではない。
+
+そのため、Font RegistryのEntry ValidatorからGPU Resourceに対する`general_allocator_ptr_is_allocated()`を除去し、`texture_gpu_resource_is_valid()`へ委譲する。GPU ResourceのAllocation方式を変更した場合に、その変更がRegistryへ波及する構造を避けるためである。
+
+この判断はAllocation Validityの診断自体を不要とするものではない。Resource自身が保証すべき診断と、Registryが必要とする契約を分離する。現時点のGPU Resource Validatorが提供する検査範囲を超えるAllocation Livenessの保証が、委譲によって自動的に得られるわけではない。
+
+Choco StringについてはContainer Layerとの現行の関係を踏まえ、Registry側の`general_allocator_ptr_is_allocated()`を当面維持した。すべてのOpaque Typeに対するAllocation検査を一律に廃止するProject-wide Policyを決定したわけではない。共通のValidation実行規則は`validation_policy.md`に従う。
+
+### Rationale
+
+- Font専用の新しいLifetime管理方式を追加せず、既存Registryの操作・Ownership契約を利用できる。
+- 静的AssetのLifetimeとRuntime GPU ResourceのLifetimeを独立して扱える。
+- 同一Fontを複数Consumerが使用する間、同じGPU Resourceを共有できる。
+- EntryにCell Dimensionsを重複保持しないため、対応するField間Invariantを追加せずに済む。
+- Registry固有の管理契約と、Fontとしての描画契約を区別できる。
+- Opaque GPU Resourceの内部Allocation方式をRegistryへ漏らさずに済む。
+
+### Considered Alternatives
+
+- **独自Font Texture Cacheを実装する。** 現時点で必要なResource管理機能は既存RegistryのPatternで表現できるため採用しない。
+- **通常Texture Registryをそのまま利用する。** CPU Texture ResourceをOwnする通常Textureの契約と、静的Font AssetをBorrowする契約が異なるため採用しない。
+- **静的Font Atlas自体をReference Count管理する。** CPU AssetはStatic Lifetimeであり不要なため採用しない。
+- **Cell DimensionsをEntryへCopyする。** 不変Assetの同じFieldを重複保持する必要がないため採用しない。
+- **Fontとしての寸法の妥当性をRegistryでも検査する。** 検索Keyの比較とResource管理には正値条件を必要とせず、ConsumeするOperationの契約と分離する方針とした。
+- **RegistryからGPU ResourceのAllocation方式を直接検査する。** Opaque Resourceの実装詳細に依存するため採用しない。
+
+### Consequences
+
+- Font Registryは既存RegistryのResult Domainを使用し、NameとGPU Resourceの所有、AssetのBorrow、Reference Rightの管理を担当する。
+- Font Catalogは静的検索機能のまま維持する。Catalogに存在することとGPU Resourceが登録されていることは別の状態となる。
+- Font GPU Resourceの長寿命OwnershipはRegistryに置く。Text Sliceへの統合時にはRegistryのDeinitializeをBackend ContextのLifetime内で完了させる。
+- RegistryにはGPU Resource生成やCatalog検索を持ち込まず、Pipelineへ接続責務を置く。
+- Font Registryは実装済みだが、Pipeline、Text Shader、Text Sliceの統合、およびGPUを用いたRuntime Verificationは後続Workで扱う。
+
+### Revisit Conditions
+
+- Runtime Font Replacement等によってCPU AssetのStatic Lifetime / Immutability契約が成立しなくなった場合。
+- GPU ResourceをReference Countが0になっても保持するResidency / Eviction Policyが具体的に必要になった場合。
+- 複数Text Sliceや別System間での共有が、現在のRegistry Ownershipでは成立しない場合。
+- GPU ResourceのAllocation診断を含む共通Validation Architectureを再構成する場合。
+
+### Related Decisions / Documents
+
+- 2026-09-12「Resource Pipelineはstateless orchestrationとして維持する」
+- 2026-11-25「固定幅Bitmap FontをOfflineでC Asset化し、静的Catalogから参照する」
+- 2026-11-25「UI Text Meshを独立Vertical Sliceとし、Font GPU Textureを専用管理する」
+- `validation_policy.md`
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+---
+
+## Decision: Resource DomainをSystemsから独立させる
+
+**Status:** Accepted / Implementation Deferred（方向性のみ確定。具体的な配置・Ownership再編は未確定）  
+**Date:** 2026-11-26  
+**Scope:** Engine Architecture / Resource Domain / Renderer Boundary / Directory Structure / Deferred Refactoring
+
+### Decision
+
+現在`engine/systems/renderer/resources/`配下に集約しているResource Domainについて、将来はSystemsから独立したResource Domainへ再構成する方向を採用する。想定する独立領域は`engine/resources/`とする。
+
+ただし、現行`resources/`以下の全Moduleを機械的に移動することを決定したものではない。CPU Resource、Asset Loader、GPU Resource、Shader、Registry、Pipeline、Buffer Manager等について、実際のSemantic OwnershipとDependencyに従い具体的な配置を検討する。Renderer Backendおよび描画実行に固有の責務はRenderer側に閉じることを基本とする。
+
+Text Renderingの実装中にこの再編を始めると作業Scopeが大きく拡張するため、現在の配置を維持してText Renderingを完成させた後に着手する。
+
+### Context
+
+2026-10-15には、CPU Resource、GPU Resource、Registry、Pipeline等の配置が複数の領域に分散していたため、Renderer用途のResourceをRenderer Domainへ統合した。この統合は当時のResource LifecycleやDependencyを理解しやすくするために有効であり、実装も完了している。
+
+その後、Mesh Slice、Material、TextureおよびResource管理機能の実装が進み、Renderer自体の描画実行責務と、Rendererが利用するResourceの表現・生成・管理の責務を改めて区別できるようになった。Text Renderingの開発過程でもCPU Pixel LayoutとGPU Storage Formatを分離し、静的Font AssetとGPU Resourceの異なるLifetimeを表現するようにした。
+
+また、Renderer DomainのSource規模が拡大していることを契機として、各Moduleの責務とDirectory配置を見直した。CPU Geometry、CPU Texture、Asset Loader等は必ずしもRendererだけをConsumerとするものではなく、将来的にはCollision / Physics等からの利用も考えられる。
+
+このため、ResourceをすべてRendererの内部概念とする構造を恒久的な方針とはせず、Systemsとは別のDomainとして表現する方向へ変更した。Source規模だけを理由とする分割ではなく、Resourceの責務とConsumerの関係をDirectory Architectureへ反映するための判断である。
+
+```text
+現行:
+engine/
+├── memory/
+├── containers/
+└── systems/
+    └── renderer/
+        ├── renderer_backend/
+        ├── renderer_frontend/
+        └── resources/
+
+将来の方向性（概念図）:
+engine/
+├── memory/
+├── containers/
+├── resources/       # Systemsから独立するResource Domain
+└── systems/
+    └── renderer/    # 描画実行とRenderer固有の責務
+```
+
+### Rationale
+
+- Resourceの表現・生成・管理と、Resourceを利用するSystemの責務を区別できる。
+- Renderer以外のSystemが同一Resource表現を利用する場合の不自然なRenderer依存を避ける方向で設計できる。
+- CPU / GPU Resourceの分離やSemantic Ownerの整理を、今後のDomain再編へ接続できる。
+- 現行Text Renderingの実装を大規模なDirectory再編から分離できる。
+
+### Considered Alternatives
+
+- **Resource群を恒久的にRenderer配下へ維持する。** 現時点の主ConsumerはRendererであるが、Resource自身の責務が必ずしもRenderer固有ではないため、恒久的な配置方針とはしない。
+- **直ちに現在のResource群をすべてSystems外へ移動する。** Text Renderingの作業Scopeを広げ、GPU依存やOwnershipの問題を配置変更だけでは解消できないため、今回は実施しない。
+- **Directory移動と同時に共有RegistryやResource Serviceの最終構造を確定する。** 配置・共有Identity・Lifetime Ownerは独立して判断すべきであり、現在のDecisionだけでは確定しない。
+
+### Consequences
+
+- Text Rendering完了までは現行のResource配置とVertical Sliceを維持する。
+- 後続の再編ではResource DomainとRendererのDependency方向、CPU / GPU Resourceの責務、PipelineおよびRegistryの配置とOwnershipを検討する。
+- Renderer BackendはApplicationから隠蔽する方針を維持し、Applicationが利用する型をBackendへ移すことで新たな依存を作らない。
+- Registryインスタンスの共有、Resource Serviceの具体構造、GPU Resource / Shader等の最終的な配置、Renderer Frontend Configの再編は未確定とする。
+- 2026-10-15のRange AllocatorのMemory Domainへの移動、旧Resource Core廃止、Result Domain再編を取り消すものではない。
+
+### Revisit Conditions
+
+- Text Rendering完了後、実際のResource利用経路が揃った段階で具体的な移行計画を策定する。
+- Collision / Physics等のConsumerが必要とするResource表現・共有契約が具体化した場合。
+- Backend依存を持つResourceとSystems非依存のResourceとの境界が明確になった場合。
+
+### Related Decisions / Documents
+
+- 2026-10-15「Renderer専用ResourceをRenderer Domainへ統合し、Range AllocatorをMemory Domainへ移動する」
+- 2026-10-15「Renderer Resource Directory Consolidationの実装完了とResource Core廃止に伴うResult Domain再編」
+- 2026-11-24「Renderer Resource Ownershipの再構成は描画Resource群の実装後に再評価する」
+- 2026-11-26「TextureのCPU側Pixel RepresentationとGPU側Storage Formatを分離する」
+- `design_notes.md`
+- `glce_near_term_todo.md`
+- `glce_font_text_rendering_workplan.md`
+---
+
+## Decision: Font Asset Identityの解決とRuntime Resource管理を分離する
+
+**Status:** Accepted / Implemented（Frontend統合・初回描画済み。Lifetime等の包括的検証は後続）  
+**Update (2026-11-30):** FrontendがName / Cell Width / Cell HeightでCatalogを検索し、解決済みAssetをFont Pipelineへ渡す。Text Render ResourceがFont Registryを所有し、現行Font ImportではTexture Unit 0を用いる。Asset Pointer IdentityおよびReference Countの契約は維持する。  
+**Update (2026-11-27 / F3):** Text専用Shader / VAOの基本実装が完了した。Asset Pointer Identity、RegistryによるGPU ResourceのOwnership、Pipelineの入力・Lifecycle契約は変更しない。以下のConsequencesにおけるText Shaderを後続Workとする記述は本Decision策定時点の履歴とする。Text Geometry / Draw経路、上位Owner、Backend Context / Texture Unitの具体的運用およびRuntime Verificationは引き続き後続Workで扱う。  
+**Date:** 2026-11-27  
+**Scope:** Font Catalog / Asset Identity / Resource Registry / Resource Pipeline / GPU Resource Lifecycle / Dependency  
+**Updates:** 2026-11-26「Font GPU Resourceの管理には既存Registry Architectureを適用する」
+
+### Decision
+
+Font Name、Cell Width、Cell HeightによるAssetの選択はFont Catalogの責務とする。Font RegistryおよびFont Pipelineは、解決済みの`const font_atlas_asset_t*`を受け取る。
+
+Font Registry内でのResource Identityは、Font Atlas AssetのPointer Identityとする。AssetのFieldやPixel Dataの内容を比較するのではなく、同一Asset ObjectへのPointerであるかによって既存GPU Resourceの再利用を判断する。
+
+```text
+Font Catalog
+    Font Name + Cell Width + Cell Height
+        ↓ Asset Identityの解決
+    const font_atlas_asset_t*
+
+Font Pipeline
+    resolved Asset + Backend Context + Registry + Texture Unit
+        ↓ Resource Operation Orchestration
+    Font GPU Resource / Font Registry
+        ↓
+    Font ID
+```
+
+Font Catalogは標準Font Assetの検索機能であり、Pipelineが利用できるAssetの供給元をCatalogに限定しない。ただし、現在の実装対象はOffline生成済みの静的Font Assetであり、Runtime Font Loaderや外部Fontの公開APIを今回追加するものではない。
+
+Registry Entryは以下の関係を保持する。
+
+```text
+Font Registry Entry
+    borrows  const font_atlas_asset_t* atlas_asset
+    owns     texture_gpu_resource_t* gpu_resource
+    manages  reference_count
+```
+
+Resource NameおよびCell DimensionsはRegistry Entryへ保持しない。`exists` / `acquire` / `register`のすべてで同じAsset PointerをIdentityとして使用する。Reference Count、固定Capacity、GPU ResourceのOwnership Transfer、Font IDによるBorrow / Releaseという前Decisionの管理方式は維持する。
+
+### Context — Registryの検索Keyと登録Keyの非対称性
+
+当初のRegistryでは、Font NameとCell Dimensionsの組み合わせを検索Keyとして使用し、EntryにはResource Name、Asset Pointer、GPU Resource、Reference Countを保持していた。Cell Dimensionsは静的AssetのFieldから取得できるため、重複保持しない設計とした。
+
+しかしこの構造では、`exists` / `acquire`へ渡すCell DimensionsはCallerが指定する一方、`register`で成立するIdentityのCell DimensionsはAssetから決まる。検索に使用する寸法と実際に登録するAssetの寸法とが一致しない組み合わせをAPI上表現できる。
+
+最初に、`exists` / `acquire`にもAssetを渡してCell Dimensionsの供給元を統一する案を検討した。さらに、CatalogがすでにNameとCell Dimensionsから一意の静的Assetを取得する役割を持つことに着目し、RegistryでNameやDimensionsを再解釈する必要そのものを見直した。
+
+現在のGenerated Asset Getterは同じ静的ObjectへのPointerを返す。このためCatalogで解決済みのPointerをそのままRegistry内のIdentityとして使用できる。文字列比較、Name用Storage、寸法の比較、NameとAssetの対応関係をRegistryで管理する必要がなくなる。
+
+この変更は単なる検索処理の最適化ではなく、**Assetの選択とRuntime Resourceの管理を異なる責務として扱うための設計変更**である。
+
+### Font Pipelineの入力と責務
+
+Pipelineの入口をFont Name + Cell Dimensionsとする案も検討した。しかし、この方式ではPipelineがFont Catalogという特定のAsset供給元へ依存することになる。
+
+Font Pipelineの責務は指定されたFont Atlas Assetに対応するGPU Resourceを取得可能にすることであり、どのFontを選択するかを決めることではない。そのため`font_pipeline_import()`は解決済みAssetを直接受け取る。
+
+Importでは、登録済みAssetに対してAcquireを行い、未登録Assetに対してはGPU Resource生成とRegisterを行う。登録成功時にGPU ResourceのOwnershipをRegistryへ移転する。登録前のRecoverable FailureではPipelineが一時所有するGPU Resourceを破棄し、`DATA_CORRUPTED`確定時は既存のFail-stop Policyに従う。ReleaseはRegistryへ委譲する。Pipelineは長寿命Stateを所有しない。
+
+これによりCatalog検索はPipelineの前段で独立して実行できる。将来的に別の供給元が同じAsset表現とLifetime契約を満たす場合、Pipelineを変更せずに利用できる。Application向けAPIがName / Dimensionsを受け取るか、Assetを直接受け取るか、または両方を提供するかはRenderer Frontend統合時に決定する。
+
+### GPU ResourceのLifecycleをfont_gpu_resourceへ集約する
+
+当初、Font用GPU Resourceの生成には`font_gpu_resource_create()`を使用する一方、その破棄にはCallerが直接`texture_gpu_resource_destroy()`を使用していた。
+
+GPU Resourceの実体型は`texture_gpu_resource_t`であるため、この構造でも破棄は可能である。しかし生成側のSemantic APIと破棄側のMechanism APIが異なり、PipelineやRegistryがFont Resourceの破棄方法を知る必要があった。
+
+そのため`font_gpu_resource_destroy()`を追加し、Font用GPU ResourceのCreate / Destroyを同じModuleへ集約する。現在のDestroyは下位のTexture GPU Resource Destroyへ委譲するだけであり、独自のStateやAllocationを追加しない。PipelineのFailure CleanupとRegistryのEntry Deinitializeの双方で、このLifecycle APIを使用する。
+
+独立した`font_gpu_resource_t`は設けない。Font固有のGPU Stateが存在しない現段階では既存型の再利用を維持する。独立した`font_gpu_resource_is_valid()`も設けず、Registryでは既存の`texture_gpu_resource_is_valid()`を利用する。Lifecycleの対称性を確保することと、GPU Resourceの実体型まで隠蔽することは別の判断として扱う。
+
+### Ownership / Identity / Validation Boundary
+
+- Asset ObjectとPixel DataはBorrowされる。少なくともRegistryに登録されている期間中、有効で不変であることをCaller側の契約とする。現在の静的Generated AssetではこのLifetimeを実行期間全体で満たす。
+- Pointer IdentityはObject Identityであり、内容の等価性ではない。同一のPixel DataやMetadataを持つ別Objectは別Identityとして扱う。
+- RegistryはAssetのFieldをDereferenceせず、Font Name、Cell Dimensions、Glyph LayoutのSemantic Validationを担当しない。各Semanticを直接ConsumeするModuleが必要な契約に従って検査する。
+- RegistryはEmpty / Registered State、Reference Count、Borrowed Asset Pointerの存在、Owned GPU ResourceのValidity等、自身の管理契約を検査する。GPU ResourceのAllocation方式への直接依存を除去する前Decisionは維持する。Choco String自体が不要になったため、その所有・Allocation検査もRegistryから除去する。
+- 登録するGPU Resourceが指定されたAssetから生成されたものであることは、Registryへ渡す側の契約とする。Pipelineは同じAsset PointerをGPU生成とRegisterへ渡すことによってこの対応関係を成立させる。
+- 同一Registryを利用する際のBackend Contextの整合、およびTexture Unitの利用方針は上位Ownerで保証する。登録済みAssetのAcquireでは既存GPU Resourceが再利用され、新たなTexture Unitを指定して再生成することはない。これらの値を新たなRegistry Keyとすることは要求しない。
+
+### Rationale
+
+- Assetの選択に使用するName / Dimensionsと、Runtime GPU Resourceを識別するObject Identityを分離できる。
+- 検索と登録のIdentity表現を統一し、検索時と登録時の寸法が異なる状態を作らずに済む。
+- RegistryのName用Allocation、文字列比較、Name / Asset間の対応管理を除去できる。
+- Pipelineを特定のAsset供給元から独立させ、追加のAbstractionなしで解決済みAssetを利用できる。
+- Create / Destroyの対称性によりFont GPU ResourceのLifecycle変更を対応Moduleへ局所化できる。
+- 独立したGPU Resource型を先行導入せず、既存のTexture ResourceのMechanismを再利用できる。
+- Resource、Registry、Pipelineの責務分離がInclude Dependencyにも反映される。PipelineはCatalog、CPU Texture表現、GPU Format Config、General Allocator等を直接必要としない。RegistryもChoco StringやAssetの完全型を必要としない。不要Includeの整理はこの責務分離の結果であり、Include数を減らすこと自体を設計目的とはしない。
+
+### Considered Alternatives
+
+- **Name + Cell DimensionsをRegistry Keyとして維持する。** Catalogがすでに解決したIdentityを再び表現し、検索と登録で寸法の供給元が異なるため採用しない。
+- **Assetを受け取り、そのDimensionsと別途渡されたNameを比較する。** 寸法供給元の非対称性は解消するが、Nameの管理とAsset内容への依存が残るため採用しない。
+- **Asset内容の比較やHashによるDeduplicationを行う。** 現在の静的AssetではObject Identityで共有できるため不要である。
+- **PipelineでCatalog検索を行う。** 特定のAsset供給元への依存が生じるため、検索を前段へ分離する。
+- **Font GPU Resourceの破棄をCallerからTexture GPU Resource APIへ直接委譲する。** Lifecycle APIの抽象化レベルが非対称になるため変更する。
+- **独立したFont GPU Resource ObjectとValidatorを導入する。** 現在は独自Stateがなく、既存型の再利用で成立するため導入しない。
+
+### Consequences
+
+- Font Catalog、Font GPU Resource、Font Registry、Font PipelineのModule実装は揃った。
+- 前DecisionのName所有、Name / Dimensions検索、Choco String検査、およびPipeline未実装という記述は2026-11-26時点の履歴となる。Reference Count方式とCPU Asset Borrow / GPU Resource Ownの判断は維持する。
+- Font Resourceの上位Ownerへの統合、Backend Context / Texture Unitの具体的な運用、Text Shader / Geometry / Draw経路は後続Workで扱う。
+- GPUを用いたImport / Acquire / Release / 再ImportのRuntime Verificationは未完了であり、Module実装完了と統合検証完了を区別する。
+
+### Revisit Conditions
+
+- Runtime Font Loading / Hot Reload等によってAsset Objectの安定したIdentityまたは不変性・Lifetimeを維持できなくなった場合。
+- 同一AssetについてBackend Context、Texture Unit、GPU Storage Configの異なるGPU Resourceを同一Registry内で管理する具体的な要求が生じた場合。
+- Font固有のGPU Stateが必要となり、独立した`font_gpu_resource_t`の導入に実際の価値が生じた場合。
+- Resource Domain再編によりCatalog、Registry、Pipelineの配置・Ownership・公開範囲を変更する場合。
+
+### Related Decisions / Documents
+
+- 2026-09-12「Resource Pipelineはstateless orchestrationとして維持する」
+- 2026-11-25「固定幅Bitmap FontをOfflineでC Asset化し、静的Catalogから参照する」
+- 2026-11-26「Font GPU Resourceの管理には既存Registry Architectureを適用する」
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+---
+
+## Decision: UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する
+
+**Status:** Accepted / Implemented（初回描画成功。Sampling境界・値域の詳細検証は後続）  
+**Update (2026-11-30):** 6頂点のNonindexed Quadを生成するGeometryを統合し、8x16 / 12x24を使用したtest_sceneで基本描画に成功した。Glyph座標導出・型変換・Atlas Validatorの改善は後続Refactoringに移す。  
+**Date:** 2026-11-27  
+**Scope:** Text Rendering / Vertex Format / Coordinate Representation / Renderer Backend / Memory Efficiency
+
+### Decision
+
+Text Geometryは通常UIの`ui_vertex_t`を共有せず、独立した`ui_text_vertex_t`を使用する。
+
+```c
+typedef struct ui_text_vertex {
+    vec2f_t position;
+    vec2u16_t tex_coord;
+} ui_text_vertex_t;
+```
+
+Texture座標には0.0〜1.0の正規化UVではなく、左上原点、X右方向・Y下方向を正とする非正規化Logical Atlas Pixel座標を使用する。
+
+CPU / VBO上ではTexture座標を16bit符号なし整数型で保持し、Vertex Attribute取得時に正規化せず浮動小数点型へ変換する。Vertex ShaderからFragment Shaderへは浮動小数点型で渡し、Rasterizerによる補間を利用する。Fragment Shaderは補間後の座標を`floor()`と整数型への変換によってLogical Pixel座標へ変換する。
+
+### Context — Vertex型を共有しない理由
+
+当初、通常UIとTextのVertexはともにPositionとTexture Coordinateを保持し、両者とも`vec2f_t`の組合せで表現できるため、既存の`ui_vertex_t`を共有する案を検討した。
+
+しかし、通常UIとTextは独立したVertical Sliceとして設計されており、VertexのMember構成が同じであっても、同じSemanticや将来の変更要求を持つとは限らない。Shader Program / VAOおよびGeometryの更新方式も独立している。
+
+Phong Materialについては、異なるMesh種別で同じPhong反射特性を利用する具体的な必要性があったため、共通型を採用した。一方、通常UIとTextのVertexについては、共通型であることを要求する具体的な利用関係が存在しない。
+
+このため、構造上の類似性だけを理由とした型の共有は行わず、独立した`ui_text_vertex_t`を設ける判断とした。共通化の判断はMember構成の一致だけでなく、Semantic、実際の利用関係、変更要求に基づいて行う。
+
+実際、その後の設計議論でText側のTexture座標を16bit整数型へ変更することになった。この変更を通常UI側へ波及させずに実施できたことは、Vertex型を独立させたことの具体的な効果である。
+
+### Context — 正規化UVを使用しない理由
+
+当初は通常のTexture Samplingと同様に、正規化UVを使用する方式を検討した。しかし、Packed Font AtlasのFragment Shaderでは、最終的にLogical Atlas上の整数Pixel座標が必要となる。
+
+正規化UV方式と今回の採用方式の違いは以下となる（両方式とも最終的なPixel選択には整数化が必要である）。
+
+```text
+正規化UV方式:
+    Logical Atlas座標
+        ↓ Atlas寸法で除算
+    正規化UV
+        ↓ Rasterizerによる補間
+    補間済みUV
+        ↓ Atlas寸法を乗算
+    補間済みLogical Atlas座標
+        ↓ floor() / 整数型変換
+    Logical Pixel座標
+
+採用方式:
+    Logical Atlas座標
+        ↓ Rasterizerによる補間
+    補間済みLogical Atlas座標
+        ↓ floor() / 整数型変換
+    Logical Pixel座標
+```
+
+Text専用Shaderでは通常TextureとのSampling互換性を維持する必要がないため、正規化と逆変換を行う理由がない。このため、Logical Atlas Pixel座標を直接使用する方式を採用した。これにより、座標変換のためだけにAtlas Dimensions Uniformを保持する必要もなくなった。
+
+Logical Pixel座標とGPU Texture上のPhysical Texel座標は同一ではない。1 Texelに水平方向の8 Logical Pixelsを格納する既存Packed表現に従い、`x / 8`で対象Byteを特定し、`7 - (x % 8)`でMSB-firstのBit番号を導出する。各Fragmentは独立してこの処理を行い、Fragment間の実行順序や他FragmentによるShift結果に依存しない。Byte内のMSB-firstという規則はCPUのEndiannessとは別の概念である。具体的なSampling仕様は`font_text_rendering_spec.md`を参照する。
+
+### Context — 整数Storageと浮動小数点補間の分離
+
+CPU側で生成するGlyph Cellの境界は整数座標であり、小数値を保持する必要はない。小数座標が必要になるのは、Rasterizerが各Vertexの座標を補間する段階である。
+
+GLSLではVertex ShaderからFragment Shaderへ整数型の値を渡す場合、`flat`による非補間の受け渡しが必要となる。そのため、整数型のままShader間でTexture座標を渡す方式では、Glyph内部の座標を適切に補間できない。
+
+一方、CPU / VBO上のStorage Formatまで浮動小数点型に固定する必要はない。このため、CPU / VBO上のStorage Formatと、Shader上の演算・補間に使用する型を分離する。
+
+```text
+CPU / VBO
+    uint16 × 2
+        ↓
+Vertex Attribute Conversion
+    GL_UNSIGNED_SHORT / GL_FALSE
+        ↓
+Vertex Shader
+    vec2
+        ↓
+Rasterizer
+    Floating-point Interpolation
+        ↓
+Fragment Shader
+    vec2 → floor() → ivec2
+```
+
+GL33 Backendの`glVertexAttribPointer()`が提供する型変換を利用する。Texture座標のAttributeに`GL_UNSIGNED_SHORT`、Normalizedに`GL_FALSE`を指定することで、整数値を正規化せずfloat型のVertex Shader Inputへ渡せる。このため、Vertex Shaderに整数型Attributeの取得や明示的な型変換を追加する必要がない。
+
+Positionは従来どおりfloat型を維持し、既存UI Shaderと同様のModel / View / Projection Matrixによる変換を使用する。通常UIのVertex FormatやShaderを変更する必要はない。
+
+### Context — 16bit整数型を採用する理由
+
+現在のSpleen Fontの最大Atlas寸法は、32x64 Font、16列×6行の512×384 Logical Pixelsである。8bit符号なし整数型では全Fontの座標を表現できないが、16bit符号なし整数型であればGlyph Cellの境界座標を含めて表現できる。
+
+また、一般的な4 Byte alignmentのABIではVertex DataのMemory Layoutは以下となる。
+
+| Vertex Format | Position | Texture Coordinate | Total |
+|---|---:|---:|---:|
+| float32 Texture座標 | 8 Byte | 8 Byte | 16 Byte |
+| uint16 Texture座標 | 8 Byte | 4 Byte | 12 Byte |
+
+このLayoutでは、同一Vertex数を前提として1 Vertexあたり4 Byte、CPU / VBO StorageおよびVertex Data転送量を25%削減できる。実際のStrideは`sizeof(ui_text_vertex_t)`、Member Offsetは`offsetof()`に従う。この比較はGPU DriverのPhysical Allocationや描画性能の改善を保証するものではない。
+
+16bit整数型の採用は単なるMemory最適化ではなく、CPU側で保持する座標のSemanticにも適合する。座標の格納範囲とShaderにおける演算・補間の精度は別々に決定できる。
+
+### Rationale
+
+- Vertical SliceごとにVertex Formatを独立して変更できる。
+- 構造上の類似性だけを理由とした型の共有を避けられる。
+- Logical Atlas座標から正規化UVへの変換と、その逆変換を除去できる。
+- Storage FormatとShader上の演算型を独立して決定できる。
+- Rasterizerによる補間を維持しながらCPU / GPU間のVertex Dataを小容量化できる。
+- OpenGLが既に提供するAttribute変換機構を利用できる。
+
+### Considered Alternatives
+
+- **`ui_vertex_t`を共有する。** Semanticおよび変更要求を共有する具体的な必要性がなく、Text固有のVertex Format変更が通常UIへ波及するため採用しない。
+- **正規化UVを使用する。** Logical Pixel座標への逆変換と、そのためのAtlas Dimensionsが必要になるため採用しない。
+- **float32による座標Storageを維持する。** CPU側で小数座標を保持する必要がなく、16bit整数によるStorage削減が可能なため採用しない。
+- **uint32による座標Storageを使用する。** float32に対するStorage削減効果がない。
+- **uint8による座標Storageを使用する。** 現行の全Font AtlasのCell境界を表現できない。
+- **整数型のままShader間で受け渡す。** `flat`によってRasterizerの座標補間が行われないため採用しない。
+- **Vertex Shader内で整数型からfloat型へ明示的に変換する。** 実現可能だが、整数型Vertex Attributeの設定とShader側の変換を必要とする。既存のAttribute変換機構で実現できるため採用しない。
+
+### Consequences
+
+- Text Geometryは`ui_text_vertex_t`を使用する。`choco_math`に`vec2i16_t` / `vec2u16_t`と関連APIを追加し、Renderer Backendに16bit符号なし整数のVertex Attribute対応を追加した。
+- GL33 BackendではPositionに`GL_FLOAT`、Texture座標に`GL_UNSIGNED_SHORT`を使用する。Texture座標はNormalized=falseとする。Shader Program / VAOは`ui_text_mesh_shader`が所有し、VBOおよびFont GPU TextureのOwnershipは持たない。
+- Geometry生成時にはTexture座標がCell境界を含めて0〜`UINT16_MAX`の表現範囲内にあることを保証する。具体的な検査位置・Result CodeとGlyph Cell / Atlas境界におけるSampling保証はF4で決定する。現行`texelFetch()`にWrap設定による範囲補正を期待しない。
+- 本DecisionはFont Atlas Asset自身の寸法型を16bitへ変更するものではなく、通常UIのVertex Formatを変更するものでもない。
+- Text専用Shader / VAOおよびVertex Formatの基本実装は完了した。`glce_source_context(20261127-034731).txt`で基本実装を確認し、利用者環境でBuild成功が報告された。その後の最終Review指摘（Position Attribute Typeと各Mesh Shader自身のAllocation Validity検査順序）についても修正完了の報告を受けている。修正後Sourceの再照合・Build再確認、GLSLの実行時Compile / Link、GPU Runtime Verificationは未実施であり、実装完了と統合検証完了は区別する。
+
+### Revisit Conditions
+
+- 現行Vertex Formatの表現範囲を超えるAtlasを使用する場合。
+- Glyph Cellの境界として小数座標が必要になった場合。
+- 別Graphics Backendで同等のAttribute変換を実現できない場合。
+- 実際のProfile結果から別のVertex Formatが必要になった場合。
+- 異なるVertical SliceでVertex型を共有する具体的な要求が生じた場合。
+
+### Related Decisions / Documents
+
+- 2026-11-25「UI Text Meshを独立Vertical Sliceとし、Font GPU Textureを専用管理する」
+- 2026-11-25「Font GPU AtlasをRGBAへ展開せずPacked Bitmapのまま整数Textureで扱う」
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+---
+
+## Decision: Font BitmapはGlyph Maskとして扱い、文字色をUniformで指定する
+
+**Status:** Accepted / Implemented（初回描画成功。半透明等の詳細検証は後続）  
+**Update (2026-11-30):** Mesh ValueのcolorをDrawごとにUniformへ設定する。Frame OperationsへBlend Enable制御を追加し、SceneがText描画前に有効化する。Blend / Depth Stateの設計判断は後述の2026-11-30 Decisionを参照する。  
+**Update (2026-11-29):** 上位の文字色保持についてはText Meshの`color` Field（`vec4u8_t`）を採用する方針を確定した。Meshの実装、Draw単位でのUniform設定および描画State統合は後続Workで扱う。  
+**Date:** 2026-11-27  
+**Scope:** Text Rendering / Glyph Mask / Text Color / Shader Uniform / Resource Sharing
+
+### Decision
+
+Font AtlasにはGlyphの形状を表す1bitのMaskのみを格納し、文字色の情報は保持しない。文字色はShader ProgramのRGBA Uniformである`g_text_color`として指定する。
+
+CPU側では`vec4u8_t`を使用し、既存Renderer Backendの`renderer_backend_shader_vec4u8_uniform_set()`によって各成分を255.0fで除算し、0.0〜1.0の浮動小数点RGBAへ変換する。
+
+Fragment OutputのAlphaは、Text ColorのAlphaとGlyph Maskの積によって決定する。
+
+```glsl
+color = vec4(
+    g_text_color.rgb,
+    g_text_color.a * float(pixel_bit)
+);
+```
+
+Mask=0の場合はAlpha=0、Mask=1の場合はUniformで指定されたAlphaとなる。Mask=1は常に完全不透明であることを意味しない。RGBはMask値にかかわらず`g_text_color.rgb`を使用する。
+
+### Context — Glyph形状と描画時の文字色を分離する
+
+通常のUI描画ではTextureそのものが色情報を持つ。一方、今回のFont Atlasは1bit Bitmapであり、保持しているのはGlyphの形状だけである。
+
+当初の議論では、Textureの色情報とVertexやShaderで指定する色情報との関係を整理した。通常Textureの場合でもVertex ColorやUniformとの合成は可能であり、Textureによって最終的な描画色が固定されるわけではない。しかし、今回のFont Bitmapはそもそも色を保持しないため、Glyph形状と描画時の文字色を独立して扱える。
+
+```text
+Font Asset / Packed GPU Texture
+    Glyph Mask (0 / 1)
+            │
+            ├──→ Text Fragment Shader → Fragment RGBA
+            │
+Text Color Uniform
+    RGBA
+```
+
+文字色をVertex Dataへ保持する方式も検討可能である。この方式であれば同一Draw Call内の文字ごと、あるいはVertexごとに異なる色を指定することができる。一方、初期Text Renderingではそのような色の使い分けを単一Draw Callで行う具体的な要求がない。
+
+そのため、現在必要な単一色の文字描画についてはUniformによる指定を採用する。Font TextureおよびVertex Dataへ色情報を持ち込まず、同一Font Atlasを異なる色で再利用できる構造とする。
+
+この選択はFont ResourceのIdentityにも関係する。描画時の色が異なってもFont Atlasの形状やGPU Textureは変化しないため、文字色をFont RegistryのKeyやResource Identityへ含めない。既存のAsset Pointer IdentityによるResource共有をそのまま維持できる。
+
+### Rationale
+
+- Glyphの形状と描画時の色情報を独立させられる。
+- 文字色ごとにFont AssetやGPU Textureを生成する必要がない。
+- 色をFont RegistryのResource Identityへ含めずに済む。
+- 同一Geometryに対する色の変更だけでVertex Dataを再生成・再Uploadする必要がない。
+- Vertex Formatに色情報を追加せずに済む。
+- 既存Renderer BackendのRGBA Uniform設定機構を再利用できる。
+
+### Considered Alternatives
+
+- **Font Textureへ色情報を格納する。** Glyph形状と描画時の色が結合するため採用しない。
+- **色ごとにFont Textureを生成する。** 同じGlyph形状を重複保持することになるため採用しない。
+- **Per-Vertex Colorを採用する。** 同一Draw内での色の使い分けに有効だが、現時点の要求に対してVertex Dataを増やす必要がない。
+- **Shader内で色を固定する。** 描画時の色変更ができないため採用しない。
+
+### Consequences
+
+- `ui_text_mesh_shader`はText Color UniformのLocationを保持し、`ui_text_mesh_shader_text_color_set()`を提供する。Uniform設定は対象Shader Programが選択済みであることを前提とする。
+- Font Asset、Font RegistryおよびFont GPU Resourceは文字色を管理しない。`ui_text_vertex_t`にもColor Fieldを追加しない。
+- 現行方式では、同一Draw Call中のText Colorは共通となる。異なる色のTextを描画する際のDraw単位、Batching方式、および上位APIでの色の保持・指定方法は後続Workで決定する。
+- Glyph MaskからAlphaを生成することと、Framebuffer上で背景と適切に合成することは別の責務である。Alpha=0のFragmentを出力することだけでDepth Write等の影響がなくなるとはみなさない。Alpha Blending、Depth Test / Write、描画Stateの管理責務、Sampler / Texture Unitの具体契約は本Decisionでは確定しない。
+- ShaderとText Color設定APIの基本実装は完了しているが、実行時のUniform設定、透過合成、Depth Stateとの整合およびGPU Runtime Verificationは後続Workで確認する。
+
+### Revisit Conditions
+
+- 文字単位またはVertex単位の色指定が具体的な要件となった場合。
+- 色の異なるTextを単一Draw CallへBatchingする必要が生じた場合。
+- Color Fontや多色Glyphをサポートする場合。
+- Anti-aliasing等により2値Mask以外のCoverage表現が必要になった場合。
+
+### Related Decisions / Documents
+
+- 2026-11-25「Font GPU AtlasをRGBAへ展開せずPacked Bitmapのまま整数Textureで扱う」
+- 2026-11-27「Font Asset Identityの解決とRuntime Resource管理を分離する」
+- 2026-11-27「UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する」
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+---
+
+## Decision: Memory DomainをCPU Allocator・GPU Allocator・Low-level Allocatorに分離する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-11-29  
+**Scope:** Memory Architecture / Directory Structure / CPU and GPU Allocation / Ownership
+
+### Decision
+
+`engine/memory/`をEngine全体のMemory管理基盤として維持し、その内部を以下の3領域へ分離する。
+
+```text
+engine/memory/
+├── cpu_allocators/
+│   ├── general_allocator/
+│   ├── subsystem_allocator/
+│   └── frame_allocator/
+├── gpu_allocators/
+│   ├── range_allocator/
+│   └── linear_range_allocator/
+└── low_level_allocators/
+    ├── free_list_allocator/
+    └── linear_allocator/
+```
+
+- `cpu_allocators/`はCPU-side memoryの用途、lifetime、ownershipおよびaccountingを扱う上位Allocatorを配置する領域とする。
+- `low_level_allocators/`はcallerから供給された実Memory Poolを対象とするallocation mechanismの配置領域として維持する。General / Subsystem / Frame Allocatorが内部で利用する。
+- `gpu_allocators/`はGPU Buffer等を対象とした論理Byte Rangeのallocation mechanismを配置する領域とする。既存`range_allocator`をここへ移し、`linear_range_allocator`を追加する。
+
+GPU Allocatorという分類は、allocator objectやmetadataの格納先ではなく、管理対象を表す。GPU Allocator自身はCPU上で動作し、objectや必要な管理StorageをGeneral Allocatorから取得する。GPU Bufferの実体、Graphics API Handle、Vertex Data等は所有せず、Graphics APIやRenderer Backendにも依存しない。
+
+GPU Bufferの生成・転送・破棄はRenderer側のBuffer ManagerとRenderer Backendが担当する。Memory Domainへの配置はGPU Resource Ownershipの移管を意味しない。
+
+### Context
+
+Text Renderingの設計では、毎Frame変化し得る文字列からVertex Dataを生成し、Dynamic VBOへ転送する方針を採用した。既存の`range_allocator`は異なるlifetimeのAllocationを個別に解放するためのmechanismであるが、Frame単位で一括して破棄可能なRangeにはLinear Allocationが適していると判断した。
+
+当初は既存`vbo_manager`を用いてText Renderingを実装し、Linear方式のVBO Managerを後で追加することも考えられた。しかし、後からAllocation Strategyを変更すると、Text Meshの参照表現、Resource Lifetime、Resetの責務等にも変更が及ぶ可能性がある。そのため今回のText Rendering Workの中でLinear Range AllocatorとLinear VBO Managerまで実装することとした。
+
+CPU側には既に`linear_allocator`が存在する。しかし、これは実Memory PoolとPointerを扱い、CPU-sideの固定Alignment契約を持つ。GPU側で必要なのはByte OffsetとCapacityによる論理Rangeの管理であり、CPU Pointerの演算やMemory Pool自体を要求する必要はない。既存`range_allocator`も同じ論理Rangeを管理するため、二つをGPU Allocatorとしてまとめることとした。
+
+Directory構成の検討では、CPU側のallocation mechanismまで`cpu_allocators/`の下に含める案も考えられたが、既存`low_level_allocators/`を維持し、General / Subsystem / Frame Allocatorだけを`cpu_allocators/`へ移す構成を採用した。これにより、CPU側の用途・lifetimeを扱う上位Allocatorと、その実装に利用するlow-level mechanismの区別を維持する。
+
+### Rationale
+
+- 管理対象が実CPU Memoryなのか、GPU Buffer上の論理RangeなのかをDirectoryから読み取れる。
+- CPU側のPointer / 固定Alignment契約をGPU側の論理Offset管理へ持ち込まずに済む。
+- Free List方式とLinear方式のGPU Range管理を同じ領域で扱いつつ、RendererやGraphics APIへの依存を生じさせない。
+- GPU Allocator自身のCPU Storageと、管理対象となるGPU Buffer Storageのownershipを区別できる。
+- CPU側の上位Allocatorとlow-level mechanismの既存の責務分離を維持できる。
+
+### Rejected Alternatives
+
+- GPU Range Allocatorを引き続き`low_level_allocators/`へ配置する。CPU Memory Poolを扱う既存mechanismと管理対象の異なるGPU Range管理を明示的に分離する方針とした。
+- GPU Range AllocatorをRenderer内へ戻す。論理Rangeの割当にはGraphics APIやRendererのSemanticが不要であるため採用しない。
+- CPUの`linear_allocator`をそのままGPU Rangeへ使用する。実Memory Pool、PointerおよびCPU Alignmentに関する契約が異なるため採用しない。
+- CPU / GPUの全Allocatorを共通Interfaceやvtableへ統合する。現在の具体的利用関係はそのような抽象化を必要としない。
+
+### Consequences
+
+- 既存`range_allocator`のModule / API名と個別Allocation方式は維持する。Directory移動だけを理由に既存VBO Managerのallocation semanticsを変更しない。
+- General / Subsystem / Frame Allocatorの配置を`cpu_allocators/`へ更新する。既存のCPU-side ownership、accounting、low-level allocatorへの依存は維持する。
+- `engine/memory`をallocation-level validationのtrust rootとする既存方針を維持する。ただしCPU Storageのliveness、GPU論理Rangeの整合性、およびGraphics APIが管理する実Bufferの状態を同一の保証として扱わない。
+- Memory Architectureの現行モデルは`memory_model.md`を正本とし、個別API契約は各header / sourceを参照する。
+
+### Revisit Conditions
+
+- GPU以外にも論理Range Allocatorを使用する具体的なDomainが生じ、現在の分類が実態と合わなくなった場合。
+- GPU Buffer以外のStorageや異なるdevice memory modelへの対応により、現在のownership / allocation boundaryの再設計が必要になった場合。
+- CPU / GPU間で実際に共通のcontractが成立し、独立Moduleを維持するより共通化する方が複雑性を低減できる場合。
+
+### Related Decisions / Documents
+
+- 2026-09-22「メモリ管理基盤を役割別Allocatorで構成し、engine/memory配下へ集約する」
+- 2026-10-15「Renderer専用ResourceをRenderer Domainへ統合し、Range AllocatorをMemory Domainへ移動する」
+- `memory_model.md`
+- `font_text_rendering_spec.md`
+
+---
+
+## Decision: GPU BufferのAllocation StrategyをResource Lifetimeに応じて選択する
+
+**Status:** Accepted / Implemented（Linear VBOのText統合・初回描画済み。Static側は後続設計）  
+**Update (2026-12-01):** Static / Dynamicの独立Allocation経路を同一描画Slice内に構成することを合意した。GPU Allocation Strategyの原則は維持する。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」を参照。  
+**Update (2026-11-30):** 現行test_sceneは各FrameのText生成前にFrontend経由でLinear VBOをResetし、複数MeshをUpload後にDrawする。GPU同期の実測・包括的検証は未完了。またGPU論理Alignmentは任意の正整数を許容する方向とし、各Mesh SliceのVBO AlignmentはVertex Stride（sizeof）から内部で決定してApplication側の指定を除く方向を合意した。現行2の累乗制約は変更しておらず、CPU Pointer Alignmentも変更対象としない。具体的な実装は後続Refactoringで行う。Static / Dynamic Textを分離する次期方針は2026-11-30のDecisionを参照する。  
+**Date:** 2026-11-29  
+**Scope:** GPU Range Allocation / VBO Manager / Frame Lifetime / Rollback / Ownership
+
+### Decision
+
+既存の`vbo_manager`と`range_allocator`を維持し、Linear方式を使用する`linear_vbo_manager`と`linear_range_allocator`を独立Moduleとして追加する。
+
+```text
+個別Lifetimeの管理
+    vbo_manager
+        └── range_allocator
+            allocate / individual free
+
+共通Lifetimeの管理
+    linear_vbo_manager
+        └── linear_range_allocator
+            allocate / reset / rollback
+```
+
+Text RenderingのVertex DataにはFrame単位のGPU Range Allocationを採用する。Frameを跨ぐ長寿命VBO Objectのlifetimeと、そのVBO内に確保したVertex Rangeのlifetimeは別である。Linear VBO Manager自身を毎Frame生成・破棄することは要求しない。
+
+### Context — なぜLinear Allocationを今回導入するのか
+
+従来のGeometryはRegistryに登録され、異なる時点でimport / releaseされる。個別解放が必要なため、Free List方式のRange Allocatorが適している。
+
+一方、Text Renderingでは表示文字列の変化に応じてVertex Dataを生成・転送する。永続的なGeometry Identityや個別のRange解放を必要としないFrame-localな描画データについて、既存Range Allocatorの探索、Split、Coalesceおよび個別Allocation管理を利用する必要はない。
+
+Linear方式であればAllocationはAlignment計算、Capacity確認、Head更新で成立し、ResetもHeadを先頭へ戻すだけで成立する。Allocation mechanismの処理量は個別Allocation数に依存しない。これはAllocator本体の通常処理についての性質であり、DEBUG / TESTの診断検査やGPU Upload、同期を含む描画全体の実測性能を保証するものではない。
+
+当初はLinear方式の導入をText Rendering完成後に延期する案もあったが、一時的なFree List方式に合わせてText Renderingを構築し後から変更するより、今回必要なAllocation Strategyを先に整備する方が手戻りを減らせると判断した。
+
+### Linear Range Allocator
+
+主要な内部stateは`capacity`と`head_offset`であり、`capacity`は生成後に変更しない。
+
+Allocationでは要求された2の累乗Alignmentに従って現在のHeadを切り上げ、要求Sizeと加算時のOverflowおよびCapacityを確認してからHeadを更新する。返却値はByte Offsetであり、要求Size自体をAlignmentの整数倍へ丸める方式ではない。Alignment Paddingも消費Rangeに含まれる。
+
+Individual freeやper-allocation metadata、Allocation Identityは持たない。ResetではHeadを0へ戻す。RollbackはCaller-ownedな次のSnapshotを使用する。
+
+```c
+typedef struct linear_range_allocator_rollback_point {
+    size_t offset;
+} linear_range_allocator_rollback_point_t;
+```
+
+Rollback時はSnapshotのOffsetが現在のHead以下であることを確認し、Headのみを復元する。同じ位置へのRollbackも許容する。
+
+当初はRollback Pointに`capacity`を保持し、それも復元する案を検討した。しかしCapacityはAllocatorのlifetime中不変であり、別AllocatorのSnapshotによってCapacityが変更されるとVBO容量とのRelationを壊し得る。Capacityは復元対象から除外した。
+
+AllocatorへのPointerをRollback Pointに保持し、取得元のIdentityを検査する案も検討したが、今回はOffsetのみの表現を選択した。IdentityやGenerationの追跡は行わず、次をCaller Contractとする。
+
+- 同一Allocatorから取得したRollback Pointを使用する。
+- Resetを跨いで使用せず、先行Rollbackによって無効化されたPointを再使用しない。
+- Pointの内容をCallerが任意に変更しない。
+- Rollbackで無効になったRangeを以降使用しない。
+
+現在のHeadとの大小関係の検査は、Pointの出所やhistorical livenessを証明するものではない。
+
+### Linear VBO Manager
+
+Linear VBO ManagerはBackend ContextをBorrowし、ConfigをValue Copyし、Linear Range AllocatorとRenderer Backend VBOをOwnする。既存`vbo_manager`と同じBuffer Manager Domainに属し、共通Result型を利用するが、両者の共通interfaceやvtableは設けない。
+
+Configは`vbo_size`、`base_align`、`buffer_usage`を保持し、個別Allocation数の上限は設けない。Manager側でAlignmentを固定し、書込みSizeを`base_align`の整数倍に制約する。これにより通常の連続WriteでAlignment Paddingを必要としない構造を維持する。
+
+`write()`はVertex Dataを転送し、成功時にByte Offsetを返す。Vertex型やStride、`draw_range_t`への変換はManagerの責務に含めない。同一Vertex型専用BufferにおけるStrideとの整合は上位Moduleが保証する。
+
+Write前にRollback Pointを取得し、Allocation、Bind、Subload、Unbindを行う。Allocation後にRecoverable Failureが発生した場合は、Manager自身がAllocation状態をRollbackし、必要に応じてBinding状態を復旧する。成功時だけOffsetをOutputする。
+
+途中までAllocationされたかどうかを`out_allocated_`等でCallerに伝え、Callerへ後始末を要求する案は採用しない。AllocationとUploadを組み合わせたOperationのFailure Handlingは、それを担当するManager内部で完結させる。
+
+Rollbackは論理Allocation状態の復元であり、GPU Bufferへ転送済みのByte Dataの復元ではない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は既存Fail-stop Policyに従う。
+
+`reset()`は論理Rangeを一括で再利用可能とするOperationである。GPU Storageの解放・消去・再生成やGPU Commandの完了を意味しない。旧Rangeを安全に再利用できる時点、Reset AuthorityおよびGPU Synchronizationの具体契約はText Renderingの統合時に決定する。
+
+### Rationale
+
+- 個別解放が必要なResourceと、一括解放可能なResourceのAllocation Strategyを独立に選択できる。
+- Linear方式の通常AllocationとResetを単純なHead操作として維持できる。
+- Frame-localな描画Dataに永続的なAllocation Identityや個別Freeを要求せずに済む。
+- VBO ManagerがAllocation Strategyを内部に閉じ込め、上位ModuleにFailure途中の状態を公開せずに済む。
+- 既存VBO Managerを利用する長寿命Resourceの契約を変更せずにText Renderingを追加できる。
+
+### Rejected Alternatives
+
+- 既存VBO ManagerをLinear方式に全面置換する。任意順序の個別解放を必要とするResourceに対応できなくなるため採用しない。
+- 一時的にFree List方式でText Renderingを完成させ、後からLinear方式へ変更する。Lifetimeと描画Resourceの設計を先に確定する方針とした。
+- 既存ManagerへStrategy切替を組み込み、個別FreeとResetを共通APIにする。現時点では異なる契約を独立Moduleで表現する方針とした。
+- Rollback PointにCapacityの復元責務やAllocator Identity / Generationを持たせる。Capacityは不変とし、Pointの出所・lifetimeの保証は当面Caller Contractへ委ねる。
+- Recoverable Failure時のAllocation復元をCallerへ委譲する。Manager自身のOperation Boundaryへ閉じる方針とした。
+
+### Consequences
+
+- `linear_range_allocator`と`linear_vbo_manager`の実装をText Rendering Work中に追加した。Text Rendering側への接続は後続Workで行う。
+- Manager自身のAllocation方式はそのModule内部の実装詳細とし、上位Moduleは対応するValidatorへ委譲する。Automatic Validationの実行位置は`validation_policy.md`に従い、各APIのsemantic consumptionや診断価値から決める。既存下位Validatorへの横断適用は独立した後続Workとする。
+- 使用量取得・Diagnostic APIの追加は後続Workとする。
+- 実装完了は、最終修正後の全体Build / Link、Failure Injection、GPU Runtime Verification、性能測定の完了を意味しない。
+
+### Revisit Conditions
+
+- Frame内での個別Range解放が必要になった場合。
+- Rollback Pointの出所やGenerationの自動検出が具体的な要件となった場合。
+- GPU同期やUploadの実測結果からBuffer Strategyの変更が必要になった場合。
+- 異なるBuffer Manager間で共通の利用契約が具体的に成立し、抽象化の価値が確認された場合。
+
+### Related Decisions / Documents
+
+- 2026-09-27「Linear Allocatorはper-allocation metadataを持たないbump allocatorとする」
+- `memory_model.md`
+- `validation_policy.md`
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+---
+
+## Decision: Text Geometryと描画用Text MeshのLifetimeを分離する
+
+**Status:** Partially Superseded（CPU Geometry表現を2026-11-30 Decisionで変更。CPU / GPU Lifetime分離とMesh Valueの原則は維持）  
+**Update (2026-12-01):** Geometry Registryを設けない判断およびDraw Rangeを直接保持するMesh案はFrame-localな経路に関する当時の判断である。Static側のRegistry・Mesh表現は改めて検討する。CPU / GPU Lifetime分離は維持する。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」を参照。  
+**Update (2026-11-30):** 下記の文字列を保持するOpaque Object案は実装時に変更した。現行ui_text_mesh_geometry_tはVertex Arrayを所有し、入力文字列を生成処理中のみBorrowする。Meshの実Field名はrange。Render Packetへの統合は未実施。2026-11-30「Text Geometryは一時Vertex Resourceとし、複数文字列を一括生成する」を参照する。  
+**Date:** 2026-11-29  
+**Scope:** UI Text Geometry / Mesh Value / Borrow / Draw Range / Render Packet / Frame Lifetime
+
+### Decision
+
+Text Geometryは文字列をBorrowするOpaque Objectとし、基本Data Modelを以下とする。
+
+```c
+struct ui_text_geometry {
+    size_t char_count;
+    const char* text;
+};
+```
+
+`char_count`は`choco_string`の長さの契約を踏襲し、終端NULを含まない。Text Geometryは文字列自体のOwnershipを取得しない。また、Font ID、文字色、恒久的なVertex Arrayを保持しない。文字列の有効なlifetimeと参照可能な内容はCallerの契約とする。文字列更新時のAPIや詳細な契約は実装時に決定する。
+
+描画用のUI Text MeshはValue Typeとして、以下の情報を保持する方針とする。
+
+```c
+typedef struct ui_text_mesh {
+    draw_range_t draw_range;
+    uint16_t font_id;
+    vec4u8_t color;
+} ui_text_mesh_t;
+```
+
+上記は合意したData Modelであり、現時点で実装済みの型定義を表すものではない。
+
+Font IDはGeometryではなく、Materialに相当する描画Resourceの参照情報としてMesh側へ配置する。文字色もMesh側へ置き、Font AtlasおよびVertex Dataへ埋め込まない。
+
+Text Geometryから解決済みFont Atlas情報を用いて一時Vertex Dataを生成し、Linear VBO ManagerへUploadする。取得したByte OffsetとVertex CountからDraw Rangeを構成する。描画時はDraw Range、Font ID、Colorおよび描画用Matrixを利用し、CPU側文字列やText GeometryをDraw Inputとして要求しない。
+
+### Context — Render Packetを軽量に維持する
+
+既存Render PacketはMesh Valueと描画用Model MatrixをCopyして保持する。Text Renderingでも同じ描画Requestの構造を維持したい。一方、文字列は可変長であり、Render Packetが文字列本体をCopy / Ownする方式では、PacketのStorage、Lifetime、Cleanupに新たな責務が生じる。
+
+文字列をDraw時の追加Inputとして受け取る方法も検討したが、既存MeshとRender Packetの構造との整合が低下する。そこで文字列をBorrowするText Geometryを設け、文字列本体は描画用Packetの外へ置く方針とした。
+
+さらにMeshがText Geometryを直接参照する構成も検討した。しかしRenderer Frontendが最終的な描画に必要とするのはGPU上の描画対象範囲とFont、Colorであり、Upload後もText Geometryを参照させる必然性はない。
+
+このため、Text MeshはGeometry ObjectやGeometry IDではなく`draw_range_t`を保持する。Text Geometryの生成・文字列のBorrowと、GPU Rangeの生成・描画を分離することで、CPU DataのlifetimeをRender Packetまで延長する必要をなくす。
+
+```text
+Borrowed string / UI Text Geometry
+            + resolved Font Atlas Asset
+                       ↓
+              temporary Vertex Data
+                       ↓
+              Linear VBO Manager
+                       ↓
+                   Draw Range
+                       + Font ID / Color
+                       ↓
+                  UI Text Mesh
+                       + Model Matrix
+                       ↓
+                  Render Packet
+                       ↓
+                  Text Draw
+```
+
+Text専用Geometry Registryは設けない。Frame単位で生成するVertex Rangeに長寿命Geometry IdentityやRegistryによる個別Releaseを要求しないためである。既存のFont Registryは引き続きFont GPU ResourceのIdentityとReference Rightのauthorityとなる。
+
+### Rationale
+
+- 文字列をCopy / Ownする責務をRender Packetへ持ち込まずに済む。
+- 既存Render PacketのMesh ValueとMatrixを保持する構造を維持できる。
+- 文字列のBorrow、Glyph配置、Vertex生成と、最終的なDrawの責務を分離できる。
+- FontとColorを描画Resource情報としてMesh側に置き、文字列自体の表現から分離できる。
+- Uploadが完了した後はCPU側文字列やGeometryのlifetimeをDrawまで延長する必要がない。
+- Frame-localなGPU Rangeを管理するためだけにGeometry Registryを新設せずに済む。
+
+### Rejected Alternatives
+
+- Render Packetが文字列StorageをCopy / Ownする。可変長DataのStorage / Lifetime管理をPacketへ持ち込むため採用しない。
+- Draw時に文字列を追加Inputとして渡す。既存MeshとPacketの描画Request構造との整合性を優先した。
+- Text MeshがCPU Geometryを保持またはBorrowする。Upload後のDrawにCPU Geometryのlifetimeを要求する必要がないため採用しない。
+- Font IDをText Geometryに保持する。文字列の表現とMaterialに相当する描画Resource参照を分離する方針とした。
+- Text専用Geometry RegistryによってFrame-local RangeのIdentityと個別Releaseを管理する。現行のFrame単位Allocation方針では必要としない。
+
+### Consequences
+
+- `ui_text_geometry`のOpaque Objectと文字列取得APIを実装する。文字列の更新方法・具体Signatureは後続の設計で決定する。
+- 一時Vertex DataのStorage取得元、Vertex Topology、Glyph Cell境界とSampling保証、空文字列・改行・Tab・非対応文字・最大文字数等の入力契約は未確定である。
+- `draw_range_t`はGPU上の描画範囲を表すValueであり、Allocation Ownershipや永続Identityではない。Frame ResetやRollbackで無効となったRangeを描画へ使用しない。
+- Vertex生成に使用したFont AtlasとMeshの`font_id`によって解決されるAtlasが一致し、描画時まで対応するFont Resourceの利用権が維持されることが必要となる。
+- GPU Rangeを再利用するTiming、Reset Authority、GPU同期、Font Registryの具体的上位Owner、Sampler / Texture Unit、Blend / Depth Stateの統合は後続Workで決定する。
+- 通常UI Meshや既存の長寿命GeometryのRegistry / Ownership契約は変更しない。
+
+### Revisit Conditions
+
+- 長期間変化しないText GeometryのCacheや個別Releaseを必要とする具体的な用途が生じた場合。
+- Borrowed stringのlifetimeをCallerが管理できない具体的な利用形態が必要になった場合。
+- Render PacketをFrame間で保持・再利用する契約へ変更した場合。
+- Batchingや文字単位のMaterial / Color指定等によりText MeshのData Modelの再設計が必要になった場合。
+
+### Related Decisions / Documents
+
+- 2026-11-25「UI Text Meshを独立Vertical Sliceとし、Font GPU Textureを専用管理する」
+- 2026-11-27「UI Text専用Vertex型を使用し、Texture座標を非正規化16bit整数で保持する」
+- 2026-11-27「Font BitmapはGlyph Maskとして扱い、文字色をUniformで指定する」
+- `font_text_rendering_spec.md`
+- `glce_font_text_rendering_workplan.md`
+
+
+---
+
+## Decision: Text Geometryは一時Vertex Resourceとし、複数文字列を一括生成する
+
+**Status:** Accepted / Implemented（初回描画成功。Geometryの最終構造は後続Refactoringで再評価）  
+**Update (2026-12-01):** 初回実装記録は維持する。Static / DynamicのCPU Allocation経路を分離する方向は確定したが、具体的Allocator・CPU Geometry Objectの要否は未確定。GeneratorとGeometry Objectの責務分離案はEBO導入後に再評価する。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」および`glce_text_rendering_refactoring_candidates.md`を参照。  
+**Date:** 2026-11-30  
+**Scope:** Text Geometry / Mesh Value / CPU Storage / GPU Upload / Batching
+
+### Decision
+
+2026-11-29に検討した文字列をBorrowして保持するText Geometry Object案を変更し、現行の`ui_text_mesh_geometry_t`は`vertex_count`とowned `ui_text_vertex_t`配列を保持する一時CPU Geometryとする。入力文字列・開始座標・Font Atlas Assetは生成中にのみ利用し、Geometryや描画用Meshには保持しない。
+
+1回の生成操作は複数のNUL終端文字列と、それぞれの先頭Glyph Cell左下座標を受け取る。各文字列は独立した位置へ配置できる。同一Font / Color / Model Matrixで描画できる複数文字列を、1つのVertex ArrayおよびDraw Rangeへまとめられる構造とした。初期実装では1 Glyphを6 VertexのNonindexed Triangle Listで表し、X方向の移動に`advance_x`を使用する。EBOは初回描画の前提としない。
+
+CPU Geometry本体とVertex ArrayはGeneral Allocatorから取得する。Frontendは生成、Vertex ArrayのBorrow、Linear VBO ManagerへのUpload、GeometryのDestroyを一連のOperationとして行う。専用Geometry Pipelineはまだ設けない。Byte OffsetをVertex Strideで除算してVertex単位のDraw Rangeを構築する。
+
+```c
+typedef struct ui_text_mesh {
+    draw_range_t range;
+    uint16_t font_id;
+    vec4u8_t color;
+} ui_text_mesh_t;
+```
+
+Fontの利用権はScene等のCallerがFont Import / Releaseで管理する。Mesh ImportそのものはFontのReference Countを増やさない。CPU Geometryと文字列のlifetimeをGPU Drawまで延長せず、GPU Rangeと対応するFont利用権は最後のDrawまで維持する。
+
+### Context / Rationale
+
+文字列を保持する中間Objectを設けるより、文字列と配置から直接Vertex Arrayを構築した方が、今回必要な操作を単純に表せる。画面上で離れた複数の文字列も、描画条件が同じであれば一括Upload / Drawできる。Draw時にCPU文字列やGeometryの再参照を要求せず、Mesh Valueと描画用Matrixだけで描画要求を表せる方針は維持する。
+
+CPU側のAllocatorやGeometry Object / Pipelineを先に再設計すると、未確認の利用形態を前提にArchitectureを固定する危険がある。そこでGeneral Allocatorと毎FrameのUpload方式でまず描画を完成させ、実際のUI Sceneの要求を得てから再評価する。
+
+### Consequences / Revisit Conditions
+
+- `test_scene`ではFont 8x16 / 12x24、別々の色、複数MeshのUploadとDrawを用いた初回描画に成功した（利用者報告）。複数文字列を1 Importにまとめる機能の表示検証は未実施。
+- 文字列を保持する旧Geometry案は現行仕様としない。Geometryの最終表現、CPU Allocator、Pipeline、Render Packet統合は次期Workで決定する。
+- 現行の全空文字列・ASCII外等の入力契約と、Glyph座標・型変換・Failure Handlingの詳細は`font_text_rendering_spec.md`およびSourceを参照する。
+
+---
+
+## Decision: Static TextとDynamic TextのGPU AllocationおよびFrontend APIを分離する
+
+**Status:** Accepted Direction / Implementation Pending  
+**Update (2026-12-01):** GPU Allocationと公開APIの分離方針を維持し、CPU Allocation経路の分離、同一Slice、Shader Program / Font Registry共有、VAO分離を追加で確定した。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」および2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。以下の未確定事項のうち今回決まった部分は新Decisionを優先する。  
+**Date:** 2026-11-30  
+**Scope:** Text Resource Lifetime / GPU Allocation / Public API
+
+### Decision
+
+Static / Dynamicの区別は文字列の不変性ではなく、GPU Vertex ResourceをFrame間で維持するか、共通Lifetimeで一括Resetするかに基づく。
+
+- Static Textは既存VBO Manager / Range Allocatorによる個別Lifetime・個別Releaseを利用する方向とする。
+- Dynamic TextはLinear VBO Manager / Linear Range Allocatorを利用し、Frame単位の生成・Upload・一括Resetを基本とする。
+- Renderer Frontendにそれぞれの用途を明示的に選択できるAPIを設ける。Engineが文字列の変更を暗黙検出して分類する方式を前提としない。
+
+### Context / Rationale
+
+現在の暫定実装では固定文字列も毎Frame生成・Uploadする。Frame Resetで旧Rangeの利用権が失われる以上、変更されない文字列を次Frameでもそのまま描画することはできない。一方、個別Lifetimeを持つGPU Rangeなら、変更されないVertex Dataを維持できる。色やModel Matrixの変更はVertex Dataの再生成と必ずしも結び付かない。
+
+単一Linear VBO内に長寿命PrefixとFrame-local領域を混在させる案は採用せず、異なるLifetimeを独立したAllocation Strategyへ分離する方向とした。
+
+### Consequences / Revisit Conditions
+
+Static側のRegistryの要否、Mesh型、更新API、Font Registryの共有、Shader / VAO / VBOのOwner、CPU StorageのAllocator、Reset Authority、GPU同期等は未確定。専用UI Text Sceneの実需要に照らして決定する。現行実装が既にStatic Textを提供しているわけではない。
+
+Related: `glce_text_rendering_refactoring_candidates.md` R-09 / R-10、A-01〜A-05。
+
+---
+
+## Decision: BlendingをFrame Operationsとして提供し、描画Stateの決定をApplication / Sceneに置く
+
+**Status:** Accepted / Implemented（初期Alpha Blending。Render Passは保留）  
+**Date:** 2026-11-30  
+**Scope:** Renderer Backend / Frontend / Rendering State / Application / Scene
+
+### Decision
+
+BlendingはText Shader固有の機能ではなくFramebufferへのColor合成に関するRendering Stateであるため、既存Depth Testと同様にRenderer Backend Frame Operationsへ追加し、Frontendから操作できるようにする。GL33 Concreteでは有効時に`glEnable(GL_BLEND)`と`glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA)`を設定し、無効時に`glDisable(GL_BLEND)`を行う。当面はBlend Equationの初期値`GL_FUNC_ADD`を使用する。
+
+`application_run()`は毎Frameの描画開始時にDepth Testを有効、Blendingを無効に設定する。Sceneは必要な描画処理に合わせてBlending等を変更する。Text Draw API自身はBlendingを暗黙に有効化しない。次の描画処理の開始時に必要なStateが成立することを重視し、毎Drawの機械的な復元を要求しない。
+
+### Context / Rationale
+
+Text Fragment ShaderはMask 0でもRGBに文字色を出力する。Blending無効ではAlpha 0でもRGBが上書きされ、Glyph Cell全体が塗りつぶされる。通常のStraight Alpha合成によりMask 0ではDestination RGBを維持し、Mask 1ではUniform Alphaに応じて文字色を合成できる。半透明UI等にも共通する操作なので、Text専用機能にはしない。
+
+初回描画では3D CameraのProjectionを使用し、Blending無効かつAlpha 0であったため巨大な赤い矩形が表示された。Text用Identity View / Pixel座標Projection、Blending有効化、Alpha 255への修正により文字描画が成立した。これによって3D Cameraと独立したUI座標系の必要性も明確になった。
+
+### Consequences / Revisit Conditions
+
+- 現行のBlend Functionは固定。一般Blend Mode、Blend Equation、RGB / Alpha個別合成、Depth Write制御、Render Pass Architectureは先行導入しない。
+- Alpha 0でもDepth Testが有効でDepth Writeされる条件ではDepth Bufferへ影響し得る。現行test_sceneはDepth Testを有効のまま使用しているため、OverlayのDepth Stateは次期Sceneで明示的に検討する。
+- 画面直接描画のRGB合成を当面の対象とする。Offscreen合成や半透明3D等の具体的な要求が生じた時点で再評価する。
+- Render Pass導入は既存TODO-065の将来課題とする。
+
+### Related Documents
+
+- `font_text_rendering_spec.md`
+- `glce_text_rendering_refactoring_candidates.md`
+- `glce_todo.md`
+
+---
+
+## Decision: Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-01  
+**Scope:** Renderer Architecture / Vertical Slice / CPU・GPU Allocation / Static・Dynamic Resource Lifetime / Public API
+
+### Decision
+
+GLCEでは描画方式の違いをMesh Vertical Sliceの基本的な分離基準とする。同一の描画方式においてResource LifetimeやAllocation / Release方式が異なることだけを理由に、Static / Dynamicを独立した描画Sliceへ分割しない。
+
+UI TextではStatic / DynamicでVertex Format、Shader Program、Font Atlasの意味およびSampling方式が共通であるため、同一UI Text Mesh Render Resource内に両方のResource管理経路を設ける。
+
+- Shader ProgramとFont Registryは同一Slice内で共有する。通常UIや他の描画SliceとのRegistry共有を意味しない。
+- Static / DynamicのCPU側Allocation経路を分離し、それぞれのStorage Lifetimeに適したAllocatorを使用する。具体的なAllocator、Instance Owner、容量、Reset Timingは後続設計で決める。独立した物理Backing Poolを必須とはしない。
+- GPU側はStatic用VBO Manager / Range AllocatorによるFrame間の保持・個別Releaseと、Dynamic用Linear VBO Manager / Linear Range AllocatorによるFrame単位のRange管理・一括Resetを分離する。
+- Static / Dynamicそれぞれに対応するVBOとVAOを設ける。VAOのOwnerは次のDecisionに従う。
+- Renderer Frontendの公開APIはImport等のLifetimeに関わる操作をStatic / Dynamicで区別する。Applicationが意図するLifetimeを明示的に選択する。具体的名称・Signature・Mesh型・Reference Right・Resetの公開範囲は未確定。
+
+Static / Dynamicという分類は文字列の不変性ではなくGPU Vertex ResourceのLifetimeに基づく。選択変更時のみ変わる説明文も、必要に応じてStaticとして保持し更新できる。ColorやModel Matrixの変更はVertex Dataの再生成を必ずしも要求しない。CPU側一時StorageのLifetimeはGPU Rangeと一致する必要はない。
+
+概念的なTarget（Index管理、Registry、CPU Allocatorの詳細は未確定）:
+
+```text
+Renderer Frontend
+└── UI Text Mesh Render Resource
+    ├── Shader Program / Uniform management  [shared]
+    ├── Font Registry                        [shared]
+    ├── Static path
+    │   ├── CPU Allocation path
+    │   ├── VAO
+    │   └── VBO Manager / Range Allocator
+    └── Dynamic path
+        ├── CPU Allocation path
+        ├── VAO
+        └── Linear VBO Manager / Linear Range Allocator
+```
+
+### Context
+
+初回Text Renderingでは固定文字列も毎Frame生成・Uploadする暫定経路で描画を成立させた。専用UI Text Sceneの固定表示・選択変更時の表示更新を検討すると、同じ描画方式で異なるLifetimeを必要とすることが明確になった。
+
+Static / Dynamicを別々のVertical Sliceにする案ではProgram、Font Registry、Vertex Layout等まで独立させることになる。一方、同一Sliceにしても、CPU / GPU ResourceのAllocationと解放の契約は別々に保てる。今後のDynamic Point Renderingでも同じ問題が生じるため、Text固有の例外ではなくRendererの設計原則として採用する。
+
+当初は`ui_text_mesh_geometry_create()`からVertex生成を`geometries/generators`へ分離し、Geometry側を`create_from_vertices`へ変更する案を検討した。しかしStatic / Dynamicの構造とIndexed Geometry導入によってGeneratorのOutputやGeometry Objectの要否が変わり得る。具体的なModule / APIを先行固定せず、基盤を整えた後に検討する。
+
+### Rationale
+
+- 描画方式が同じResourceに対して、Lifetimeの差だけで描画Sliceを重複させずに済む。
+- CPU / GPUそれぞれについてResource Lifetimeに適したAllocationと解放方式を選べる。
+- Static Resourceの不要な毎Frame再生成・再Uploadを避け、Dynamic ResourceにはLinear Allocationの利点を活用できる。
+- 内部でProgramやFontを共有しても、公開APIからLifetime Contractを明示できる。
+- 将来Dynamic Point等にも同じ原則を適用し、既存Slice間の独立性を維持できる。
+
+### Rejected Alternatives
+
+- Static / Dynamicを別のVertical SliceにしてProgramやFont Registryまで分離する。描画方式が同じである以上、Lifetime管理の差はSlice内で表現できる。
+- 単一Linear VBO内に長寿命領域とFrame-local領域を混在させる。個別Releaseと一括Resetの異なる契約を同じAllocation経路に持ち込むため採用しない。
+- 文字列の変化をEngineが暗黙検出しStatic / Dynamicを決める方式を基本とする。Applicationが意図するLifetimeを公開APIで表現する方が契約を明確にできる。
+
+### Consequences
+
+- 将来のDynamic Point Renderingにも本原則を適用する。ただし全SliceにStatic / Dynamic双方を直ちに実装することは要求しない。
+- Static側Registry、CPU Geometryの保持有無、Generatorの出力形式、Pipeline、Mesh型、Font利用権、GPU同期、Render Packet統合、UI座標系は未確定とする。
+- TODO-080（Shader / VAO Ownership Refactoring）とTODO-002（EBO基盤）を先行し、TODO-076を再開する。専用UI Text Scene完成まで既存test_sceneのText描画を回帰確認に用いる。
+- Render Pass、RegistryのSlice横断共有、Resource Domain再編、GPU Error Handling全体の設計は独立Workとする。
+
+### Revisit Conditions
+
+- 同じ描画方式でもStatic / DynamicでVertex LayoutやShader処理、描画契約が本質的に異なる具体的要件が生じた場合。
+- 実測または具体的なLifetime / Capacity要件から、Allocation経路や共有Resourceの構成を再検討する必要が生じた場合。
+
+### Related Decisions / Documents
+
+- 2026-11-29「GPU BufferのAllocation StrategyをResource Lifetimeに応じて選択する」
+- 2026-11-30「Static TextとDynamic TextのGPU AllocationおよびFrontend APIを分離する」
+- `memory_model.md`
+- `glce_text_rendering_refactoring_candidates.md`
+- `design_notes.md` / `glce_todo.md`
+
+---
+
+## Decision: VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-01  
+**Scope:** Renderer Frontend / Mesh Render Resource / Shader / VAO / VBO / EBO / Ownership
+
+### Decision
+
+VAOのStorage / Lifecycle Ownerを各Mesh ShaderからRenderer Frontend配下の対応するRender Resourceへ移す。Shader ModuleはShader ProgramとUniform関連State / Operationを担当し、VAOやVBOの存在を前提としない。Render ResourceはShader、VAO、VBO Manager、対応するRegistry等を直接所有してCompositionする。VBO ManagerにはVertex LayoutやVAO Bind等の描画責務を持たせない。
+
+```text
+Before: Render Resource             After: Render Resource
+        ├── Shader                         ├── Shader
+        │   ├── Program                    │   └── Program / Uniform
+        │   └── VAO                        ├── VAO
+        ├── VBO Manager                    ├── VBO Manager
+        └── Registry(s)                    └── Registry(s)
+```
+
+対象は現行のLine / Point / UI / Untextured / UI Textの全5 Shader Module。VAOの生成・Attribute設定・Bind・破棄およびそれらのFailure Handling / ValidationをFrontend側の責務へ移管する。具体的なHelper配置、API名称、初期化・破棄順序は着手時に確定する。Vertex LayoutとShader入力仕様の整合は維持する。
+
+### Context — VAOとShader Programの関係
+
+OpenGL 3.3では、Shader ProgramのUniform StateとVAOのVertex Input Stateは独立している。`glVertexAttribPointer()`はその時点でBindされた`GL_ARRAY_BUFFER`をAttributeの参照先としてVAOに記録する。後で別のVBOを`GL_ARRAY_BUFFER`へBindするだけでは、既存Attributeの参照先は変わらない。
+
+Static / DynamicでProgramやUniformが同じでも、異なるVBOを使用する場合は対応するVertex Input Stateが必要となる。単一VAOを切替のたびに再設定することも可能だが、各VBOに対応するVAOを初期化時に構成しておけば、描画時にVAOをBindするだけで切り替えられる。GLCEではStatic / Dynamic用にVAOを分ける方針を採用し、Shaderが複数VAOを持つのではなくRender Resourceにその構成を閉じる。
+
+またEBOの`GL_ELEMENT_ARRAY_BUFFER` BindingはVAO Stateに属する。EBO導入後はVAOとVertex / Index Bufferの対応関係を構成する必要があり、ShaderからのVAO分離はこの基盤としても有効である。ただしEBO Managerの構成、Static / Dynamic間のIndex Storage共有可否、Indexed / Non-indexed Drawの表現は本Decisionで固定しない。
+
+### Context — 過去Decisionとの関係
+
+2026-10-19のRenderer Resource Lifecycle再編では、VBO ManagerとVAOをResource Managerへ集約する案を検討した。しかし`vao_bind()`という描画OperationまでResource Managerへ移すことになり、Resource管理と描画責務の混在を避けるため、VAOをShaderに残した。ShaderはVBOを一時Borrowし、VBO Manager自体は所有しない方式を採用した。
+
+その後、独立Resource Managerを廃止してRenderer FrontendをComposition / Ownership Rootとし、Draw操作もFrontendに集約した。現在はResource Managerへ描画Operationを移す必要がなく、Render ResourceがShader・VAO・VBO Managerを所有し、Frontendが描画をOrchestrateできる。今回の判断は旧却下理由を撤回するものではなく、上位のOwnership構造が変わり、旧案の問題を回避できるようになったことに基づく。
+
+### Rationale
+
+- ShaderをProgram / Uniformの管理に集中させ、GPU Bufferの配置やLifetime差から独立させられる。
+- VAOと対応するVBOの構成をRender Resourceで明示し、初期化後のVertex Input Stateを固定できる。
+- Static / DynamicでShader Programを共有しながら独立したVAOを利用できる。
+- VBO ManagerをVertex Layout非依存のAllocation管理Moduleとして維持できる。
+- EBO実装と同時にOwnershipを変更するのではなく、既存機能を維持したRefactoringとして先に実施すれば、回帰確認と問題の切り分けが容易になる。
+
+### Rejected Alternatives
+
+- ShaderがStatic / Dynamic両方のVAOを所有する。Shaderが描画方式だけでなくBuffer管理経路を認識するため採用しない。
+- 1つのVAOをVBO切替のたびに再設定する。現行GL33ではAttributeの参照先を再設定する必要があり、初期化後のStateを固定できる複数VAOを選択する。
+- VBO ManagerにVAOを所有させる。汎用的なGPU Allocation管理へVertex Layoutや描画Stateの責務を持ち込むため採用しない。
+- EBO導入とVAO Ownership変更を一括で実施する。Ownershipのみの変更とIndexed Drawing追加を分ける。
+
+### Consequences
+
+- TODO-080として全既存ShaderへのVAO分離を実施する。今回は各Sliceの現行描画方式とVAO数を維持し、Static / Dynamicの実際の分離はTODO-076へ残す。
+- Shader CreateのVBO引数、Shader VAO Bind API、VAOに関するShader Validator等を整理し、Render Resource側で生成・破棄・設定・検証の責務を成立させる。対応するGPU BufferとBackend ContextのLifetime整合および部分構築失敗時のCleanupを確認する。
+- Vertex Format、GLSL、Geometry Registry、VBO ManagerのAllocation方式、Draw Range、Application向けAPI・既存描画は原則維持する。
+- TODO-080完了後にTODO-002でEBO / Indexed Geometryを設計・実装し、その結果を基にTODO-076のText Architectureを再開する。EBOを先行することは全既存MeshへのIndexed Drawing適用を必須にすることではない。
+- Shader / VAOの移管はTODO-005のRegistry共有やConfig全面再構成とは別の先行Workである。Resource DomainのDirectory再編やRender Passは行わない。
+
+### Revisit Conditions
+
+- Graphics API / Backend変更によってVertex Input Stateの表現・Binding契約が本質的に変わる場合。
+- GPU Bufferの再生成、Streaming、Index Buffer共有等の具体的要件でVAOの構成・Lifetimeを見直す必要が生じた場合。
+
+### Related Decisions / Documents
+
+- 2026-10-19「Renderer Resource LifecycleをResource Manager / Shader / Mesh Renderer / Import Pipelineへ再編する」
+- 2026-10-19「VBO ManagerをRenderer Frontendの共通基盤とし、Shader / Resource Managerから引数でBorrowする」
+- 2026-10-25「Renderer FrontendをRenderer SubsystemのOwnership Rootとし、Modelの所有をApplication / Sceneへ分離する」
+- 2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」
+- `design_notes.md` / `glce_todo.md` / `glce_text_rendering_refactoring_candidates.md`

@@ -20,7 +20,7 @@
 #include "engine/base/choco_message.h"
 #include "engine/base/choco_math/math_types.h"
 
-#include "engine/memory/general_allocator/general_allocator.h"
+#include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
 #include "engine/core/geometry_primitive/vertex.h"
 
@@ -477,6 +477,9 @@ cleanup:
 
 bool untextured_mesh_shader_is_valid(const renderer_backend_context_t* backend_context_, const untextured_mesh_shader_t* shader_) {
     if(NULL == backend_context_ || NULL == shader_) {
+        return false;
+    }
+    if(!general_allocator_ptr_is_allocated(shader_)) {
         return false;
     }
     if(NULL == shader_->shader || NULL == shader_->vao) {
