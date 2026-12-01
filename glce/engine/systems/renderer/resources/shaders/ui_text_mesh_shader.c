@@ -13,12 +13,8 @@
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
-#include "engine/core/geometry_primitive/vertex.h"
-
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_shader.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_vao.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_vbo.h"
 
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/shaders/core/shader_err_utils.h"
@@ -34,28 +30,23 @@ typedef struct {
 struct ui_text_mesh_shader {
     uniform_location_t uniform_location;
     renderer_backend_shader_t* shader;      /**< シェーダープログラムハンドルインスタンスへのポインタ */
-    renderer_backend_vao_t* vao;         /**< UIテキストシェーダー用VAO */
 };
 
 static shader_result_t uniform_location_initialize(const renderer_backend_context_t* backend_context_, renderer_backend_shader_t* backend_shader_, uniform_location_t* out_uniform_location_);
-static shader_result_t attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_);
 
-shader_result_t ui_text_mesh_shader_create(const char* vertex_shader_fullpath_, const char* fragment_shader_fullpath_, renderer_backend_context_t* backend_context_, const renderer_backend_vbo_t* vbo_, ui_text_mesh_shader_t** out_shader_) {
+shader_result_t ui_text_mesh_shader_create(const char* vertex_shader_fullpath_, const char* fragment_shader_fullpath_, renderer_backend_context_t* backend_context_, ui_text_mesh_shader_t** out_shader_) {
     shader_result_t ret = SHADER_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
-    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     ui_text_mesh_shader_t* tmp_ui_text_mesh_shader = NULL;
     renderer_backend_shader_t* tmp_backend_shader = NULL;
-    renderer_backend_vao_t* tmp_backend_vao = NULL;
 
     uniform_location_t tmp_uniform_location = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(vertex_shader_fullpath_, ret, SHADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(fragment_shader_fullpath_, ret, SHADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, SHADER_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_, ret, SHADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_shader_, ret, SHADER_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_shader_, ret, SHADER_BAD_OPERATION);
     if('\0' == vertex_shader_fullpath_[0]) {
@@ -76,12 +67,7 @@ shader_result_t ui_text_mesh_shader_create(const char* vertex_shader_fullpath_, 
         ERROR_MESSAGE("ui_text_mesh_shader_create(%s) - general_allocator_allocate failed.", shader_result_to_str(ret));
         goto cleanup;
     }
-    ret_renderer_backend = renderer_backend_vao_create(backend_context_, &tmp_backend_vao);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("ui_text_mesh_shader_create(%s) - renderer_backend_vao_create failed.", shader_result_to_str(ret));
-        goto cleanup;
-    }
+
     ret = shader_program_builder_create_from_files(backend_context_, vertex_shader_fullpath_, fragment_shader_fullpath_, &tmp_backend_shader);
     if(SHADER_SUCCESS != ret) {
         ERROR_MESSAGE("ui_text_mesh_shader_create(%s) - shader_program_builder_create_from_files failed.", shader_result_to_str(ret));
@@ -95,15 +81,8 @@ shader_result_t ui_text_mesh_shader_create(const char* vertex_shader_fullpath_, 
         goto cleanup;
     }
 
-    ret = attribute_initialize(backend_context_, tmp_backend_vao, vbo_);
-    if(SHADER_SUCCESS != ret) {
-        ERROR_MESSAGE("ui_text_mesh_shader_create(%s) - attribute_initialize failed.", shader_result_to_str(ret));
-        goto cleanup;
-    }
-
     tmp_ui_text_mesh_shader->uniform_location = tmp_uniform_location;
     tmp_ui_text_mesh_shader->shader = tmp_backend_shader;
-    tmp_ui_text_mesh_shader->vao = tmp_backend_vao;
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -117,7 +96,6 @@ shader_result_t ui_text_mesh_shader_create(const char* vertex_shader_fullpath_, 
     *out_shader_ = tmp_ui_text_mesh_shader;
     tmp_ui_text_mesh_shader = NULL;
     tmp_backend_shader = NULL;
-    tmp_backend_vao = NULL;
 
     ret = SHADER_SUCCESS;
 
@@ -127,9 +105,6 @@ cleanup:
     }
     if(NULL != backend_context_ && NULL != tmp_backend_shader) {
         renderer_backend_shader_destroy(backend_context_, &tmp_backend_shader);
-    }
-    if(NULL != backend_context_ && NULL != tmp_backend_vao) {
-        renderer_backend_vao_destroy(backend_context_, &tmp_backend_vao);
     }
     if(NULL != tmp_ui_text_mesh_shader) {
         general_allocator_free((void**)&tmp_ui_text_mesh_shader, GENERAL_ALLOCATOR_MEMORY_TAG_SHADER);
@@ -152,37 +127,8 @@ void ui_text_mesh_shader_destroy(renderer_backend_context_t* backend_context_, u
     }
 #endif
 
-    renderer_backend_vao_destroy(backend_context_, &(*shader_)->vao);
     renderer_backend_shader_destroy(backend_context_, &(*shader_)->shader);
     general_allocator_free((void**)shader_, GENERAL_ALLOCATOR_MEMORY_TAG_SHADER);
-}
-
-shader_result_t ui_text_mesh_shader_vao_bind(const renderer_backend_context_t* backend_context_, const ui_text_mesh_shader_t* shader_) {
-    shader_result_t ret = SHADER_INVALID_ARGUMENT;
-
-    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
-
-    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, SHADER_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(shader_, ret, SHADER_INVALID_ARGUMENT);
-#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_text_mesh_shader_is_valid(backend_context_, shader_)) {
-        ret = SHADER_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_text_mesh_shader_vao_bind(%s) - Precondition validation failed for 'shader_'.", shader_result_to_str(ret));
-        goto cleanup;
-    }
-#endif
-
-    ret_renderer_backend = renderer_backend_vao_bind(backend_context_, shader_->vao);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("ui_text_mesh_shader_vao_bind(%s) - Failed to bind vertex array.", shader_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = SHADER_SUCCESS;
-
-cleanup:
-    return ret;
 }
 
 shader_result_t ui_text_mesh_shader_use(const renderer_backend_context_t* backend_context_, const ui_text_mesh_shader_t* shader_) {
@@ -336,7 +282,7 @@ bool ui_text_mesh_shader_is_valid(const renderer_backend_context_t* backend_cont
     if(!general_allocator_ptr_is_allocated(shader_)) {
         return false;
     }
-    if(NULL == shader_->shader || NULL == shader_->vao) {
+    if(NULL == shader_->shader) {
         return false;
     }
 
@@ -356,15 +302,9 @@ bool ui_text_mesh_shader_is_valid(const renderer_backend_context_t* backend_cont
     if(!general_allocator_ptr_is_allocated(shader_->shader)) {
         return false;
     }
-    if(!general_allocator_ptr_is_allocated(shader_->vao)) {
-        return false;
-    }
 
     // backend_context_のvalidationはrenderer_backend_xxx_is_validで実行されるため不要
     if(!renderer_backend_shader_is_valid(backend_context_, shader_->shader)) {
-        return false;
-    }
-    if(!renderer_backend_vao_is_valid(backend_context_, shader_->vao)) {
         return false;
     }
 
@@ -422,91 +362,5 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
     ret = SHADER_SUCCESS;
 
 cleanup:
-    return ret;
-}
-
-static shader_result_t attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_) {
-    shader_result_t ret = SHADER_INVALID_ARGUMENT;
-
-    shader_result_t ret_cleanup = SHADER_INVALID_ARGUMENT;
-    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
-
-    bool vao_bound = false;
-    bool vbo_bound = false;
-
-    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, SHADER_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vao_, ret, SHADER_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_, ret, SHADER_INVALID_ARGUMENT);
-
-    ret_renderer_backend = renderer_backend_vao_bind(backend_context_, vao_);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("attribute_initialize(%s) - Failed to bind vertex array.", shader_result_to_str(ret));
-        goto cleanup;
-    }
-    vao_bound = true;
-
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, vbo_);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("attribute_initialize(%s) - Failed to bind vertex buffer.",shader_result_to_str(ret));
-        goto cleanup;
-    }
-    vbo_bound = true;
-
-    ret_renderer_backend = renderer_backend_vao_attribute_set(backend_context_, 0, 2, RENDERER_TYPE_FLOAT, false, sizeof(ui_text_vertex_t), offsetof(ui_text_vertex_t, position));  // 頂点座標(layout = 0)
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("attribute_initialize(%s) - Failed to set vertex array attribute(vertex).", shader_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_backend = renderer_backend_vao_attribute_set(backend_context_, 1, 2, RENDERER_TYPE_UNSIGNED_SHORT, false, sizeof(ui_text_vertex_t), offsetof(ui_text_vertex_t, tex_coord));    // テクスチャuv座標(layout = 1)
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("attribute_initialize(%s) - Failed to set vertex array attribute(texture).", shader_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = SHADER_DATA_CORRUPTED;
-        ERROR_MESSAGE("attribute_initialize(%s) - Failed to unbind vertex buffer.",shader_result_to_str(ret));
-        goto cleanup;
-    }
-    vbo_bound = false;
-
-    ret_renderer_backend = renderer_backend_vao_unbind(backend_context_);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("attribute_initialize(%s) - Failed to unbind vertex array.", shader_result_to_str(ret));
-        goto cleanup;
-    }
-    vao_bound = false;
-
-    ret = SHADER_SUCCESS;
-
-cleanup:
-    if(SHADER_DATA_CORRUPTED == ret || SHADER_SUCCESS == ret) {
-        return ret;
-    }
-    if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
-        if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-            ret_cleanup = shader_result_convert_renderer_backend(ret_renderer_backend);
-            ERROR_MESSAGE("attribute_initialize failed. %s", shader_result_to_str(ret_cleanup));
-            ret = SHADER_DATA_CORRUPTED;
-            return ret;
-        }
-    }
-    if(vao_bound) {
-        ret_renderer_backend = renderer_backend_vao_unbind(backend_context_);
-        if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-            ret_cleanup = shader_result_convert_renderer_backend(ret_renderer_backend);
-            ERROR_MESSAGE("attribute_initialize failed. %s", shader_result_to_str(ret_cleanup));
-            ret = SHADER_DATA_CORRUPTED;
-            return ret;
-        }
-    }
     return ret;
 }
