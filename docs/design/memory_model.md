@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-11-29
+最終更新: 2026-11-30
 
 ## 1. Purpose
 
@@ -174,7 +174,7 @@ Frame Allocatorはglobal singletonではない。これを利用するownerがob
 
 Frame Allocatorは自身のmemory tag domainを持ち、callerが要求したlogical allocation sizeを集計する。現行のallocate処理は要求されたpayloadをzero-clearする。従って、下位Linear Allocatorのbump allocation自体の計算量と、Frame Allocatorのallocate全体の計算量は区別する。
 
-Text Renderingにおける一時Vertex Arrayのstorage取得元は、後続のGeometry / Render Resource設計時に決定する。Frame Allocatorが存在することだけを理由に、その利用を確定しない。
+現行Text Renderingでは一時Geometry ObjectとVertex ArrayをGeneral Allocatorから取得し、Upload完了後にDestroyする。CPU一時StorageのLifetimeはGPU RangeのLifetimeと異なる。Frame Allocator等への変更は後続Refactoringで再評価し、Frame Allocatorが存在することだけを理由に利用を確定しない。
 
 ---
 
@@ -312,7 +312,7 @@ Rollbackは論理Allocation状態の復元であり、転送済みGPU Dataの復
 
 Text RenderingではFrame単位のGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
 
-Linear Range AllocatorとLinear VBO Managerは実装済みであるが、Text Renderingへの統合、GPU RangeのReset Authority、GPU CommandとRange再利用の同期方法、Runtime Verificationおよび性能測定は後続Workで扱う。
+Linear Range AllocatorとLinear VBO ManagerはText Renderingへ統合済みで、初回描画に成功した。現行test_sceneは各FrameのText Import前にFrontend経由で一度Resetし、複数MeshをUpload・Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。Static TextにはVBO Manager / Range Allocator、Dynamic TextにはLinear VBO Manager / Linear Range Allocatorを利用する方向を合意したが、具体的なOwner・APIは未実装・未確定である。
 
 ---
 
@@ -470,6 +470,6 @@ Managerは対応するGPU AllocatorとRenderer Backend VBOを所有する。GPU 
 
 Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
 
-Text Rendering用Linear VBO Managerの具体的な上位Owner、Reset AuthorityとGPU Synchronizationは統合時に決定する。
+現行Text Rendering用Linear VBO ManagerはRenderer Frontend内のUI Text Mesh Render Resourceが所有する。ResetはSceneからFrontend APIを経由してText生成前に実行する。次期Static / Dynamic分離時のReset AuthorityおよびGPU Synchronizationの詳細は再評価する。
 
 ---
