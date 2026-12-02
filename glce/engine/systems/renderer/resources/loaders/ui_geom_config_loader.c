@@ -21,6 +21,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
 
 #include "engine/containers/choco_string.h"
 
@@ -274,12 +275,11 @@ static loader_result_t config_state_collect(fs_stream_t* fs_stream_,  choco_stri
             goto cleanup;
         }
 
-        if((SIZE_MAX - 1) < line_count) {
+        if(!size_add_checked(line_count, 1, &line_count)) {
             ret = LOADER_OVERFLOW;
             ERROR_MESSAGE("ui_geom_config_loader_load(%s) - Failed to load ui geometry config. reason=line_count_overflow, line_count=%zu", loader_result_to_str(ret), line_count);
             goto cleanup;
         }
-        line_count++;
 
         ret = line_collect(out_state_, line_string_);
         if(LOADER_SUCCESS != ret) {

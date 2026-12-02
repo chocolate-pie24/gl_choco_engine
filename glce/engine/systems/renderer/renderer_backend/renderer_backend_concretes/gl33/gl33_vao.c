@@ -146,45 +146,23 @@ cleanup:
     return ret;
 }
 
-/**
- * @brief VAO管理Objectを破棄し、OpenGL VAO Handleの削除を要求する
- *
- * @details
- * 現在BindされているVAOのunbindを試みた後、
- * glDeleteVertexArrays()によって対象VAO Handleの削除を要求する。
- *
- * unbindが失敗した場合はWarningを出力するが、
- * 後続のVAO削除処理と管理Objectのメモリ解放を継続する。
- *
- * 管理Objectの解放にはGeneral Allocatorを使用し、
- * 最後に*vao_をNULLへ設定する。
- *
- * vao_または*vao_がNULLの場合は、何も行わない。
- *
- * 現在の実装では、OpenGL側の削除結果および
- * General Allocatorによる解放結果をCallerへ通知しない。
- *
- * @param[in,out] vao_
- * 破棄対象のVAO管理Objectを保持するPointerの格納先
- */
 static void gl33_vao_destroy(renderer_backend_vao_t** vao_) {
-    if(NULL == vao_) {
-        goto cleanup;
+    if(NULL == vao_ || NULL == *vao_) {
+        return;
     }
-    if(NULL == *vao_) {
-        goto cleanup;
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!gl33_vao_is_valid(*vao_)) {
+        ERROR_MESSAGE("gl33_vao_destroy(%s) - Precondition validation failed for '*vao_'.", renderer_backend_result_to_str(RENDERER_BACKEND_DATA_CORRUPTED));
+        return;
     }
+#endif
 
     if(RENDERER_BACKEND_SUCCESS != gl33_vao_unbind()) {
         WARN_MESSAGE("gl33_vao_destroy(RUNTIME_ERROR) - Failed to unbind vertex array.");
     }
     mock_glDeleteVertexArrays(1, &(*vao_)->vao_handle);
     general_allocator_free((void**)vao_, GENERAL_ALLOCATOR_MEMORY_TAG_VERTEX_RESOURCE);
-
     *vao_ = NULL;
-
-cleanup:
-    return;
 }
 
 /**
@@ -202,11 +180,13 @@ static renderer_backend_result_t gl33_vao_bind(const renderer_backend_vao_t* vao
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(vao_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
-    if(0 == vao_->vao_handle) {
-        ret = RENDERER_BACKEND_BAD_OPERATION;
-        ERROR_MESSAGE("gl33_vao_bind(%s) - Provided vao_ is not initialized.", renderer_backend_result_to_str(ret));
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!gl33_vao_is_valid(vao_)) {
+        ret = RENDERER_BACKEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("gl33_vao_bind(%s) - Precondition validation failed for 'vao_'.", renderer_backend_result_to_str(RENDERER_BACKEND_DATA_CORRUPTED));
         goto cleanup;
     }
+#endif
 
     mock_glBindVertexArray(vao_->vao_handle);
 
@@ -292,25 +272,11 @@ static void NO_COVERAGE mock_glEnableVertexAttribArray(GLuint index_) {
     glEnableVertexAttribArray(index_);
 }
 
-/**
- * @brief OpenGL3.3用VAO GPUリソース内部状態管理構造体の妥当性を検証する
- *
- * @details
- * VAO管理構造体がNULLではないことと、
- * 保持するOpenGL VAOハンドルが0ではないことを確認する。
- *
- * @note OpenGL APIを使用したGPUリソースの存在確認や、
- * VAOのBind状態の確認は行わない。
- *
- * @param[in] vao_ 検証対象のVAO GPUリソース内部状態管理構造体インスタンス
- *
- * @retval true 内部状態が妥当
- * @retval false 以下のいずれか
- * - vao_がNULL
- * - vao_handleが0
- */
 static bool gl33_vao_is_valid(const renderer_backend_vao_t* vao_) {
     if(NULL == vao_) {
+        return false;
+    }
+    if(!general_allocator_ptr_is_allocated(vao_)) {
         return false;
     }
     if(0 == vao_->vao_handle) {

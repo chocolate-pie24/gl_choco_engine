@@ -3056,9 +3056,6 @@ static bool line_mesh_render_resource_is_valid(const renderer_backend_context_t*
     if(!general_allocator_ptr_is_allocated(render_resource_->vbo_manager)) {
         return false;
     }
-    if(!general_allocator_ptr_is_allocated(render_resource_->vao)) {
-        return false;
-    }
 
     if(!renderer_backend_vao_is_valid(backend_context_, render_resource_->vao)) {
         return false;
@@ -3093,9 +3090,6 @@ static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t
         return false;
     }
     if(!general_allocator_ptr_is_allocated(render_resource_->vbo_manager)) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(render_resource_->vao)) {
         return false;
     }
 
@@ -3133,9 +3127,6 @@ static bool ui_mesh_render_resource_is_valid(const renderer_backend_context_t* b
         return false;
     }
     if(!general_allocator_ptr_is_allocated(render_resource_->vbo_manager)) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(render_resource_->vao)) {
         return false;
     }
 
@@ -3179,9 +3170,6 @@ static bool untextured_mesh_render_resource_is_valid(const renderer_backend_cont
     if(!general_allocator_ptr_is_allocated(render_resource_->vbo_manager)) {
         return false;
     }
-    if(!general_allocator_ptr_is_allocated(render_resource_->vao)) {
-        return false;
-    }
 
     if(!renderer_backend_vao_is_valid(backend_context_, render_resource_->vao)) {
         return false;
@@ -3219,9 +3207,6 @@ static bool ui_text_mesh_render_resource_is_valid(const renderer_backend_context
         return false;
     }
     if(!general_allocator_ptr_is_allocated(render_resource_->vbo_manager)) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(render_resource_->vao)) {
         return false;
     }
 

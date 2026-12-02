@@ -19,6 +19,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -677,13 +678,11 @@ static fs_path_result_t executable_fullpath_get_linux(char** out_fullpath_, size
             success = true;
         } else {    // 切り詰められている可能性があるためバッファを拡張し再取得
             general_allocator_free((void**)&buf, GENERAL_ALLOCATOR_MEMORY_TAG_FILE_IO);
-
-            if((SIZE_MAX / 2) < bufsize) {
+            if(!size_mul_checked(bufsize, 2, &bufsize)) {
                 ret = FS_PATH_OVERFLOW;
                 ERROR_MESSAGE("executable_fullpath_get_linux(%s) - buffer size overflow.", result_to_str(ret));
                 goto cleanup;
             }
-            bufsize *= 2;
         }
     }
 

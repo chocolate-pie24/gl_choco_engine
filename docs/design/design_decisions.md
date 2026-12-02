@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-01
+最終更新: 2026-12-02
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -9800,8 +9800,9 @@ Static / Dynamicを別々のVertical Sliceにする案ではProgram、Font Regis
 
 ## Decision: VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する
 
-**Status:** Accepted / Implementation Pending  
+**Status:** Accepted / Implemented（VAO Ownership移管・Validation Responsibility整理。GPU Error Handling等は後続Work）  
 **Date:** 2026-12-01  
+**Update:** 2026-12-02  
 **Scope:** Renderer Frontend / Mesh Render Resource / Shader / VAO / VBO / EBO / Ownership
 
 ### Decision
@@ -9817,7 +9818,9 @@ Before: Render Resource             After: Render Resource
         └── Registry(s)                    └── Registry(s)
 ```
 
-対象は現行のLine / Point / UI / Untextured / UI Textの全5 Shader Module。VAOの生成・Attribute設定・Bind・破棄およびそれらのFailure Handling / ValidationをFrontend側の責務へ移管する。具体的なHelper配置、API名称、初期化・破棄順序は着手時に確定する。Vertex LayoutとShader入力仕様の整合は維持する。
+対象は現行のLine / Point / UI / Untextured / UI Textの全5 Shader Module。VAOの生成・Attribute設定・Bind・破棄のOrchestration、Resource間の構成・Ownership管理、およびFrontend自身のOperationにおけるFailure HandlingをFrontend側の責務へ移管する。Vertex LayoutとShader入力仕様の整合は維持する。
+
+現行実装では、各Render Resourceの構築処理と`*_mesh_shader_attribute_initialize()`を`renderer_frontend.c`のprivate helperとして維持する。Shader Attributeの初期化処理はShaderの入力仕様に従うが、VAOとVBOの構成を行うためShader Moduleには置かない。将来のRenderer Frontend Refactoringでは、各`*_mesh_render_resource`を独立Moduleとして抽出し、対応するAttribute初期化処理もそのModuleのprivate helperへ移す方向とする。
 
 ### Context — VAOとShader Programの関係
 
@@ -9850,11 +9853,31 @@ Static / DynamicでProgramやUniformが同じでも、異なるVBOを使用す�
 
 ### Consequences
 
-- TODO-080として全既存ShaderへのVAO分離を実施する。今回は各Sliceの現行描画方式とVAO数を維持し、Static / Dynamicの実際の分離はTODO-076へ残す。
-- Shader CreateのVBO引数、Shader VAO Bind API、VAOに関するShader Validator等を整理し、Render Resource側で生成・破棄・設定・検証の責務を成立させる。対応するGPU BufferとBackend ContextのLifetime整合および部分構築失敗時のCleanupを確認する。
+- TODO-080として全5 ShaderへのVAO分離を実施した。各Sliceの現行描画方式とVAO数は維持し、Static / Dynamicの実際の分離はTODO-076へ残す。
+- Shader CreateのVBO引数、Shader VAO Bind API、VAOに関するShader Validator等を除去し、Render Resource側へ生成・破棄・設定・BindのOrchestrationを移管した。対応するGPU BufferとBackend ContextのLifetime整合および部分構築失敗時のCleanupもこのOwnership構造に合わせて整理した。
 - Vertex Format、GLSL、Geometry Registry、VBO ManagerのAllocation方式、Draw Range、Application向けAPI・既存描画は原則維持する。
 - TODO-080完了後にTODO-002でEBO / Indexed Geometryを設計・実装し、その結果を基にTODO-076のText Architectureを再開する。EBOを先行することは全既存MeshへのIndexed Drawing適用を必須にすることではない。
 - Shader / VAOの移管はTODO-005のRegistry共有やConfig全面再構成とは別の先行Workである。Resource DomainのDirectory再編やRender Passは行わない。
+
+### Implementation Update — Validation Responsibility（2026-12-02）
+
+VAOのLifecycle OwnerはRender Resourceだが、VAO自身のStorage確保方式および内部表現を管理するModuleはRenderer Backend Concreteである。既存の`validation_policy.md`（Semantic consumption / Semantic ownership / Canonical validation / Ownershipとborrow）に従い、以下の責務分担を実装した。
+
+- `gl33_vao_is_valid()`はNULL、General AllocatorによるVAO管理Object自身のAllocation Validity、`vao_handle`の非ゼロを検査する。Allocation Validityの検査は内部FieldのDereferenceより先に行う。これはGLCE側の管理Objectの整合性検査であり、実GPU Resourceの正常性やOpenGL Operationの成功を保証するものではない。
+- `gl33_vao_bind()`は必須引数のNULL検査を維持し、DEBUG / TESTではCanonical Validatorを実行する。成立済みVAOのHandleが0であることは、完全コンストラクタを前提としたInternal Invariantの破損として扱い、`BAD_OPERATION`ではなく`DATA_CORRUPTED`とする。RELEASEでは成立済みInternal Contractを信頼する。`gl33_vao_destroy()`でもDEBUG / TESTのCanonical Validationを実行し、検査失敗時には自身の破棄処理を停止する。
+- Renderer BackendのDispatch層は自身のContext / Vtableに関するOperation成立条件を扱い、VAOの内部Semanticを重複検査しない。
+- Render ResourceのCanonical Validatorは、所有するVAOの内部ValidityとAllocation Validityの検査を`renderer_backend_vao_is_valid()`経由でBackend Concreteへ委譲する。FrontendからVAOのAllocation方式を仮定した直接検査を除去した。Render Resource自身が所有する構成・Ownership Relationの責務はFrontendに残る。
+- 通常のDrawでは対応するRender Resourceが所有するVAOを直接Bindする。対応関係は構築処理・Ownership・変更経路の制限によって成立するInternal Contractとして扱い、Bind対象の正当性を確認するためのFrontend側Canonical Validationを追加しない。
+
+この変更は新しいproject-wide Validation Policyの策定ではなく、既存PolicyをVAOのOwnership変更後の構造へ適用したものである。一般原則の正本は引き続き`validation_policy.md`とする。
+
+### Deferred Work（2026-12-02）
+
+- `gl33_vao_create()`では、現行実装上`mock_glGenVertexArrays()`実行後に生成Handleの非ゼロやOpenGL Operationの成功を確認せずにOutput / SUCCESSを確定している。完全コンストラクタの成功保証をどのように成立させるかは、OpenGL Error Handling Policy、Native APIの成功判定、Result分類、CommitおよびCleanup / Fail-stopの契約に依存する。VAO固有の暫定Policyは設けず、GLEW依存を除去するOpenGL API Layer Refactoring（TODO-079 / `glce_opengl_api_layer_refactoring_work_plan.md`）の中でTODO-007と調整して見直す。
+- 現行`void` Destroy APIでは、Canonical Validation失敗をログ出力して自身の破棄を停止できても、`DATA_CORRUPTED`をResultとして上位へ伝播できない。これはVAO固有ではなくEngine全体のDestroy APIとFail-stop Policyの整合に関わるため、独立した後続Workで検討する。Resultを返すAPIへの変更範囲やFATAL伝播の具体方式は本Decisionで確定しない。
+- 旧VAO Ownershipや旧Result分類に関するDoxygenの整理は後続作業へ残す。
+
+これらは今回のOwnership / Validation Responsibilityの実装完了とは区別する。OpenGL Error HandlingやEngine全体のDestroy APIの課題が解決済みであることを意味しない。
 
 ### Revisit Conditions
 
@@ -9868,3 +9891,5 @@ Static / DynamicでProgramやUniformが同じでも、異なるVBOを使用す�
 - 2026-10-25「Renderer FrontendをRenderer SubsystemのOwnership Rootとし、Modelの所有をApplication / Sceneへ分離する」
 - 2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」
 - `design_notes.md` / `glce_todo.md` / `glce_text_rendering_refactoring_candidates.md`
+- `validation_policy.md`
+- `glce_opengl_api_layer_refactoring_work_plan.md`

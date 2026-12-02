@@ -289,12 +289,11 @@ static loader_result_t config_state_collect(fs_stream_t* fs_stream_,  choco_stri
             goto cleanup;
         }
 
-        if((SIZE_MAX - 1) < line_count) {
+        if(!size_add_checked(line_count, 1, &line_count)) {
             ret = LOADER_OVERFLOW;
             ERROR_MESSAGE("config_state_collect(%s) - Failed to load phong material config. reason=line_count_overflow, line_count=%zu", loader_result_to_str(ret), line_count);
             goto cleanup;
         }
-        line_count++;
 
         ret = line_collect(out_state_, line_string_);
         if(LOADER_SUCCESS != ret) {

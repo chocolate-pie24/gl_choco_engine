@@ -809,10 +809,11 @@ static bool mesh_packet_storage_is_valid(size_t max_mesh_count_, size_t mesh_cou
     if(NULL == meshes_ || NULL == model_matrices_) {
         return false;
     }
-    if(max_mesh_count_ > SIZE_MAX / mesh_size_) {
+    size_t allocation_size = 0;
+    if(!size_mul_checked(max_mesh_count_, mesh_size_, &allocation_size)) {
         return false;
     }
-    if(max_mesh_count_ > SIZE_MAX / sizeof(mat4x4f_t)) {
+    if(!size_mul_checked(max_mesh_count_, sizeof(mat4x4f_t), &allocation_size)) {
         return false;
     }
     if(read_index_ > mesh_count_) {

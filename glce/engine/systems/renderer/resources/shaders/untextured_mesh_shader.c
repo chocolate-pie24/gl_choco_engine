@@ -22,14 +22,10 @@
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
-#include "engine/core/geometry_primitive/vertex.h"
-
 #include "engine/systems/renderer/resources/materials/material_types.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_shader.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_vao.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_vbo.h"
 
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/shaders/core/shader_err_utils.h"

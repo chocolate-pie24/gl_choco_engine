@@ -10,6 +10,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
 
 #include "engine/memory/low_level_allocators/linear_allocator/linear_allocator.h"
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
@@ -143,6 +144,8 @@ frame_allocator_result_t frame_allocator_allocate(frame_allocator_t* allocator_,
     linear_allocator_result_t ret_linear_allocator = LINEAR_ALLOCATOR_INVALID_ARGUMENT;
 
     void* tmp_ptr = NULL;
+    size_t total_allocated_new = 0;
+    size_t mem_tag_allocated_new = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, FRAME_ALLOCATOR_INVALID_ARGUMENT);
@@ -165,12 +168,12 @@ frame_allocator_result_t frame_allocator_allocate(frame_allocator_t* allocator_,
         goto cleanup;
     }
 #endif
-    if((SIZE_MAX - allocation_size_) < allocator_->total_allocated) {
+    if(!size_add_checked(allocator_->total_allocated, allocation_size_, &total_allocated_new)) {
         ret = FRAME_ALLOCATOR_LIMIT_EXCEEDED;
         ERROR_MESSAGE("frame_allocator_allocate(%s) - subsystem allocator limit exceeded.", result_to_str(ret));
         goto cleanup;
     }
-    if((SIZE_MAX - allocation_size_) < allocator_->memory_tag_allocated[memory_tag_]) {
+    if(!size_add_checked(allocator_->memory_tag_allocated[memory_tag_], allocation_size_, &mem_tag_allocated_new)) {
         ret = FRAME_ALLOCATOR_LIMIT_EXCEEDED;
         ERROR_MESSAGE("frame_allocator_allocate(%s) - subsystem allocator limit exceeded.", result_to_str(ret));
         goto cleanup;
@@ -185,8 +188,8 @@ frame_allocator_result_t frame_allocator_allocate(frame_allocator_t* allocator_,
     }
     memset(tmp_ptr, 0, allocation_size_);
 
-    allocator_->total_allocated += allocation_size_;
-    allocator_->memory_tag_allocated[memory_tag_] += allocation_size_;
+    allocator_->total_allocated = total_allocated_new;
+    allocator_->memory_tag_allocated[memory_tag_] = mem_tag_allocated_new;
 
     // Postconditions.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -375,10 +378,9 @@ static bool accounting_is_valid(const frame_allocator_t* allocator_) {
         return false;
     }
     for(size_t i = 0; i != FRAME_ALLOCATOR_MEMORY_TAG_MAX; ++i) {
-        if((SIZE_MAX - allocator_->memory_tag_allocated[i]) < expected_total_size) {
+        if(!size_add_checked(expected_total_size, allocator_->memory_tag_allocated[i], &expected_total_size)) {
             return false;
         }
-        expected_total_size += allocator_->memory_tag_allocated[i];
     }
     if(allocator_->total_allocated != expected_total_size) {
         return false;

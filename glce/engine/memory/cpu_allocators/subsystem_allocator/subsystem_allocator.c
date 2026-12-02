@@ -11,6 +11,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
 
 #include "engine/memory/low_level_allocators/linear_allocator/linear_allocator.h"
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
@@ -306,6 +307,8 @@ subsystem_allocator_result_t subsystem_allocator_allocate(subsystem_allocator_t*
     linear_allocator_result_t ret_linear_allocator = LINEAR_ALLOCATOR_INVALID_ARGUMENT;
 
     void* tmp_ptr = NULL;
+    size_t total_allocated_new = 0;
+    size_t mem_tag_allocated_new = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT);
@@ -333,12 +336,12 @@ subsystem_allocator_result_t subsystem_allocator_allocate(subsystem_allocator_t*
         goto cleanup;
     }
 #endif
-    if((SIZE_MAX - allocation_size_) < allocator_->total_allocated) {
+    if(!size_add_checked(allocator_->total_allocated, allocation_size_, &total_allocated_new)) {
         ret = SUBSYSTEM_ALLOCATOR_LIMIT_EXCEEDED;
         ERROR_MESSAGE("subsystem_allocator_allocate(%s) - subsystem allocator limit exceeded.", result_to_str(ret));
         goto cleanup;
     }
-    if((SIZE_MAX - allocation_size_) < allocator_->memory_tag_allocated[memory_tag_]) {
+    if(!size_add_checked(allocator_->memory_tag_allocated[memory_tag_], allocation_size_, &mem_tag_allocated_new)) {
         ret = SUBSYSTEM_ALLOCATOR_LIMIT_EXCEEDED;
         ERROR_MESSAGE("subsystem_allocator_allocate(%s) - subsystem allocator limit exceeded.", result_to_str(ret));
         goto cleanup;
@@ -353,8 +356,8 @@ subsystem_allocator_result_t subsystem_allocator_allocate(subsystem_allocator_t*
     }
     memset(tmp_ptr, 0, allocation_size_);
 
-    allocator_->total_allocated += allocation_size_;
-    allocator_->memory_tag_allocated[memory_tag_] += allocation_size_;
+    allocator_->total_allocated = total_allocated_new;
+    allocator_->memory_tag_allocated[memory_tag_] = mem_tag_allocated_new;
 
     // Postconditions.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -501,45 +504,15 @@ cleanup:
     return ret;
 }
 
-// subsystem_allocator_rollback Validation Policy
-//
-// - allocator_およびrollback_point_はNULLでないことを要求する。
-// - DEBUG_BUILD / TEST_BUILDではPreconditionsでshallow validatorを使用し、
-//   Subsystem Allocator rootのlocal structural invariantを確認する。
-// - DEBUG_BUILD / TEST_BUILDではaccounting_is_valid()を使用し、
-//   rollback前のcurrent logical accountingが整合していることを確認する。
-//
-// - rollback_point_に保存されたmemory_tag_allocated[]について、
-//   合計値をsize_tの範囲内で計算可能であることを全BUILDで検証する。
-// - memory_tag_allocated[]の合計値がrollback_point_->total_allocatedと
-//   一致することを全BUILDで検証する。
-// - これらはSubsystem Allocatorが所有するlogical accounting snapshotの
-//   API Contract validationとして行う。
-//
-// - rollback_point_->offsetのalignment、current used rangeとの関係、
-//   その他のLinear Allocator固有semanticはSubsystem Allocatorでは検証せず、
-//   linear_allocator_rollback()へ委譲する。
-// - rollback pointの取得元allocator、generationおよびallocation historyは検証せず、
-//   Module Boundary Contractとしてcallerに要求する。
-//
-// - Linear Allocatorのrollback成功後にlogical accountingをrollback pointのsnapshotへ戻す。
-// - DEBUG_BUILD / TEST_BUILDではaccounting restore完了後のStable boundaryで
-//   shallow validatorおよびaccounting_is_valid()を実行し、
-//   Subsystem Allocator自身のPostconditionを確認する。
-// - Linear Allocator自身のPostcondition validationはLinear Allocatorへ委譲する。
-// - RELEASE_BUILDではautomatic shallow / current accounting validationを行わない。
-//   rollback_point_自身に対するAPI Contract validationは全BUILDで行う。
-//
-// AI支援:
-// - 本セクションはChatGPTを用いて草案を作成し、プロジェクト作成者が実装との整合性を確認・修正した。
-// - 実装コードはプロジェクト作成者が作成した。
 subsystem_allocator_result_t subsystem_allocator_rollback(subsystem_allocator_t* allocator_, const subsystem_allocator_rollback_point_t* rollback_point_) {
     subsystem_allocator_result_t ret = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
 
     linear_allocator_result_t ret_linear_allocator = LINEAR_ALLOCATOR_INVALID_ARGUMENT;
 
     linear_allocator_rollback_point_t rollback_point = { 0 };
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
     size_t expected_total_size = 0;
+#endif
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT);
@@ -555,20 +528,19 @@ subsystem_allocator_result_t subsystem_allocator_rollback(subsystem_allocator_t*
         ERROR_MESSAGE("subsystem_allocator_rollback(%s) - Precondition validation failed for 'allocator_'.", result_to_str(ret));
         goto cleanup;
     }
-#endif
     for(size_t i = 0; i != SUBSYSTEM_ALLOCATOR_MEMORY_TAG_MAX; ++i) {
-        if((SIZE_MAX - rollback_point_->memory_tag_allocated[i]) < expected_total_size) {
+        if(!size_add_checked(expected_total_size, rollback_point_->memory_tag_allocated[i], &expected_total_size)) {
             ret = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
             ERROR_MESSAGE("subsystem_allocator_rollback(%s) - Provided rollback_point_ is not valid.", result_to_str(ret));
             goto cleanup;
         }
-        expected_total_size += rollback_point_->memory_tag_allocated[i];
     }
     if(expected_total_size != rollback_point_->total_allocated) {
         ret = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("subsystem_allocator_rollback(%s) - Provided rollback_point_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
+#endif
 
     // Commit.
     rollback_point.offset = rollback_point_->offset;
@@ -874,10 +846,9 @@ static bool accounting_is_valid(const subsystem_allocator_t* allocator_) {
         return false;
     }
     for(size_t i = 0; i != SUBSYSTEM_ALLOCATOR_MEMORY_TAG_MAX; ++i) {
-        if((SIZE_MAX - allocator_->memory_tag_allocated[i]) < expected_total_size) {
+        if(!size_add_checked(expected_total_size, allocator_->memory_tag_allocated[i], &expected_total_size)) {
             return false;
         }
-        expected_total_size += allocator_->memory_tag_allocated[i];
     }
     if(allocator_->total_allocated != expected_total_size) {
         return false;

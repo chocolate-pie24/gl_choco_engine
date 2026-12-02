@@ -14,6 +14,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
 
 #include "engine/memory/low_level_allocators/free_list_allocator/free_list_allocator.h"
 
@@ -201,6 +202,8 @@ general_allocator_result_t general_allocator_allocate(size_t allocation_size_, g
     free_list_allocator_result_t ret_free_list_allocator = FREE_LIST_ALLOCATOR_INVALID_ARGUMENT;
 
     void* tmp_ptr = NULL;
+    size_t total_allocated_new = 0;
+    size_t mem_tag_allocated_new = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(out_ptr_, ret, GENERAL_ALLOCATOR_INVALID_ARGUMENT);
@@ -232,12 +235,12 @@ general_allocator_result_t general_allocator_allocate(size_t allocation_size_, g
         goto cleanup;
     }
 #endif
-    if((SIZE_MAX - allocation_size_) < s_general_allocator.total_allocated) {
+    if(!size_add_checked(s_general_allocator.total_allocated, allocation_size_, &total_allocated_new)) {
         ret = GENERAL_ALLOCATOR_LIMIT_EXCEEDED;
         ERROR_MESSAGE("general_allocator_allocate(%s) - general allocator limit exceeded.", result_to_str(ret));
         goto cleanup;
     }
-    if((SIZE_MAX - allocation_size_) < s_general_allocator.memory_tag_allocated[memory_tag_]) {
+    if(!size_add_checked(s_general_allocator.memory_tag_allocated[memory_tag_], allocation_size_, &mem_tag_allocated_new)) {
         ret = GENERAL_ALLOCATOR_LIMIT_EXCEEDED;
         ERROR_MESSAGE("general_allocator_allocate(%s) - general allocator limit exceeded.", result_to_str(ret));
         goto cleanup;
@@ -252,8 +255,8 @@ general_allocator_result_t general_allocator_allocate(size_t allocation_size_, g
     }
     memset(tmp_ptr, 0, allocation_size_);
 
-    s_general_allocator.memory_tag_allocated[memory_tag_] += allocation_size_;
-    s_general_allocator.total_allocated += allocation_size_;
+    s_general_allocator.memory_tag_allocated[memory_tag_] = mem_tag_allocated_new;
+    s_general_allocator.total_allocated = total_allocated_new;
 
     // Postconditions.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -654,10 +657,9 @@ static bool memory_tag_is_valid(general_allocator_memory_tag_t memory_tag_) {
 static bool accounting_is_valid(void) {
     size_t expected_total_size = 0;
     for(size_t i = 0; i != GENERAL_ALLOCATOR_MEMORY_TAG_MAX; ++i) {
-        if((SIZE_MAX - s_general_allocator.memory_tag_allocated[i]) < expected_total_size) {
+        if(!size_add_checked(expected_total_size, s_general_allocator.memory_tag_allocated[i], &expected_total_size)) {
             return false;
         }
-        expected_total_size += s_general_allocator.memory_tag_allocated[i];
     }
     if(s_general_allocator.total_allocated != expected_total_size) {
         return false;
