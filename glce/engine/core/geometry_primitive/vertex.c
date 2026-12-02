@@ -8,8 +8,8 @@
 #include <stdint.h>
 #include <math.h>
 
-#include "engine/base/choco_math/choco_math.h"
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/choco_math.h"
+#include "engine/base/math_types.h"
 
 static int8_t clamp_to_i8(float value_);
 

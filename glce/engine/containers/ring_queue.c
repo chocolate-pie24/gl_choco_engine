@@ -11,8 +11,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/memory_utility.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -173,16 +172,16 @@ ring_queue_result_t ring_queue_create(size_t max_element_count_, size_t element_
         ERROR_MESSAGE("ring_queue_create(%s) - Provided max_element_count_ or element_size_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(0 == element_align_ || !IS_POWER_OF_TWO(element_align_) || element_align_ > alignof(max_align_t)) {
+    if(0 == element_align_ || !size_powerof2(element_align_) || element_align_ > alignof(max_align_t)) {
         ret = RING_QUEUE_INVALID_ARGUMENT;
         ERROR_MESSAGE("ring_queue_create(%s) - Provided element_align_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
 
     // Prepare.
-    if(!memory_utility_align_up(element_size_, element_align_, &stride)) {
+    if(!size_roundup2(element_size_, element_align_, &stride)) {
         ret = RING_QUEUE_OVERFLOW;
-        ERROR_MESSAGE("ring_queue_create(%s) - memory_utility_align_up failed.", result_to_str(ret));
+        ERROR_MESSAGE("ring_queue_create(%s) - size_roundup2 failed.", result_to_str(ret));
         goto cleanup;
     }
     if(!size_mul_checked(max_element_count_, stride, &capacity)) {
@@ -642,7 +641,7 @@ static bool is_valid_shallow(const ring_queue_t* queue_) {
     if(0 == queue_->element_align || 0 == queue_->max_element_count || 0 == queue_->element_size || 0 == queue_->stride || 0 == queue_->capacity) {
         return false;
     }
-    if(!memory_utility_align_up(queue_->element_size, queue_->element_align, &expected_stride)) {
+    if(!size_roundup2(queue_->element_size, queue_->element_align, &expected_stride)) {
         return false;
     }
     if(queue_->stride != expected_stride) {
@@ -654,7 +653,7 @@ static bool is_valid_shallow(const ring_queue_t* queue_) {
     if(0 == queue_->len && 0 != queue_->tail) {
         return false;
     }
-    if(alignof(max_align_t) < queue_->element_align || !IS_POWER_OF_TWO(queue_->element_align)) {
+    if(alignof(max_align_t) < queue_->element_align || !size_powerof2(queue_->element_align)) {
         return false;
     }
     if(queue_->head >= queue_->max_element_count) {

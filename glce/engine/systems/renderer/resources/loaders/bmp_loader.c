@@ -10,8 +10,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/choco_math.h"
-#include "engine/base/memory_utility.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -666,9 +665,9 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
     raw_data_size = bits_per_row / 8 + (0 != bits_per_row % 8 ? 1 : 0);
 
     // BMPの各行は4 bytes境界にアラインされる。
-    if(!memory_utility_align_up(raw_data_size, 4, &stride)) {
+    if(!size_roundup2(raw_data_size, 4, &stride)) {
         ret = LOADER_DATA_CORRUPTED;
-        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - Unexpected memory_utility_align_up failure.", loader_result_to_str(ret));
+        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - Unexpected size_roundup2 failure.", loader_result_to_str(ret));
         goto cleanup;
     }
 

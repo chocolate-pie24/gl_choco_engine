@@ -18,7 +18,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 

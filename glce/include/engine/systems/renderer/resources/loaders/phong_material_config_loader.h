@@ -144,7 +144,7 @@ extern "C" {
 
 #include <stdbool.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 

@@ -12,7 +12,7 @@ extern "C" {
 
 #include "engine/camera/core/camera_types.h"
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 typedef struct camera camera_t; /**< カメラ内部状態管理構造体前方宣言 */
 

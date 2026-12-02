@@ -20,7 +20,7 @@ extern "C" {
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 /**
  * @brief ui geometry用頂点情報構造体

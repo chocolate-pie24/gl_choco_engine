@@ -197,7 +197,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -453,7 +453,7 @@ range_allocator_result_t range_allocator_create(size_t memory_pool_size_, size_t
         ERROR_MESSAGE("range_allocator_create(%s) - Provided memory_pool_size_ or max_allocation_count_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(0 == base_align_ || !IS_POWER_OF_TWO(base_align_)) {
+    if(0 == base_align_ || !size_powerof2(base_align_)) {
         ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("range_allocator_create(%s) - Provided base_align_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -926,7 +926,7 @@ bool range_allocator_is_valid(const range_allocator_t* allocator_) {
     if(NULL == allocator_) {
         return false;
     }
-    if(0 == allocator_->base_align || !IS_POWER_OF_TWO(allocator_->base_align)) {
+    if(0 == allocator_->base_align || !size_powerof2(allocator_->base_align)) {
         return false;
     }
     if(0 == allocator_->max_allocation_count) {
@@ -1137,7 +1137,7 @@ static range_allocator_result_t align_up(size_t base_align_, size_t required_siz
         ERROR_MESSAGE("align_up(%s) - Provided required_size_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(0 == base_align_ || !IS_POWER_OF_TWO(base_align_)) {
+    if(0 == base_align_ || !size_powerof2(base_align_)) {
         ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("align_up(%s) - Provided base_align_ is not valid.", result_to_str(ret));
         goto cleanup;

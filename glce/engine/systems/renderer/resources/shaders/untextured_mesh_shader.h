@@ -97,7 +97,7 @@ extern "C" {
 
 #include <stdbool.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 

@@ -62,7 +62,7 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 

@@ -83,6 +83,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/gpu_allocators/range_allocator/range_allocator.h"
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
@@ -481,7 +482,7 @@ bool vbo_manager_config_is_valid(const vbo_manager_config_t* config_) {
     if(0 == config_->max_allocation_count) {
         return false;
     }
-    if(0 == config_->base_align || !IS_POWER_OF_TWO(config_->base_align)) {
+    if(0 == config_->base_align || !size_powerof2(config_->base_align)) {
         return false;
     }
     if(!buffer_usage_is_valid(config_->buffer_usage)) {

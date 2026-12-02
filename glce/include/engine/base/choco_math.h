@@ -10,8 +10,8 @@
  * @date 2025-09-20
  *
  */
-#ifndef GLCE_ENGINE_BASE_CHOCO_MATH_CHOCO_MATH_H
-#define GLCE_ENGINE_BASE_CHOCO_MATH_CHOCO_MATH_H
+#ifndef GLCE_ENGINE_BASE_CHOCO_MATH_H
+#define GLCE_ENGINE_BASE_CHOCO_MATH_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,9 +19,12 @@ extern "C" {
 
 #include <stdbool.h>
 #include <stdint.h>
-#include <stddef.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
+
+#define CHOCO_PI 3.14159265358979f                                          /**< 円周率定義 */
+#define CHOCO_DEG_TO_RAD(deg_) (((deg_) / 360.0f) * 2.0f * CHOCO_PI)        /**< degree -> radian */
+#define CHOCO_RAD_TO_DEG(rad_) (((rad_) / 2.0f / CHOCO_PI) * 360.0f)        /**< radian -> degree */
 
 /**
  * @brief radian_のtangentを計算する
@@ -366,10 +369,6 @@ void mat4f_rot_z(float radian_, mat4x4f_t* mat_);
  * @param[out] mat_ 回転行列格納先
  */
 void mat4f_rot_xyz(float x_radian_, float y_radian_, float z_radian_, mat4x4f_t* mat_);
-
-bool size_add_checked(size_t a_, size_t b_, size_t* out_result_);
-
-bool size_mul_checked(size_t a_, size_t b_, size_t* out_result_);
 
 #ifdef __cplusplus
 }

@@ -53,14 +53,6 @@ extern "C" {
  */
 #define GIB ((size_t)(1ULL << 30))
 
-/**
- * @brief 2の冪乗かをチェックする
- *
- * @retval true  2の冪乗
- * @retval false 2の冪乗ではない
- */
-#define IS_POWER_OF_TWO(val_) ( ((size_t)(val_) != 0u) && ( (((size_t)(val_) & ((size_t)(val_) - 1u)) == 0u)))
-
 #define IF_ARG_NULL_GOTO_CLEANUP(ptr_, ret_, code_) \
     do { \
         if(NULL == (ptr_)) { \

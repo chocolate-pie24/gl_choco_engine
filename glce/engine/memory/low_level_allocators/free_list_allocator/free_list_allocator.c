@@ -10,8 +10,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/memory_utility.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 /*
  * Module Internal Contract
@@ -163,7 +162,7 @@ free_list_allocator_result_t free_list_allocator_initialize(size_t memory_pool_s
         ERROR_MESSAGE("free_list_allocator_initialize(%s) - Provided memory_pool_size_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(!memory_utility_is_aligned((uintptr_t)(memory_pool_), alignof(max_align_t))) {
+    if(!uintptr_is_aligned2((uintptr_t)memory_pool_, alignof(max_align_t))) {
         ret = FREE_LIST_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("free_list_allocator_initialize(%s) - Provided memory_pool_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -175,9 +174,9 @@ free_list_allocator_result_t free_list_allocator_initialize(size_t memory_pool_s
     }
 
     // Prepare.
-    if(!memory_utility_align_up(sizeof(free_list_block_header_t), alignof(max_align_t), &payload_offset)) {
-        ret = FREE_LIST_ALLOCATOR_OVERFLOW; // このケースでmemory_utility_align_upが失敗するのはOVERFLOWのみ
-        ERROR_MESSAGE("free_list_allocator_initialize(%s) - memory_utility_align_up failed.", result_to_str(ret));
+    if(!size_roundup2(sizeof(free_list_block_header_t), alignof(max_align_t), &payload_offset)) {
+        ret = FREE_LIST_ALLOCATOR_OVERFLOW; // このケースでsize_roundup2が失敗するのはOVERFLOWのみ
+        ERROR_MESSAGE("free_list_allocator_initialize(%s) - size_roundup2 failed.", result_to_str(ret));
         goto cleanup;
     }
     if(!size_add_checked(payload_offset, alignof(max_align_t), &minimum_block_size)) {
@@ -683,9 +682,9 @@ static free_list_allocator_result_t allocation_block_size_calc(size_t payload_of
     }
 
     // Prepare.
-    if(!memory_utility_align_up(aligned_size, alignof(max_align_t), &required_block_size)) {
-        ret = FREE_LIST_ALLOCATOR_OVERFLOW; // このケースでmemory_utility_align_upが失敗するのはOVERFLOWのみ
-        ERROR_MESSAGE("allocation_block_size_calc(%s) - memory_utility_align_up failed.", result_to_str(ret));
+    if(!size_roundup2(aligned_size, alignof(max_align_t), &required_block_size)) {
+        ret = FREE_LIST_ALLOCATOR_OVERFLOW; // このケースでsize_roundup2が失敗するのはOVERFLOWのみ
+        ERROR_MESSAGE("allocation_block_size_calc(%s) - size_roundup2 failed.", result_to_str(ret));
         goto cleanup;
     }
 
@@ -1100,7 +1099,7 @@ static bool is_valid_shallow(const free_list_allocator_t* allocator_) {
         return false;
     }
 
-    if(!memory_utility_align_up(sizeof(free_list_block_header_t), alignof(max_align_t), &expected_payload_offset)) {
+    if(!size_roundup2(sizeof(free_list_block_header_t), alignof(max_align_t), &expected_payload_offset)) {
         return false;
     }
     if(allocator_->payload_offset != expected_payload_offset) {
@@ -1120,7 +1119,7 @@ static bool is_valid_shallow(const free_list_allocator_t* allocator_) {
 
     pool_address = (uintptr_t)allocator_->memory_pool;
 
-    if(!memory_utility_is_aligned(pool_address, alignof(max_align_t))) {
+    if(!uintptr_is_aligned2(pool_address, alignof(max_align_t))) {
         return false;
     }
 
@@ -1144,7 +1143,7 @@ static bool block_is_valid(const free_list_block_header_t* block_, size_t minimu
         return false;
     }
 
-    if(!memory_utility_is_aligned((uintptr_t)block_, alignof(max_align_t))) {
+    if(!uintptr_is_aligned2((uintptr_t)block_, alignof(max_align_t))) {
         return false;
     }
 
