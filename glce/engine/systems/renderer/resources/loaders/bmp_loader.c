@@ -665,11 +665,8 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
     raw_data_size = bits_per_row / 8 + (0 != bits_per_row % 8 ? 1 : 0);
 
     // BMPの各行は4 bytes境界にアラインされる。
-    if(!size_roundup2(raw_data_size, 4, &stride)) {
-        ret = LOADER_DATA_CORRUPTED;
-        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - Unexpected size_roundup2 failure.", loader_result_to_str(ret));
-        goto cleanup;
-    }
+    // raw_data_size + 4 - 1がoverflowすることはないためチェック不要
+    stride = size_roundup2(raw_data_size, 4);
 
     // Paddingを含むPixel Buffer全体のサイズ
     if(!size_mul_checked(stride, height, &pixel_buffer_size)) {

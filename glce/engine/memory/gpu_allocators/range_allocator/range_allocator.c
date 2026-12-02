@@ -403,7 +403,6 @@ struct range_allocator {
 };
 
 // Allocate
-static range_allocator_result_t align_up(size_t base_align_, size_t required_size_, size_t* out_allocation_size_);
 static range_allocator_result_t find_first_fit_node(const range_allocator_t* allocator_, size_t allocation_size_, node_t** out_node_);
 static range_allocator_result_t allocate_from_node(range_allocator_t* allocator_, node_t* node_, size_t allocation_size_);
 
@@ -581,13 +580,13 @@ range_allocator_result_t range_allocator_allocate(range_allocator_t* allocator_,
         ERROR_MESSAGE("range_allocator_allocate(%s) - allocation count limit exceeded.", result_to_str(ret));
         goto cleanup;
     }
-
-    ret = align_up(allocator_->base_align, required_size_, &allocation_size);
-    if(RANGE_ALLOCATOR_SUCCESS != ret) {
-        ERROR_MESSAGE("range_allocator_allocate(%s) - Failed to allocate range. reason=allocation_size_alignment_failed, required_size=%zu, base_align=%zu", result_to_str(ret), required_size_, allocator_->base_align);
+    if((SIZE_MAX - (allocator_->base_align - 1)) < required_size_) {
+        ret = RANGE_ALLOCATOR_OVERFLOW;
+        ERROR_MESSAGE("range_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
 
+    allocation_size = size_roundup2(required_size_, allocator_->base_align);
     ret = find_first_fit_node(allocator_, allocation_size, &node);
     if(RANGE_ALLOCATOR_SUCCESS != ret) {
         ERROR_MESSAGE("range_allocator_allocate(%s) - Failed to allocate range. reason=free_block_search_failed, required_size=%zu, allocation_size=%zu, total_free_size=%zu", result_to_str(ret), required_size_, allocation_size, allocator_->memory_pool_size - allocator_->total_allocated_size);
@@ -1066,116 +1065,13 @@ bool range_allocator_is_valid(const range_allocator_t* allocator_) {
 }
 
 /**
- * @brief required sizeをbase alignment単位に切り上げる
- *
- * @details
- * required_size_の末尾へ必要なalignment paddingを加え、
- * base_align_の倍数となる実確保サイズを算出する。
- *
- * 本関数が調整するのはsizeであり、addressやoffsetではない。
- * Range Allocatorでは各nodeのoffsetがすでにbase alignment境界にあるため、
- * required sizeを切り上げることで、allocation後の次rangeのoffsetも
- * base alignment境界に維持できる。
- *
- * required_size_がすでにbase_align_の倍数である場合、
- * paddingを追加せず、required_size_をそのまま返す。
- *
- * 本関数はRange Allocatorやnodeの状態を変更しない。
- *
- * @param[in] base_align_
- * 実確保サイズの計算に使用するbase alignment(byte)。
- * 0以外の2の冪乗でなければならない。
- *
- * @param[in] required_size_
- * 呼び出し側が必要とするサイズ(byte)。0は指定できない。
- *
- * @param[out] out_allocation_size_
- * base_align_単位に切り上げた実確保サイズの格納先。
- * 成功時のみ値が設定され、失敗時は変更されない。
- *
- * @retval RANGE_ALLOCATOR_SUCCESS
- * 実確保サイズの算出に成功した。
- *
- * @retval RANGE_ALLOCATOR_INVALID_ARGUMENT
- * 次のいずれか。
- *
- * - out_allocation_size_がNULL
- * - base_align_が0、または2の冪乗ではない
- * - required_size_が0
- *
- * @retval RANGE_ALLOCATOR_OVERFLOW
- * required_size_へalignment paddingを加えると
- * size_tの表現可能範囲を超える。
- *
- * @post
- * 成功時は次が成立する。
- *
- * - *out_allocation_size_はrequired_size_以上である
- * - *out_allocation_size_はbase_align_の倍数である
- * - *out_allocation_size_とrequired_size_の差はbase_align_未満である
- *
- * @post
- * 失敗時、*out_allocation_size_は変更されない。
- *
- * @par 計算量
- * 時間計算量はO(1)である。
- * 本関数は動的メモリ確保を行わない。
- *
- * @par AI支援
- * このドキュメントはChatGPT Work（OpenAI Codex）を用いて草案を生成し、
- * プロジェクト作成者が実装との整合性を確認・修正した。
- */
-static range_allocator_result_t align_up(size_t base_align_, size_t required_size_, size_t* out_allocation_size_) {
-    range_allocator_result_t ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
-
-    size_t padding = 0;
-    size_t allocation_size = 0;
-
-    IF_ARG_NULL_GOTO_CLEANUP(out_allocation_size_, ret, RANGE_ALLOCATOR_INVALID_ARGUMENT);
-    if(0 == required_size_) {
-        ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
-        ERROR_MESSAGE("align_up(%s) - Provided required_size_ is not valid.", result_to_str(ret));
-        goto cleanup;
-    }
-    if(0 == base_align_ || !size_powerof2(base_align_)) {
-        ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
-        ERROR_MESSAGE("align_up(%s) - Provided base_align_ is not valid.", result_to_str(ret));
-        goto cleanup;
-    }
-
-    // このrange_allocatorはcreate時に指定されたbase_align固定で範囲を管理する。
-    // そのため、各空き領域ノードのoffsetは常にbase_align境界に整列している必要がある。よって、確保範囲としてpadding分も消費する
-    //
-    // offsetがbase_align境界に整列している場合、確保後の次の空き領域offsetを
-    // base_align境界に保つために必要なpadding量は、各nodeのoffsetには依存しない
-    // よって、required_size_をbase_align単位に丸めた値が、実際に消費するallocation_sizeとなる。
-    padding = required_size_ % base_align_;
-    if(0 != padding) {
-        padding = base_align_ - padding;
-    }
-
-    if(!size_add_checked(padding, required_size_, &allocation_size)) {
-        ret = RANGE_ALLOCATOR_OVERFLOW;
-        ERROR_MESSAGE("align_up(%s) - Failed to align allocation size. reason=required_size_plus_padding_overflow, required_size=%zu, base_align=%zu, padding=%zu, max_safe_required_size=%zu", result_to_str(ret), required_size_, base_align_, padding, SIZE_MAX - padding);
-        goto cleanup;
-    }
-    *out_allocation_size_ = allocation_size;    // 割り当て領域の後ろにpaddingを追加し、offsetは常にbase_alignに整列されるようにする
-
-    ret = RANGE_ALLOCATOR_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-/**
  * @brief first-fit方式でallocation可能なFREE nodeを検索する
  *
  * @details
  * FREE／ALLOCATED nodeがaddress orderで接続されたrange listを先頭から走査し、
  * block sizeがallocation_size_以上である最初のFREE nodeを返す。
  *
- * allocation_size_は、required sizeではなく、align_up()によって
- * base alignment単位に切り上げられた実確保サイズである。
+ * allocation_size_は、required sizeではなく、base alignment単位に切り上げられた実確保サイズである。
  *
  * ALLOCATED nodeおよびallocation_size_を収容できないFREE nodeは読み飛ばす。
  * 選択したFREE nodeについては、offsetがbase alignment境界に整列していることを検証する。

@@ -98,12 +98,13 @@ linear_range_allocator_result_t linear_range_allocator_allocate(linear_range_all
         goto cleanup;
     }
 #endif
-
-    if(!size_roundup2(allocator_->head_offset, required_align_, &aligned_offset)) {
-        ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;  // size_roundup2で失敗するのはoverflowのみ
-        ERROR_MESSAGE("linear_range_allocator_allocate(%s) - size_roundup2 failed.", result_to_str(ret));
+    if((SIZE_MAX - (required_align_ - 1)) < allocator_->head_offset) {
+        ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;
+        ERROR_MESSAGE("linear_range_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
+
+    aligned_offset = size_roundup2(allocator_->head_offset, required_align_);
     if(!size_add_checked(required_size_, aligned_offset, &new_offset)) {
         ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("linear_range_allocator_allocate(%s) - Memory capacity overflow.", result_to_str(ret));

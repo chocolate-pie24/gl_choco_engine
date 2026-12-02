@@ -213,12 +213,14 @@ linear_allocator_result_t linear_allocator_allocate(linear_allocator_t* allocato
         goto cleanup;
     }
 #endif
-
-    // Prepare.
-    if(!size_roundup2(required_size_, alignof(max_align_t), &block_size)) {
+    if((SIZE_MAX - (alignof(max_align_t) - 1) < required_size_)) {
         ret = LINEAR_ALLOCATOR_OVERFLOW;
+        ERROR_MESSAGE("linear_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
+
+    // Prepare.
+    block_size = size_roundup2(required_size_, alignof(max_align_t));
 
     // Preflight.
     ret = allocation_is_ready(allocator_, block_size);

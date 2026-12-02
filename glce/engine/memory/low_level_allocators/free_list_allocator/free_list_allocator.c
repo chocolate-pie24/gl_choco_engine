@@ -174,11 +174,8 @@ free_list_allocator_result_t free_list_allocator_initialize(size_t memory_pool_s
     }
 
     // Prepare.
-    if(!size_roundup2(sizeof(free_list_block_header_t), alignof(max_align_t), &payload_offset)) {
-        ret = FREE_LIST_ALLOCATOR_OVERFLOW; // このケースでsize_roundup2が失敗するのはOVERFLOWのみ
-        ERROR_MESSAGE("free_list_allocator_initialize(%s) - size_roundup2 failed.", result_to_str(ret));
-        goto cleanup;
-    }
+    // free_list_block_header_t + alignof(max_align_t) - 1がoverflowすることはないためチェック不要
+    payload_offset = size_roundup2(sizeof(free_list_block_header_t), alignof(max_align_t));
     if(!size_add_checked(payload_offset, alignof(max_align_t), &minimum_block_size)) {
         ret = FREE_LIST_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("free_list_allocator_initialize(%s) - minimum_block_size overflow.", result_to_str(ret));
@@ -680,13 +677,13 @@ static free_list_allocator_result_t allocation_block_size_calc(size_t payload_of
         ERROR_MESSAGE("allocation_block_size_calc(%s) - Provided allocation_size_ overflow.", result_to_str(ret));
         goto cleanup;
     }
-
-    // Prepare.
-    if(!size_roundup2(aligned_size, alignof(max_align_t), &required_block_size)) {
-        ret = FREE_LIST_ALLOCATOR_OVERFLOW; // このケースでsize_roundup2が失敗するのはOVERFLOWのみ
-        ERROR_MESSAGE("allocation_block_size_calc(%s) - size_roundup2 failed.", result_to_str(ret));
+    if((SIZE_MAX - (alignof(max_align_t) - 1) < aligned_size)) {
+        ret = FREE_LIST_ALLOCATOR_OVERFLOW;
+        ERROR_MESSAGE("allocation_block_size_calc(%s) - Provided allocation_size_ overflow.", result_to_str(ret));
         goto cleanup;
     }
+
+    required_block_size = size_roundup2(aligned_size, alignof(max_align_t));
 
     // Output.
     *out_required_block_size_ = required_block_size;
@@ -1099,9 +1096,8 @@ static bool is_valid_shallow(const free_list_allocator_t* allocator_) {
         return false;
     }
 
-    if(!size_roundup2(sizeof(free_list_block_header_t), alignof(max_align_t), &expected_payload_offset)) {
-        return false;
-    }
+    // alignof(max_align_t) + sizeof(free_list_block_header_t) - 1がoverflowすることはないためチェック不要
+    expected_payload_offset = size_roundup2(sizeof(free_list_block_header_t), alignof(max_align_t));
     if(allocator_->payload_offset != expected_payload_offset) {
         return false;
     }

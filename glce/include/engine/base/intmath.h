@@ -8,11 +8,13 @@
  * @brief 整数演算、境界への丸め、整数型変換を安全に行うAPI
  *
  * @details
- * Output引数を持つAPIは、処理に成功した場合のみOutputを書き換え、trueを返す。
- * NULL Output、不正な除数・境界値、または演算・変換結果が出力型の表現範囲外である場合は、
- * Outputを変更せずfalseを返す。非NULLのOutputは書き込み可能な出力型のObjectを指すこと。
- * 各検査はBuild Modeによらず実施する。Message出力やMemory Allocationは行わない。
+ * Checked ArithmeticおよびChecked Conversionは、処理に成功した場合のみOutputを書き換え、trueを返す。
+ * NULL Output、または演算・変換結果が出力型の表現範囲外である場合は、Outputを変更せずfalseを返す。
+ * 非NULLのOutputは書き込み可能な出力型のObjectを指すこと。
+ * Rounding APIは事前条件の検証を行わず、演算結果を直接返す。
+ * 事前条件の成立は呼び出し元の責務とする。
  * Predicateは条件が成立する場合にtrue、不成立または不正な境界値の場合にfalseを返す。
+ * 各APIの検査方針はBuild Modeによらない。Message出力やMemory Allocationは行わない。
  */
 #ifndef GLCE_ENGINE_BASE_INTMATH_H
 #define GLCE_ENGINE_BASE_INTMATH_H
@@ -179,79 +181,69 @@ static inline bool size_powerof2(size_t value_) {
  * @brief value_以上の最小のalignment_の倍数を求める。
  * @param[in] value_ 切り上げ対象値。0を許容する。
  * @param[in] alignment_ 任意の正整数。
- * @param[out] out_result_ 計算結果格納先。
- * @return 成功時true。NULL Output、0のalignment_、または表現範囲外の場合はfalse。
+ * @return 切り上げ後の値。
+ * @pre alignment_ > 0
+ * @pre value_ <= SIZE_MAX - (SIZE_MAX % alignment_)
+ * @note 本APIは事前条件の検証を行わない。事前条件の成立は呼び出し元の責務とする。
  */
-static inline bool size_roundup(size_t value_, size_t alignment_, size_t* out_result_) {
-    if(NULL == out_result_ || 0 == alignment_) {
-        return false;
-    }
+static inline size_t size_roundup(size_t value_, size_t alignment_) {
     const size_t remainder = value_ % alignment_;
     const size_t padding = 0 == remainder ? 0 : alignment_ - remainder;
-    return size_add_checked(value_, padding, out_result_);
+    return value_ + padding;
 }
 
 /**
  * @brief value_以上の最小のalignment_の倍数を求める（2の冪乗専用）。
  * @param[in] value_ 切り上げ対象値。0を許容する。
  * @param[in] alignment_ 0以外の2の冪乗。
- * @param[out] out_result_ 計算結果格納先。
- * @return 成功時true。NULL Output、不正なalignment_、または表現範囲外の場合はfalse。
+ * @return 切り上げ後の値。
+ * @pre alignment_は0以外の2の冪乗であること。
+ * @pre value_ <= SIZE_MAX - (alignment_ - 1)
+ * @note 本APIは事前条件の検証を行わない。事前条件の成立は呼び出し元の責務とする。
  */
-static inline bool size_roundup2(size_t value_, size_t alignment_, size_t* out_result_) {
-    if(NULL == out_result_ || !size_powerof2(alignment_)) {
-        return false;
-    }
+static inline size_t size_roundup2(size_t value_, size_t alignment_) {
     const size_t mask = alignment_ - 1;
-    const size_t remainder = value_ & mask;
-    const size_t padding = 0 == remainder ? 0 : alignment_ - remainder;
-    return size_add_checked(value_, padding, out_result_);
+    return (value_ + mask) & (size_t)~mask;
 }
 
 /**
  * @brief value_以下の最大のalignment_の倍数を求める。
  * @param[in] value_ 切り下げ対象値。0を許容する。
  * @param[in] alignment_ 任意の正整数。
- * @param[out] out_result_ 計算結果格納先。
- * @return 成功時true。NULL Outputまたは0のalignment_の場合はfalse。
+ * @return 切り下げ後の値。
+ * @pre alignment_ > 0
+ * @note 本APIは事前条件の検証を行わない。事前条件の成立は呼び出し元の責務とする。
+ * @note 事前条件が成立していれば、演算結果は常にsize_tの表現範囲内に収まる。
  */
-static inline bool size_rounddown(size_t value_, size_t alignment_, size_t* out_result_) {
-    if(NULL == out_result_ || 0 == alignment_) {
-        return false;
-    }
-    *out_result_ = value_ - value_ % alignment_;
-    return true;
+static inline size_t size_rounddown(size_t value_, size_t alignment_) {
+    return value_ - value_ % alignment_;
 }
 
 /**
  * @brief value_以下の最大のalignment_の倍数を求める（2の冪乗専用）。
  * @param[in] value_ 切り下げ対象値。0を許容する。
  * @param[in] alignment_ 0以外の2の冪乗。
- * @param[out] out_result_ 計算結果格納先。
- * @return 成功時true。NULL Outputまたは不正なalignment_の場合はfalse。
+ * @return 切り下げ後の値。
+ * @pre alignment_は0以外の2の冪乗であること。
+ * @note 本APIは事前条件の検証を行わない。事前条件の成立は呼び出し元の責務とする。
+ * @note 事前条件が成立していれば、演算結果は常にsize_tの表現範囲内に収まる。
  */
-static inline bool size_rounddown2(size_t value_, size_t alignment_, size_t* out_result_) {
-    if(NULL == out_result_ || !size_powerof2(alignment_)) {
-        return false;
-    }
-    *out_result_ = value_ & (size_t)~(alignment_ - 1);
-    return true;
+static inline size_t size_rounddown2(size_t value_, size_t alignment_) {
+    return value_ & (size_t)~(alignment_ - 1);
 }
 
 /**
  * @brief value_をdivisor_で除算した商を整数へ切り上げる。
  * @param[in] value_ 被除数。0を許容する。
  * @param[in] divisor_ 任意の正整数。
- * @param[out] out_result_ 計算結果格納先。
- * @return 成功時true。NULL Outputまたは0のdivisor_の場合はfalse。
+ * @return 切り上げ後の商。
+ * @pre divisor_ > 0
+ * @note 本APIは事前条件の検証を行わない。事前条件の成立は呼び出し元の責務とする。
+ * @note 事前条件が成立していれば、演算結果は常にsize_tの表現範囲内に収まる。
  */
-static inline bool size_howmany(size_t value_, size_t divisor_, size_t* out_result_) {
-    if(NULL == out_result_ || 0 == divisor_) {
-        return false;
-    }
+static inline size_t size_howmany(size_t value_, size_t divisor_) {
     // 端数がある場合は商がSIZE_MAX未満であるため、1の加算は表現範囲内に収まる。
-    *out_result_ = value_ / divisor_ + (0 != value_ % divisor_ ? 1 : 0);
-    return true;
+    return value_ / divisor_ + (0 != value_ % divisor_ ? 1 : 0);
 }
 
 // ============================================================
