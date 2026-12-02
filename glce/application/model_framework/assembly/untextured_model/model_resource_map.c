@@ -620,13 +620,25 @@ bool untextured_model_resource_map_is_valid(const untextured_model_resource_map_
     }
 
     // Allocation size representability.
-    if(resource_map_->untextured_mesh_count > SIZE_MAX / sizeof(untextured_mesh_t) || resource_map_->untextured_mesh_count > SIZE_MAX / sizeof(uint16_t)) {
+    // Mesh配列
+    size_t allocation_size = 0;
+    if(!size_mul_checked(resource_map_->untextured_mesh_count, sizeof(untextured_mesh_t), &allocation_size)) {
         return false;
     }
-    if(resource_map_->debug_aabb_mesh_count > SIZE_MAX / sizeof(line_mesh_t) || resource_map_->debug_aabb_mesh_count > SIZE_MAX / sizeof(uint16_t)) {
+    if(!size_mul_checked(resource_map_->debug_aabb_mesh_count, sizeof(line_mesh_t), &allocation_size)) {
         return false;
     }
-    if(resource_map_->axis_mesh_count > SIZE_MAX / sizeof(untextured_mesh_t) || resource_map_->axis_mesh_count > SIZE_MAX / sizeof(uint16_t)) {
+    if(!size_mul_checked(resource_map_->axis_mesh_count, sizeof(untextured_mesh_t), &allocation_size)) {
+        return false;
+    }
+    // Coordinate配列
+    if(!size_mul_checked(resource_map_->untextured_mesh_count, sizeof(uint16_t), &allocation_size)) {
+        return false;
+    }
+    if(!size_mul_checked(resource_map_->debug_aabb_mesh_count, sizeof(uint16_t), &allocation_size)) {
+        return false;
+    }
+    if(!size_mul_checked(resource_map_->axis_mesh_count, sizeof(uint16_t), &allocation_size)) {
         return false;
     }
 

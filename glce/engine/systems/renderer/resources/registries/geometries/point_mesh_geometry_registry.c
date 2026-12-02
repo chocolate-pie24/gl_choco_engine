@@ -10,6 +10,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
@@ -178,12 +179,11 @@ resource_registry_result_t point_mesh_geometry_registry_create(size_t max_geomet
         ERROR_MESSAGE("point_mesh_geometry_registry_create(%s) - Provided max_geometry_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         goto cleanup;
     }
-    if((SIZE_MAX / max_geometry_count_) < sizeof(registry_entry_t)) {
+    if(!size_mul_checked(max_geometry_count_, sizeof(registry_entry_t), &entry_array_size)) {
         ret = RESOURCE_REGISTRY_OVERFLOW;
         ERROR_MESSAGE("point_mesh_geometry_registry_create(%s) - overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    entry_array_size = sizeof(registry_entry_t) * max_geometry_count_;
 
     // Prepare.
     ret_subsystem_allocator = subsystem_allocator_rollback_point_get(allocator_, &rollback_point);

@@ -416,7 +416,7 @@ choco_string_result_t choco_string_copy_from_c_string(const char* src_, choco_st
             goto cleanup;
         }
         if(dst_->capacity >= buff_size) {
-            memcpy(dst_->buffer, src_, buff_size);
+            memmove(dst_->buffer, src_, buff_size); // コピー元とコピー先の領域が重複することを考慮しmemmoveを使用する
             dst_->len = src_len;
         } else {
             ret = buffer_resize(buff_size, dst_);
@@ -607,7 +607,7 @@ choco_string_result_t choco_string_concat_from_c_string(const char* string_, cho
     if(0 != src_len) {
         dst_len_new = src_len + dst_->len;
         if(new_capacity <= dst_->capacity) {
-            memcpy(dst_->buffer + dst_->len, string_, src_len + 1);
+            memmove(dst_->buffer + dst_->len, string_, src_len + 1);    // コピー先とコピー元の領域が重複(自分自身に連結する場合に終端NULが重複する)することを考慮しmemmoveを使用する
             dst_->len = dst_len_new;
         } else {
             ret_general_allocator = general_allocator_allocate(new_capacity, GENERAL_ALLOCATOR_MEMORY_TAG_STRING, (void**)&tmp_buffer);

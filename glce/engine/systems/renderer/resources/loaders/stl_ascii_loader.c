@@ -449,19 +449,17 @@ static loader_result_t vertex_count_preload(const char* fullpath_, size_t* out_t
             complete = true;
         } else if(FS_STREAM_SUCCESS == ret_fs_stream) {
             if(choco_string_substring_exists(choco_string_c_str(string), "facet normal")) {
-                if((SIZE_MAX - 1) < normal_count) {
+                if(!size_add_checked(normal_count, 1, &normal_count)) {
                     ret = LOADER_OVERFLOW;
                     ERROR_MESSAGE("vertex_count_preload(%s) - STL vertex or normal count overflowed size_t.", loader_result_to_str(ret));
                     goto cleanup;
                 }
-                normal_count++;
             } else if(choco_string_substring_exists(choco_string_c_str(string), "vertex")) {
-                if((SIZE_MAX - 1) < vertex_count) {
+                if(!size_add_checked(vertex_count, 1, &vertex_count)) {
                     ret = LOADER_OVERFLOW;
                     ERROR_MESSAGE("vertex_count_preload(%s) - STL vertex or normal count overflowed size_t.", loader_result_to_str(ret));
                     goto cleanup;
                 }
-                vertex_count++;
             }
         } else {
             ret = loader_result_convert_fs_stream(ret_fs_stream);
@@ -808,15 +806,19 @@ cleanup:
 }
 
 static bool count_is_valid(size_t triangle_count_, size_t vertex_count_) {
-    if((SIZE_MAX / 3) < triangle_count_) {
+    size_t expected_vertex_count = 0;
+    size_t allocation_size = 0;
+
+    if(!size_mul_checked(triangle_count_, 3, &expected_vertex_count)) {
         return false;
     }
-    if(0 == vertex_count_ || (triangle_count_ * 3) != vertex_count_) {
+    if(0 == vertex_count_ || expected_vertex_count != vertex_count_) {
         return false;
     }
-    if((SIZE_MAX / vertex_count_) < sizeof(point_normal_vertex_t)) {
+    if(!size_mul_checked(vertex_count_, sizeof(point_normal_vertex_t), &allocation_size)) {
         return false;
     }
+
     return true;
 }
 

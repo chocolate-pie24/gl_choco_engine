@@ -459,7 +459,7 @@ range_allocator_result_t range_allocator_create(size_t memory_pool_size_, size_t
         goto cleanup;
     }
 
-    if(((SIZE_MAX - 1) / 2) < max_allocation_count_) {
+    if(((SIZE_MAX - 1) / 2) < max_allocation_count_) {  // size_mul_checked, size_add_checkedを使用するよりこちらの方がわかりやすいため使用していない
         ret = RANGE_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("range_allocator_create(%s) - Failed to create range allocator. reason=max_node_count_overflow, max_allocation_count=%zu, max_safe_allocation_count=%zu", result_to_str(ret), max_allocation_count_, (SIZE_MAX - 1) / 2);
         goto cleanup;

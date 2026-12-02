@@ -10,6 +10,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/memory_utility.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -636,10 +638,11 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
 
     size_t width = 0;
     size_t height = 0;
-    size_t bit_count = 0;
-    size_t stride = 0;
-    size_t pixel_buffer_size = 0;
-    size_t raw_data_size = 0;
+    size_t bits_per_pixel = 0;
+    size_t stride = 0;              // Paddingを含む1行あたりのByte数
+    size_t pixel_buffer_size = 0;   // 全行の合計Byte数
+    size_t raw_data_size = 0;       // Paddingを含まない1行あたりのByte数
+    size_t bits_per_row = 0;        // Paddingを含まない1行あたりのBit数
     bool flip_require = false;
 
     // Preconditions.
@@ -651,30 +654,30 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
     width = (size_t)(info_header_->bi_width);
     flip_require = (0 < info_header_->bi_height) ? true : false;
     height = flip_require ? (size_t)(info_header_->bi_height) : (size_t)(-(int64_t)info_header_->bi_height);
-    bit_count = (size_t)(info_header_->bi_bit_count);
+    bits_per_pixel = (size_t)(info_header_->bi_bit_count);
 
-    // stride(raw_data_size + padding)計算
-    if((SIZE_MAX / width) < bit_count) {
+    // 1行あたりのPixel DataのBit数
+    if(!size_mul_checked(width, bits_per_pixel, &bits_per_row)) {
         ret = LOADER_OVERFLOW;
-        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - overflow.", loader_result_to_str(ret));
+        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - row bit count overflow.", loader_result_to_str(ret));
         goto cleanup;
     }
-    if((SIZE_MAX - 31) < (bit_count * width)) {
-        ret = LOADER_OVERFLOW;
-        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - overflow.", loader_result_to_str(ret));
+    // Bit数をByte数へ変換(端数は切り上げ)
+    raw_data_size = bits_per_row / 8 + (0 != bits_per_row % 8 ? 1 : 0);
+
+    // BMPの各行は4 bytes境界にアラインされる。
+    if(!memory_utility_align_up(raw_data_size, 4, &stride)) {
+        ret = LOADER_DATA_CORRUPTED;
+        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - Unexpected memory_utility_align_up failure.", loader_result_to_str(ret));
         goto cleanup;
     }
-    stride = ((bit_count * width + 31) / 32) * 4;
 
-    // raw_data_size計算
-    raw_data_size = (width * bit_count + 7) / 8;
-
-    if((SIZE_MAX / height) < stride) {
+    // Paddingを含むPixel Buffer全体のサイズ
+    if(!size_mul_checked(stride, height, &pixel_buffer_size)) {
         ret = LOADER_OVERFLOW;
-        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - overflow.", loader_result_to_str(ret));
+        ERROR_MESSAGE("pixel_layout_initialize_from_header(%s) - pixel buffer size overflow.", loader_result_to_str(ret));
         goto cleanup;
     }
-    pixel_buffer_size = stride * height;
 
     if(pixel_buffer_size > ((size_t)file_header_->bf_size - (size_t)file_header_->bf_off_bits)) {
         ret = LOADER_UNSUPPORTED_FILE;

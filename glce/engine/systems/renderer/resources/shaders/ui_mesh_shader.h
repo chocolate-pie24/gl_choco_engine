@@ -98,10 +98,9 @@ extern "C" {
 typedef struct ui_mesh_shader ui_mesh_shader_t;                     /**< UI描画用シェーダーリソースのopaque型 */
 
 typedef struct renderer_backend_context renderer_backend_context_t; /**< Renderer Backend Contextのopaque型 */
-typedef struct renderer_backend_vbo renderer_backend_vbo_t;
 typedef struct mat4x4f mat4x4f_t;
 
-shader_result_t ui_mesh_shader_create(const char* vertex_shader_fullpath_, const char* fragment_shader_fullpath_, renderer_backend_context_t* backend_context_, const renderer_backend_vbo_t* vbo_, ui_mesh_shader_t** out_shader_);
+shader_result_t ui_mesh_shader_create(const char* vertex_shader_fullpath_, const char* fragment_shader_fullpath_, renderer_backend_context_t* backend_context_, ui_mesh_shader_t** out_shader_);
 
 /**
  * @brief UI Mesh Shader Resourceを破棄する。
@@ -135,40 +134,6 @@ shader_result_t ui_mesh_shader_create(const char* vertex_shader_fullpath_, const
  *       所有状態は変更されない。
  */
 void ui_mesh_shader_destroy(renderer_backend_context_t* backend_context_, ui_mesh_shader_t** shader_);
-
-/**
- * @brief UI Mesh描画用VAOをBindする。
- *
- * @par Public API Contract
- * - Shader Resourceが所有するVAOをRenderer Backendへ渡し、
- *   現在のVertex Array Bindingとして設定する。
- * - VAOには生成時に設定されたUI Vertex Attributeと
- *   VBOとのBinding関係が保持されている。
- * - positionとtex_coordはそれぞれLocation 0、Location 1を使用する。
- * - 本APIはShader Programを有効化しない。
- * - Texture ResourceのBindは行わない。
- * - VBOへの頂点データ書込やDraw Callは実行しない。
- * - Shader Resourceの所有状態は変更しない。
- *
- * @param[in] backend_context_
- *            VAOのBindに使用するRenderer Backend Context。
- * @param[in] shader_
- *            Bind対象のVAOを所有するShader Resource。
- *
- * @retval SHADER_SUCCESS VAOのBind成功。
- * @retval SHADER_INVALID_ARGUMENT 引数がNULL。
- * @retval SHADER_DATA_CORRUPTED Shader Resourceの内部状態、
- *         または下位処理で整合性異常が発生。
- * @retval SHADER_BAD_OPERATION 下位BackendのOperationが成立しない。
- * @retval SHADER_RUNTIME_ERROR 下位Backendで実行時エラーが発生。
- * @retval SHADER_UNDEFINED_ERROR 下位Backendで未分類のエラーが発生。
- *
- * @pre backend_context_とshader_は利用可能であること。
- * @pre VAOに対応するVBOは有効であること。
- *
- * @post 成功時、Shader ResourceのVAOがBackendにBindされる。
- */
-shader_result_t ui_mesh_shader_vao_bind(const renderer_backend_context_t* backend_context_, const ui_mesh_shader_t* shader_);
 
 /**
  * @brief UI Mesh描画用Shader Programを有効化する。
