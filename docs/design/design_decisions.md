@@ -9893,3 +9893,104 @@ VAOのLifecycle OwnerはRender Resourceだが、VAO自身のStorage確保方式�
 - `design_notes.md` / `glce_todo.md` / `glce_text_rendering_refactoring_candidates.md`
 - `validation_policy.md`
 - `glce_opengl_api_layer_refactoring_work_plan.md`
+
+
+---
+
+## Decision: 整数演算基盤をintmathへ集約し、Checked ArithmeticとCaller保証型Arithmeticを区別する
+
+**Status:** Accepted（基盤実装済み。既存手書き演算の置換・回帰確認は継続中）  
+**Date:** 2026-12-02  
+**Scope:** Base / Integer Arithmetic / Alignment / API Contract / Validation Responsibility
+
+### Decision
+
+整数演算の共通基盤を`intmath.h`へ集約する。`intmath`はC11の`static inline`関数で構成するHeader-only Moduleとし、独立した`.c`、Message出力、Memory Allocation、runtime stateを持たない。Vector / Matrix / 浮動小数点演算および`math_types.h`に依存しない。
+
+`base/choco_math/`というDirectoryを廃止し、`choco_math`、`math_types.h`、`intmath.h`を対応するSource / Include側の`engine/base/`直下へ配置する。数学定数と角度変換Macroは`choco_math.h`に置き、`math_types.h`は型定義を担当する。整数演算のみを必要とするModuleは`intmath.h`を利用する。
+
+整数演算APIは以下の責務に区別する。
+
+| 分類 | 契約 |
+|---|---|
+| Checked Arithmetic | 表現範囲を検査し、成功時のみOutputを書き換えて`true`を返す。NULL Outputや表現範囲外ではOutputを変更せず`false`を返す。 |
+| Checked Conversion | 変換先型の表現範囲を検査し、同じOutput / bool契約を使用する。 |
+| Rounding | Callerが事前条件を保証し、APIは検査を行わず演算結果を直接返す。 |
+| Predicate | 条件が成立する場合に`true`、不成立または不正な境界値の場合に`false`を返す。 |
+
+Checked Arithmeticは`size_t`、`uint16_t`、`int32_t`、`uintptr_t`について実需要に基づき実装し、Checked Conversionも必要な型間変換だけを提供する。全整数型・全演算の組合せを機械的に整備しない。AddressとSize / Offsetは数値表現が同じ環境でも意味が異なるため、Address用の`uintptr_*`とSize / Offset用の`size_*`を区別する。Address Arithmeticの成功はPointerやAllocationのValidityを保証しない。
+
+`IS_POWER_OF_TWO`は`size_powerof2()`へ統合する。1は2の冪乗として受理し、0は受理しない。`memory_utility`のAlignment処理は`intmath`へ移管し、利用箇所のなかった`memory_utility_padding_calc()`は廃止する。これによって`memory_utility` Module自体を廃止する。
+
+### Rounding APIとCallerの責務
+
+FreeBSDの一般整数向け演算と2の冪乗専用演算を区別する命名を参考に、次のAPIを採用する。Module名はFFmpegの`intmath.h`を参考にしたものであり、両Projectの実装や契約をそのまま移植するものではない。
+
+| API | Callerが保証する事前条件 |
+|---|---|
+| `size_roundup(value_, alignment_)` | `alignment_ > 0`、切り上げ結果が`size_t`で表現可能（`value_ <= SIZE_MAX - (SIZE_MAX % alignment_)`）。 |
+| `size_roundup2(value_, alignment_)` | `alignment_`が0以外の2の冪乗、`value_ <= SIZE_MAX - (alignment_ - 1)`。 |
+| `size_rounddown(value_, alignment_)` | `alignment_ > 0`。 |
+| `size_rounddown2(value_, alignment_)` | `alignment_`が0以外の2の冪乗。 |
+| `size_howmany(value_, divisor_)` | `divisor_ > 0`。 |
+
+全APIが`size_t`を直接返す。API自身は事前条件を検証せず、契約違反時のrecoverable failureを提供しない。事前条件とその成立責任をDoxygenに明記する。任意の正整数への切り上げでは剰余からPaddingを導出し、表現可能な結果に対する不要な中間加算Overflowを避ける。2の冪乗専用の切り上げは加算とBit Maskで行う。`size_howmany()`は商と剰余を使用し、除算前に`divisor_ - 1`を加算する方式を採用しない。
+
+Callerは演算前に必要な条件の成立を保証する。既存のSemantic Validation、Internal Contract、定数、先行演算から成立が導ける場合は、重複検査を追加せず、検査を省略できる根拠を呼び出し箇所の近くへ簡潔に記述する。保証できない条件は明示的に検査し、CallerのOperation Semanticsに応じたResult Codeを設定する。
+
+例えば`linear_range_allocator_allocate()`では、`required_align_`の妥当性を確認した後、`head_offset`が`SIZE_MAX - (required_align_ - 1)`を超えるかを検査してから`size_roundup2()`を実行する。`head_offset`は0を取り得るので、`head_offset - 1`を用いる検査は採用しない。BMP Loaderの行Strideでは、先行する8による切り上げ除算から4 Byte境界への切り上げが表現可能であることを導出できるため、その根拠をコメントに記述し、重複したOverflow Checkを追加しない。
+
+### Context
+
+EBO / Indexed Drawing基盤（TODO-002）の設計では、GPU Buffer上のLogical Byte OffsetをVertex StrideやIndex Sizeの整数倍に整列させる必要がある。Vertex Strideは2の冪乗とは限らず、CPU ObjectのAlignmentと同じ制約をGPU Range管理へ要求することは適切でない。
+
+この契約変更に先立ち、従来の手書きOverflow Checkの置換Task（TODO-019）をInteger Arithmetic基盤の独立Workへ拡張した。CPU / GPU Allocatorの現行Alignment契約はこのWorkでは維持し、GPU側を任意の正整数へ拡張する変更はTODO-002へ分離する。
+
+当初は既存のChecked Arithmeticと同じbool / Output契約を全Rounding APIにも採用し、Alignment不正、NULL Output、OverflowをAPI自身が検査する設計とした。しかし実際のCallerへの適用を進めると、定数や既存のValidationで成立している条件に対してもFailure Pathが必要になった。`size_rounddown2()`のように、妥当なAlignmentが与えられれば結果が表現範囲外にならない演算でも、Callerが発生しないFailureのResult Codeを決める必要が生じた。
+
+また、`size_roundup2()`の`false`がOverflowを意味すると判断するには、AlignmentやOutputの妥当性が成立済みであることをCallerが知る必要があった。Callerで直接条件を検査する方が、検査条件と`OVERFLOW`等のResult Codeとの関係が明確になる場合がある。FreeBSDのRounding MacroとそのCallerで見られる直接的な範囲検査、上流のSemantic Validationによる演算範囲の保証も参考にした。ただしFreeBSD全体が同一方式を採用していると判断したものではない。
+
+Internal Contractを詳細に文章化し、そこからすべての演算の安全性を導出する方式も検討した。しかし仕様変更が頻繁な現段階では、広範なInternal Contract Sectionと実装・Validatorを同期し続けるためのメンテナンスコストが高い。既存のDocumentation方針に従って独立した詳細ブロックを増やさず、安定した公開APIの契約と必要な局所コメントによって意図を残す。体系的な内部仕様の整備はModuleの仕様が成熟した段階で再検討する。
+
+### Rationale
+
+- 整数演算と浮動小数点・Vector / Matrix演算の責務を分離し、不要なHeader依存を減らす。
+- Header-onlyの型付き関数により、Macroの多重評価を避け、独立したSource / Build対象を追加せずに小さな演算を提供できる。`static inline`はCompilerによるInliningを保証するものではない。
+- CPU Address AlignmentとGPU Logical Offset Alignmentの違いをAPIの契約に反映できる。
+- Rounding APIを演算に集中させ、Callerが既に保証した条件を重複検査する必要をなくす。
+- 明示的な事前検査では、検査条件に対して直接Result Codeを設定できる。
+- Checked Arithmetic / Conversionは、演算と表現範囲の検査を一体化する方が明瞭な箇所で引き続き使用できる。
+- 安全性を維持しながら、不要なFailure Path、Validator間の重複、変更頻度の高い内部説明文書を増やさずに済む。
+
+### Rejected Alternatives
+
+- `choco_math`へ整数演算を追加し続ける。整数演算だけを使用するModuleにも浮動小数点・Vector / Matrix関連の依存を残すため採用しない。
+- `memory_utility`と`intmath`の双方にAlignment機能を保持する。同種の整数演算責務が分散するため採用しない。
+- 全Rounding APIをChecked Arithmeticと同じbool / Output契約にする。実際のCall Siteで不要なFailure PathとResult Code変換が生じたため撤回する。
+- Checked版と非Checked版のRounding APIをすべて対で提供する。現時点では具体的な必要性が確認されておらず、APIを増やさない。
+- Checked Arithmeticを一律廃止する。演算と検査を一体化する方が適切なOperationも存在するため採用しない。
+- 全演算の安全性を詳細なModule Internal Contract Sectionで説明する。仕様変更時の文書同期コストが高く、現在のDocumentation方針とも整合しない。
+
+### Consequences / Implementation Status（2026-12-02）
+
+- `intmath.h`の新設、`base`のDirectory整理、既存Checked Arithmeticの移管、`IS_POWER_OF_TWO` / `memory_utility`の廃止と依存関係整理を実施した。
+- Rounding系5 APIをCaller保証型へ変更し、既存`size_roundup2()` Caller全9箇所を移行した。`range_allocator`のPrivate Helper `align_up()`は独自の責務がなくなったため廃止した。
+- `ring_queue`のShallow Validatorを`ring_queue_is_valid()`へ統合し、高コストなAllocation Validity検査を`ENABLE_VALID_DEEP`で制御した。これは2026-11-08の既存Decisionの適用であり、新規Validation Architectureではない。
+- 次回は`free_list_allocator_status_get()`の`size_rounddown2()`への置換から再開する。その他のAlignment Predicate、`size_howmany()`、Address Arithmetic、Checked Conversion / Arithmeticへの置換と全体回帰確認はTODO-019に残す。
+- `validation_policy.md`のChecked / Trusted Preconditionの原則は変更しない。公開APIの事前条件と局所コメントの記述方針は`documentation_guide.md`で扱う。
+- TODO-019の完了後にTODO-002へ進む。VBO / EBO共通化、GPU Alignment契約変更、Indexed Drawing、Text Architecture Refactoringは今回完了していない。
+
+### Revisit Conditions
+
+- Roundingの明示的な事前検査が複数Callerで複雑に重複し、Checked版の方が明瞭になる具体的な需要が生じた場合。
+- 対象Moduleの仕様が安定し、体系的な内部仕様の維持による利益がメンテナンスコストを上回る場合。
+- 新しい整数型、演算、処理系への対応によって現在のAPI集合や実装方式を見直す必要が生じた場合。
+
+### Related Documents
+
+- `intmath.h`
+- `documentation_guide.md`
+- `validation_policy.md`
+- `glce_todo.md` — TODO-019 / TODO-002
+- `glce_text_rendering_refactoring_candidates.md` — R-01 / R-02
+- 2026-11-08「ValidatorをObject単位に一本化し、ENABLE_VALID_DEEPで検証範囲を制御する」

@@ -11,7 +11,7 @@ extern "C" {
 #include <stddef.h>
 #include <stdbool.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 #include "engine/core/geometry_primitive/vertex.h"
 

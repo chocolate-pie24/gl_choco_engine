@@ -10,7 +10,7 @@ extern "C" {
 
 #include <stdint.h>
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 #include "engine/systems/renderer/core/renderer_types.h"
 

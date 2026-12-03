@@ -9,7 +9,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
@@ -468,6 +468,8 @@ resource_registry_result_t texture_registry_acquire(texture_registry_t* registry
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_index = 0;
+    uint16_t tmp_texture_id = 0;
+    uint16_t tmp_reference_count = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
@@ -490,19 +492,19 @@ resource_registry_result_t texture_registry_acquire(texture_registry_t* registry
         ERROR_MESSAGE("texture_registry_acquire(%s) - Provided resource name is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    if(UINT16_MAX < tmp_index) {
+    if(!size_to_u16_checked(tmp_index, &tmp_texture_id)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
         ERROR_MESSAGE("texture_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-
-    if(registry_->entries[tmp_index].reference_count == UINT16_MAX) {
+    if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
         ERROR_MESSAGE("texture_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    registry_->entries[tmp_index].reference_count++;
-    *out_texture_id_ = (uint16_t)tmp_index;
+
+    registry_->entries[tmp_index].reference_count = tmp_reference_count;
+    *out_texture_id_ = tmp_texture_id;
 
     ret = RESOURCE_REGISTRY_SUCCESS;
 

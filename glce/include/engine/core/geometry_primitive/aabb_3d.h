@@ -41,7 +41,7 @@ extern "C" {
 
 #include "engine/core/geometry_primitive/vertex.h"
 
-#include "engine/base/choco_math/math_types.h"
+#include "engine/base/math_types.h"
 
 typedef enum {
     AABB_3D_SUCCESS = 0,         /**< 実行結果正常 */

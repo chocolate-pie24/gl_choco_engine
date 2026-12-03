@@ -83,6 +83,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/gpu_allocators/range_allocator/range_allocator.h"
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
@@ -291,7 +292,7 @@ buffer_manager_result_t vbo_manager_write(vbo_manager_t* vbo_manager_, size_t si
     }
 #endif
 
-    if(0 != (size_ % vbo_manager_->config.base_align)) {
+    if(!size_is_aligned(size_, vbo_manager_->config.base_align)) {
         ret = BUFFER_MANAGER_BAD_OPERATION;
         ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=write_size_misaligned, write_size=%zu, base_align=%zu", buffer_manager_result_to_str(ret), size_, vbo_manager_->config.base_align);
         goto cleanup;
@@ -481,7 +482,7 @@ bool vbo_manager_config_is_valid(const vbo_manager_config_t* config_) {
     if(0 == config_->max_allocation_count) {
         return false;
     }
-    if(0 == config_->base_align || !IS_POWER_OF_TWO(config_->base_align)) {
+    if(0 == config_->base_align || !size_powerof2(config_->base_align)) {
         return false;
     }
     if(!buffer_usage_is_valid(config_->buffer_usage)) {

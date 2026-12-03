@@ -9,10 +9,11 @@
 #include <stdint.h>
 #include <string.h> // for memcpy
 
+#include "config/build_config.h"
+
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/memory_utility.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -115,9 +116,6 @@ struct ring_queue {
 static const char* result_to_str(ring_queue_result_t result_);
 static ring_queue_result_t result_convert_general_allocator(general_allocator_result_t result_);
 
-// Validators
-static bool is_valid_shallow(const ring_queue_t* queue_);
-
 // ============================================================
 // Public API
 // ============================================================
@@ -173,18 +171,19 @@ ring_queue_result_t ring_queue_create(size_t max_element_count_, size_t element_
         ERROR_MESSAGE("ring_queue_create(%s) - Provided max_element_count_ or element_size_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(0 == element_align_ || !IS_POWER_OF_TWO(element_align_) || element_align_ > alignof(max_align_t)) {
+    if(0 == element_align_ || !size_powerof2(element_align_) || element_align_ > alignof(max_align_t)) {
         ret = RING_QUEUE_INVALID_ARGUMENT;
         ERROR_MESSAGE("ring_queue_create(%s) - Provided element_align_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-
-    // Prepare.
-    if(!memory_utility_align_up(element_size_, element_align_, &stride)) {
+    if((SIZE_MAX - (element_align_ - 1)) < element_size_) {
         ret = RING_QUEUE_OVERFLOW;
-        ERROR_MESSAGE("ring_queue_create(%s) - memory_utility_align_up failed.", result_to_str(ret));
+        ERROR_MESSAGE("ring_queue_create(%s) - Requested element_size_ and element_align_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
+
+    // Prepare.
+    stride = size_roundup2(element_size_, element_align_);
     if(!size_mul_checked(max_element_count_, stride, &capacity)) {
         ret = RING_QUEUE_OVERFLOW;
         ERROR_MESSAGE("ring_queue_create(%s) - ring_queue overflow.", result_to_str(ret));
@@ -507,16 +506,56 @@ bool ring_queue_is_empty(const ring_queue_t* queue_) {
 bool ring_queue_is_valid(const ring_queue_t* queue_) {
     size_t distance_to_end = 0;
     size_t expected_tail = 0;
+
+    size_t expected_stride = 0;
+    size_t expected_capacity = 0;
     if(NULL == queue_) {
         return false;
     }
     if(NULL == queue_->memory_pool) {
         return false;
     }
+#if ENABLE_VALID_DEEP == 1
     if(!general_allocator_ptr_is_allocated((const void*)queue_->memory_pool)) {
         return false;
     }
-    if(!is_valid_shallow(queue_)) {
+#endif
+    if(0 == queue_->element_align || 0 == queue_->max_element_count || 0 == queue_->element_size || 0 == queue_->stride || 0 == queue_->capacity) {
+        return false;
+    }
+
+    if(alignof(max_align_t) < queue_->element_align || !size_powerof2(queue_->element_align)) {
+        return false;
+    }
+    if((SIZE_MAX - (queue_->element_align - 1) < queue_->element_size)) {
+        return false;
+    }
+    expected_stride = size_roundup2(queue_->element_size, queue_->element_align);
+    if(queue_->stride != expected_stride) {
+        return false;
+    }
+    if(0 == queue_->len && 0 != queue_->head) {
+        return false;
+    }
+    if(0 == queue_->len && 0 != queue_->tail) {
+        return false;
+    }
+    if(queue_->head >= queue_->max_element_count) {
+        return false;
+    }
+    if(queue_->tail >= queue_->max_element_count) {
+        return false;
+    }
+    if(queue_->len > queue_->max_element_count) {
+        return false;
+    }
+    if(!size_mul_checked(queue_->stride, queue_->max_element_count, &expected_capacity)) {
+        return false;
+    }
+    if(queue_->capacity != expected_capacity) {
+        return false;
+    }
+    if(!uintptr_is_aligned2((uintptr_t)queue_->memory_pool, queue_->element_align)) {
         return false;
     }
 
@@ -590,93 +629,4 @@ static ring_queue_result_t result_convert_general_allocator(general_allocator_re
     default:
         return RING_QUEUE_UNDEFINED_ERROR;
     }
-}
-
-// ============================================================
-// Validators
-// ============================================================
-
-// is_valid_shallow Validation Policy
-//
-// - 本helperはring_queue_tのprivate shallow validatorである。
-// - queue_ == NULLの場合はfalseを返す。
-//
-// - shallow validationではring_queue_t自身のroot fieldと、
-//   root field間の局所的なstructural relationのみを検証する。
-// - memory_poolが指すstorageをdereferenceしない。
-// - owned memory_poolのallocation validityも検証せず、
-//   general_allocator_ptr_is_allocated()は呼び出さない。
-//
-// - element_align、max_element_count、element_size、strideおよびcapacityが
-//   queue representationとして成立する値であることを検証する。
-// - element_alignが2の冪乗であり、alignof(max_align_t)以下であることを検証する。
-// - element_sizeをelement_align境界へ切り上げた値とstrideが一致することを検証する。
-// - stride * max_element_countがsize_tの表現可能範囲内であり、
-//   その値とcapacityが一致することを検証する。
-//
-// - headおよびtailがmax_element_count未満であり、
-//   lenがmax_element_count以下であることを検証する。
-// - len == 0の場合、head == 0かつtail == 0であることを検証する。
-//
-// - memory_poolがNULLではないこと、および
-//   memory_poolがelement_align境界にalignmentされていることを検証する。
-// - memory_poolのallocation validity、actual allocation size、
-//   およびmemory_pool内部のdataは本helperでは検証しない。
-// - head / tail / lenから定まるring上のlogical relationは
-//   canonical validationの責務とし、本helperでは検証しない。
-//
-// - 本helperは対象stateを変更しない。
-// - validation failure時はfalseを返すのみとし、error messageは出力しない。
-//
-// AI支援:
-// - 本セクションはChatGPTを用いて草案を作成し、
-//   プロジェクト作成者が実装との整合性を確認・修正した。
-// - 実装コードはプロジェクト作成者が作成した。
-static bool is_valid_shallow(const ring_queue_t* queue_) {
-    size_t expected_stride = 0;
-    size_t expected_capacity = 0;
-
-    if(NULL == queue_) {
-        return false;
-    }
-    if(0 == queue_->element_align || 0 == queue_->max_element_count || 0 == queue_->element_size || 0 == queue_->stride || 0 == queue_->capacity) {
-        return false;
-    }
-    if(!memory_utility_align_up(queue_->element_size, queue_->element_align, &expected_stride)) {
-        return false;
-    }
-    if(queue_->stride != expected_stride) {
-        return false;
-    }
-    if(0 == queue_->len && 0 != queue_->head) {
-        return false;
-    }
-    if(0 == queue_->len && 0 != queue_->tail) {
-        return false;
-    }
-    if(alignof(max_align_t) < queue_->element_align || !IS_POWER_OF_TWO(queue_->element_align)) {
-        return false;
-    }
-    if(queue_->head >= queue_->max_element_count) {
-        return false;
-    }
-    if(queue_->tail >= queue_->max_element_count) {
-        return false;
-    }
-    if(queue_->len > queue_->max_element_count) {
-        return false;
-    }
-    if(!size_mul_checked(queue_->stride, queue_->max_element_count, &expected_capacity)) {
-        return false;
-    }
-    if(queue_->capacity != expected_capacity) {
-        return false;
-    }
-    if(NULL == queue_->memory_pool) {
-        return false;
-    }
-    if(0 != ((uintptr_t)queue_->memory_pool % queue_->element_align)) {
-        return false;
-    }
-    return true;
 }

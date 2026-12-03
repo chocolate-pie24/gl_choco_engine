@@ -8,8 +8,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/math_types.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/math_types.h"
+#include "engine/base/choco_math.h"
 
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"

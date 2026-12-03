@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
-#include "engine/base/choco_math/choco_math.h"
 #include "engine/base/choco_macros.h"
+#include "engine/base/intmath.h"
 
 #include "engine/systems/renderer/resources/textures/core/texture_types.h"
 

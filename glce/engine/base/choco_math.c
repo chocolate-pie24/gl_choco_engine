@@ -14,9 +14,8 @@
 #include <stdbool.h>
 #include <math.h>
 
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/choco_math.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_macros.h"
 
 #define DET_EPS 1.0e-6f           /**< 行列式ゼロ判定用閾値 */
 #define FLOAT_EQUAL_EPS 1.0e-6f   /**< 浮動小数点イコール判定用閾値 */
@@ -553,26 +552,3 @@ void mat4f_rot_xyz(float x_radian_, float y_radian_, float z_radian_, mat4x4f_t*
     mat4f_mul(&x_rot, &y_rot, &tmp);
     mat4f_mul(&tmp, &z_rot, mat_);
 }
-
-bool size_add_checked(size_t a_, size_t b_, size_t* out_result_) {
-    if(NULL == out_result_) {
-        return false;
-    }
-    if((SIZE_MAX - b_) < a_) {
-        return false;
-    }
-    *out_result_ = a_ + b_;
-    return true;
-}
-
-bool size_mul_checked(size_t a_, size_t b_, size_t* out_result_) {
-    if(NULL == out_result_) {
-        return false;
-    }
-    if(0 != b_ && (SIZE_MAX / b_) < a_) {
-        return false;
-    }
-    *out_result_ = a_ * b_;
-    return true;
-}
-

@@ -6,7 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 bool buffer_usage_is_valid(buffer_usage_t usage_) {
     switch(usage_) {

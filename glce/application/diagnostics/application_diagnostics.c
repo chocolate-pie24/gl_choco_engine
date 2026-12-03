@@ -114,7 +114,7 @@ static application_result_t general_allocator_report(void) {
     double allocated_block_size_mib = 0.0;
     double free_block_size_mib = 0.0;
     double largest_free_block_size_mib = 0.0;
-    double max_allocation_size_mib = 0.0;
+    double max_allocatable_size_mib = 0.0;
     double total_allocated_mib = 0.0;
     double usage_percent = 0.0;
 
@@ -129,7 +129,7 @@ static application_result_t general_allocator_report(void) {
     allocated_block_size_mib = (double)status.allocated_block_size / (1024.0 * 1024.0);
     free_block_size_mib = (double)status.free_block_size / (1024.0 * 1024.0);
     largest_free_block_size_mib = (double)status.largest_free_block_size / (1024.0 * 1024.0);
-    max_allocation_size_mib = (double)status.max_allocation_size / (1024.0 * 1024.0);
+    max_allocatable_size_mib = (double)status.max_allocatable_size / (1024.0 * 1024.0);
     total_allocated_mib = (double)status.total_allocated / (1024.0 * 1024.0);
 
     if(0 != status.memory_pool_size) {
@@ -149,7 +149,7 @@ static application_result_t general_allocator_report(void) {
     INFO_MESSAGE("      Allocated blocks        : %10zu", status.allocated_block_count);
     INFO_MESSAGE("      Free blocks             : %10zu", status.free_block_count);
     INFO_MESSAGE("      Largest free block      : %10.2f MiB", largest_free_block_size_mib);
-    INFO_MESSAGE("      Max allocation size     : %10.2f MiB", max_allocation_size_mib);
+    INFO_MESSAGE("      Max allocatable size     : %10.2f MiB", max_allocatable_size_mib);
 
     INFO_MESSAGE("");
     INFO_MESSAGE("    Memory Tags");

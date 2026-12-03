@@ -7,8 +7,7 @@
 #include <math.h>
 #include <stddef.h>
 
-#include "engine/base/choco_math/math_types.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/choco_math.h"
 
 bool phong_material_is_valid(const phong_material_t* material_) {
     if(NULL == material_) {

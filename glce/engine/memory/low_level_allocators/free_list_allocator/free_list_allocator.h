@@ -64,7 +64,7 @@ typedef struct free_list_allocator_status {
     size_t free_block_count;
 
     size_t largest_free_block_size;
-    size_t max_allocation_size;
+    size_t max_allocatable_size;        /**< 現在1回のAllocationで要求可能な最大Payload Size */
 } free_list_allocator_status_t;
 
 // general_allocatorでfree_list_allocator_t allocatorとして宣言したい(memory_poolからのみメモリを確保したいため)ため、内部構造は.hに書く(ただしapplicationには公開しない)

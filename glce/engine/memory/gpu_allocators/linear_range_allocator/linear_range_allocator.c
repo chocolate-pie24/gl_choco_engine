@@ -7,10 +7,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#include "engine/base/memory_utility.h"
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/intmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -87,7 +86,7 @@ linear_range_allocator_result_t linear_range_allocator_allocate(linear_range_all
 
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, LINEAR_RANGE_ALLOCATOR_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_offset_, ret, LINEAR_RANGE_ALLOCATOR_INVALID_ARGUMENT);
-    if(0 == required_size_ || 0 == required_align_ || !IS_POWER_OF_TWO(required_align_)) {
+    if(0 == required_size_ || 0 == required_align_ || !size_powerof2(required_align_)) {
         ret = LINEAR_RANGE_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("linear_range_allocator_allocate(%s) - Provided required_size_ or required_align_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -99,12 +98,13 @@ linear_range_allocator_result_t linear_range_allocator_allocate(linear_range_all
         goto cleanup;
     }
 #endif
-
-    if(!memory_utility_align_up(allocator_->head_offset, required_align_, &aligned_offset)) {
-        ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;  // memory_utility_align_upで失敗するのはoverflowのみ
-        ERROR_MESSAGE("linear_range_allocator_allocate(%s) - memory_utility_align_up failed.", result_to_str(ret));
+    if((SIZE_MAX - (required_align_ - 1)) < allocator_->head_offset) {
+        ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;
+        ERROR_MESSAGE("linear_range_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
+
+    aligned_offset = size_roundup2(allocator_->head_offset, required_align_);
     if(!size_add_checked(required_size_, aligned_offset, &new_offset)) {
         ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("linear_range_allocator_allocate(%s) - Memory capacity overflow.", result_to_str(ret));

@@ -8,7 +8,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math/choco_math.h"
+#include "engine/base/choco_math.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 #include "application/model_framework/core/model_framework_err_utils.h"

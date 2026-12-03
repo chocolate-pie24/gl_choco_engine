@@ -10,18 +10,14 @@
  * @date 2025-09-20
  *
  */
-#ifndef GLCE_ENGINE_BASE_CHOCO_MATH_MATH_TYPES_H
-#define GLCE_ENGINE_BASE_CHOCO_MATH_MATH_TYPES_H
+#ifndef GLCE_ENGINE_BASE_MATH_TYPES_H
+#define GLCE_ENGINE_BASE_MATH_TYPES_H
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 #include <stdint.h>
-
-#define CHOCO_PI 3.14159265358979f                                          /**< 円周率定義 */
-#define CHOCO_DEG_TO_RAD(deg_) (((deg_) / 360.0f) * 2.0f * CHOCO_PI)        /**< degree -> radian */
-#define CHOCO_RAD_TO_DEG(rad_) (((rad_) / 2.0f / CHOCO_PI) * 360.0f)        /**< radian -> degree */
 
 typedef struct vec2i16 {
     int16_t elem[2];

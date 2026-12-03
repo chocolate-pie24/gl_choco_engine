@@ -10,7 +10,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/memory_utility.h"
+#include "engine/base/intmath.h"
 
 /*
  * Module Internal Contract
@@ -150,7 +150,7 @@ linear_allocator_result_t linear_allocator_initialize(linear_allocator_t* alloca
         ERROR_MESSAGE("linear_allocator_initialize(%s) - Provided capacity_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(!memory_utility_is_aligned((uintptr_t)(memory_pool_), alignof(max_align_t))) {
+    if(!uintptr_is_aligned2((uintptr_t)memory_pool_, alignof(max_align_t))) {
         ret = LINEAR_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("linear_allocator_initialize(%s) - Provided memory_pool_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -213,12 +213,14 @@ linear_allocator_result_t linear_allocator_allocate(linear_allocator_t* allocato
         goto cleanup;
     }
 #endif
-
-    // Prepare.
-    if(!memory_utility_align_up(required_size_, alignof(max_align_t), &block_size)) {
+    if((SIZE_MAX - (alignof(max_align_t) - 1) < required_size_)) {
         ret = LINEAR_ALLOCATOR_OVERFLOW;
+        ERROR_MESSAGE("linear_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
+
+    // Prepare.
+    block_size = size_roundup2(required_size_, alignof(max_align_t));
 
     // Preflight.
     ret = allocation_is_ready(allocator_, block_size);
@@ -345,7 +347,7 @@ linear_allocator_result_t linear_allocator_rollback(linear_allocator_t* allocato
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, LINEAR_ALLOCATOR_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(rollback_point_, ret, LINEAR_ALLOCATOR_INVALID_ARGUMENT);
-    if(!memory_utility_is_aligned((uintptr_t)(rollback_point_->offset), alignof(max_align_t))) {
+    if(!size_is_aligned2(rollback_point_->offset, alignof(max_align_t))) {
         ret = LINEAR_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("linear_allocator_rollback(%s) - Provided offset is not valid.", result_to_str(ret));
         goto cleanup;
@@ -570,10 +572,10 @@ static bool is_valid_shallow(const linear_allocator_t* allocator_) {
 
     head_address = (uintptr_t)allocator_->head_ptr;
     pool_address = (uintptr_t)allocator_->memory_pool;
-    if(!memory_utility_is_aligned(head_address, alignof(max_align_t))) {
+    if(!uintptr_is_aligned2(head_address, alignof(max_align_t))) {
         return false;
     }
-    if(!memory_utility_is_aligned(pool_address, alignof(max_align_t))) {
+    if(!uintptr_is_aligned2(pool_address, alignof(max_align_t))) {
         return false;
     }
 
