@@ -121,7 +121,7 @@ typedef struct renderer_backend_vbo renderer_backend_vbo_t;
  * base_alignは、このVBO Managerが生成するすべてのallocationに
  * 共通して適用するalignmentをbyte単位で表す。
  *
- * 0以外の2の冪乗でなければならない。
+ * 任意の正整数を指定できる。
  * allocationごとに異なるalignmentを指定することはできない。
  *
  * @par Buffer usage
@@ -803,7 +803,7 @@ const renderer_backend_vbo_t* vbo_manager_vbo_get(const vbo_manager_t* vbo_manag
  * - config_がNULLではない
  * - vbo_sizeが0ではない
  * - max_allocation_countが0ではない
- * - base_alignが0以外の2の冪乗である
+ * - base_alignが0ではない
  * - buffer_usageがBUFFER_USAGE_STATICまたはBUFFER_USAGE_DYNAMICである
  *
  * @retval false

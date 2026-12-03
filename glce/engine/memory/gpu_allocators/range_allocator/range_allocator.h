@@ -21,6 +21,7 @@
  *
  * @par 固定alignment
  * Range Allocatorごとに、create時にbase alignmentを一つだけ設定する。
+ * base alignmentには任意の正整数を指定できる。
  * allocationごとに異なるalignmentを扱わず、range_allocator_allocate()へ
  * 指定するrequired alignmentはbase alignmentと一致しなければならない。
  *

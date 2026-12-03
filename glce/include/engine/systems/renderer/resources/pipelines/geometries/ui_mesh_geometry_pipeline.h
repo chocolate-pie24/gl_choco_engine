@@ -56,16 +56,10 @@
  *
  * @par VBO Allocation / Draw Range
  * - UI Meshの各頂点はui_vertex_tによって表現する。
- * - VBOへの書込サイズは6 * sizeof(ui_vertex_t)とする。
- * - VBO Allocation Offsetはsizeof(ui_vertex_t)で
- *   割り切れる必要がある。
- * - Draw Rangeの開始頂点は、
- *   Allocation Offset / sizeof(ui_vertex_t)として算出する。
- * - Draw RangeのVertex Countは6とする。
- * - callerは、この条件を満たすAllocationを返す
- *   VBO Managerの構成と利用方法を保証する。
- * - OffsetとVertex Strideの不整合を検出した場合は
- *   DATA_CORRUPTEDとして扱う。
+ * - VBOへの書込サイズはvertex_count * sizeof(ui_vertex_t)とする。
+ * - VBO Allocation Offsetはsizeof(ui_vertex_t)で割り切れる必要がある。
+ * - Draw Rangeの開始頂点は、Allocation Offset / sizeof(ui_vertex_t)として算出する。
+ * - callerは、base_alignがsizeof(ui_vertex_t)に設定されたVBO Managerを提供しなければならない。
  *
  * @par Reference Counting / Release
  * - 本Pipelineは登録済みResourceのReference Countを保持しない。
@@ -208,8 +202,7 @@ typedef struct ui_mesh_geometry_registry ui_mesh_geometry_registry_t; /**< UI描
  * @retval RESOURCE_PIPELINE_RUNTIME_ERROR
  *         下位処理で実行時エラーが発生。
  * @retval RESOURCE_PIPELINE_DATA_CORRUPTED
- *         内部状態の整合性異常、
- *         Allocation Offsetの不整合、またはrollback失敗。
+ *         内部状態の整合性異常、またはrollback失敗。
  * @retval RESOURCE_PIPELINE_UNDEFINED_ERROR
  *         下位処理で未分類のエラーが発生。
  *

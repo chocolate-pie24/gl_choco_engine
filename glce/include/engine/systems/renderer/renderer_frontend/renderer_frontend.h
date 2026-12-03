@@ -46,13 +46,11 @@ typedef struct render_packet render_packet_t;
 typedef struct {
     size_t vbo_size;
     size_t max_allocation_count;
-    size_t base_align;
     buffer_usage_t buffer_usage;
 } vbo_config_t;
 
 typedef struct {
     size_t vbo_size;
-    size_t base_align;  // sizeof(ui_text_vertex_t)は12byteで2の冪乗ではないためfloatを指定する
     buffer_usage_t buffer_usage;
 } linear_vbo_config_t;
 

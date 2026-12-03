@@ -86,7 +86,7 @@ linear_range_allocator_result_t linear_range_allocator_allocate(linear_range_all
 
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, LINEAR_RANGE_ALLOCATOR_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_offset_, ret, LINEAR_RANGE_ALLOCATOR_INVALID_ARGUMENT);
-    if(0 == required_size_ || 0 == required_align_ || !size_powerof2(required_align_)) {
+    if(0 == required_size_ || 0 == required_align_) {
         ret = LINEAR_RANGE_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("linear_range_allocator_allocate(%s) - Provided required_size_ or required_align_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -98,13 +98,15 @@ linear_range_allocator_result_t linear_range_allocator_allocate(linear_range_all
         goto cleanup;
     }
 #endif
-    if((SIZE_MAX - (required_align_ - 1)) < allocator_->head_offset) {
+    // size_roundup()による切り上げ結果がSIZE_MAXを超えないことを保証する。
+    // SIZE_MAX以下の最大のrequired_align_の倍数を求めることで、
+    // 切り上げ可能なhead_offsetの上限を取得する。
+    if(size_rounddown(SIZE_MAX, required_align_) < allocator_->head_offset) {
         ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("linear_range_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
-
-    aligned_offset = size_roundup2(allocator_->head_offset, required_align_);
+    aligned_offset = size_roundup(allocator_->head_offset, required_align_);
     if(!size_add_checked(required_size_, aligned_offset, &new_offset)) {
         ret = LINEAR_RANGE_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("linear_range_allocator_allocate(%s) - Memory capacity overflow.", result_to_str(ret));

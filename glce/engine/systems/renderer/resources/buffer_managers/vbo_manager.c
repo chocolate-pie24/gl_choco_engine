@@ -482,7 +482,7 @@ bool vbo_manager_config_is_valid(const vbo_manager_config_t* config_) {
     if(0 == config_->max_allocation_count) {
         return false;
     }
-    if(0 == config_->base_align || !size_powerof2(config_->base_align)) {
+    if(0 == config_->base_align) {
         return false;
     }
     if(!buffer_usage_is_valid(config_->buffer_usage)) {

@@ -72,11 +72,8 @@
  * Draw Range:
  * - VBO書込サイズは6 * sizeof(ui_vertex_t)とする。
  * - size_mul_checked()によって書込サイズのoverflowを検査する。
- * - VBO Allocation Offsetはsizeof(ui_vertex_t)の
- *   倍数である必要がある。
- * - Offsetの整合性を確認した後、Draw Rangeを構築する。
- * - first_vertex_countはAllocation Offsetを
- *   sizeof(ui_vertex_t)で除算して求める。
+ * - VBO Allocation Offsetはsizeof(ui_vertex_t)の倍数である必要がある。
+ * - first_vertex_countはAllocation Offsetをsizeof(ui_vertex_t)で除算して求める。
  * - vertex_countは6とする。
  *
  * Commit:
@@ -114,80 +111,6 @@
  * - 実装コードはプロジェクト作成者が作成した。
  */
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - vbo_manager_、geometry_registry_、resource_name_、
- *   resource_fullpath_、out_geometry_id_のNULLを
- *   全Build Modeで検査する。
- * - File Pathの空文字列条件、および外部ファイル内容の
- *   validationはui_geom_config_loader_load()へ委譲する。
- * - Resource Nameの空文字列条件と重複登録の判定は、
- *   Geometry Registryのregister()へ委譲する。
- * - VBO ManagerとGeometry Registryの内部整合性は、
- *   各ModuleのAPI contractとvalidationに委ねる。
- * - 本Pipelineでは下位Resource全体の
- *   canonical validationを重複して実行しない。
- *
- * Configuration Loading:
- * - ui_geom_config_loader_load()によって外部ファイルを読み込む。
- * - Loaderはファイル内容を検証し、有効なui_geom_config_tを
- *   Outputする。
- * - Loaderが失敗した場合はResult Codeを変換して返す。
- * - Loader成功後はConfigurationのsemantic contractを信頼し、
- *   同じvalidationを繰り返さない。
- *
- * Resource Construction:
- * - icon_widthとicon_heightから矩形を表す6頂点を構築する。
- * - 頂点位置とTexture UV座標をlocal arrayへ設定する。
- * - ui_mesh_geometry_create_from_vertices()によって
- *   頂点配列からCPU Geometryを生成する。
- * - size_mul_checked()によってVBO書込サイズのoverflowを検査する。
- * - vbo_manager_write()によってVBO Allocationを確保し、
- *   local arrayの頂点データを転送する。
- * - 書込成功後、vbo_writtenをtrueに設定し、
- *   VBO Allocationの一時的な解放責務を保持する。
- *
- * Draw Range Validation:
- * - VBO Allocation Offsetがsizeof(ui_vertex_t)の
- *   倍数であることを直接検査する。
- * - 不整合を検出した場合はDATA_CORRUPTEDとする。
- * - 条件成立後、Allocation Offsetからfirst_vertex_countを算出する。
- * - Draw Rangeのvertex_countには6を設定する。
- * - Allocation OffsetのStride整合性は本Pipelineが判定し、
- *   Geometry Registryのcanonical validationへ委譲しない。
- *
- * Commit:
- * - CPU GeometryとVBO Allocation Descriptorを
- *   ui_mesh_geometry_registry_register()へ渡す。
- * - 登録成功によって両Resourceの解放責務はRegistryへ移転する。
- * - RegistryがReference Countを1に初期化し、
- *   callerに最初の利用権を付与する。
- * - 登録成功後にGeometry IDを出力する。
- *
- * Failure / Cleanup:
- * - Commit前の回復可能な失敗では、
- *   VBO Allocationの確保が成功していればrollbackする。
- * - VBO Allocationのrollbackが成功した場合、
- *   一時的に所有しているCPU Geometryをdestroyする。
- * - VBO Allocationのrollbackに失敗した場合は
- *   DATA_CORRUPTEDを返し、以降のcleanupを中断する。
- * - DATA_CORRUPTEDの場合は通常のcleanupを行わない。
- * - この場合、確保済みResourceの解放完了は保証しない。
- * - Registryのregister()がDATA_CORRUPTEDを返した場合も、
- *   Ownership Transferの状態を安全に判断できないため
- *   通常のcleanupを行わない。
- * - 回復可能な失敗ではout_geometry_id_を変更しない。
- *
- * Postconditions:
- * - 登録成功時にはGeometry Registry側で
- *   Registered Stateの成立を保証する。
- * - Pipeline側ではRegistryのcanonical validationを
- *   重複して実行しない。
- * - 成功時、一時的なCPU Geometryの所有ポインタは
- *   RegistryへのOwnership TransferによってNULLとなる。
- */
 resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(vbo_manager_t* vbo_manager_, ui_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
@@ -269,10 +192,9 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(vbo_manage
             goto cleanup;
         }
         vbo_written = true;
-        if(0 != (tmp_buffer_range.allocation_info.offset % sizeof(ui_vertex_t))) {
-            ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
-            goto cleanup;
-        }
+        // Renderer FrontendによってVBO Managerのbase_alignはsizeof(ui_vertex_t)に設定されている。
+        // vbo_manager_write()の成功契約によりallocation offsetはsizeof(ui_vertex_t)の整数倍であることが保証されるため、
+        // ここではalignmentの再検査を行わない。
         tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(ui_vertex_t);
         tmp_buffer_range.draw_range.vertex_count = vertex_count;
 

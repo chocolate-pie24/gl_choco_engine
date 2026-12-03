@@ -1705,16 +1705,14 @@ renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_fronte
         ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - linear_vbo_manager_write failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
-    if(0 != (offset % sizeof(ui_text_vertex_t))) {
-        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - VBO offset is corrupted.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
 
     ui_text_mesh_geometry_destroy(&tmp_geometry);
 
     tmp_mesh.color = color_;
     tmp_mesh.font_id = font_id_;
+    // Renderer FrontendによってVBO Managerのbase_alignはsizeof(ui_text_vertex_t)に設定されている。
+    // linear_vbo_manager_write()の成功契約によりallocation offsetはsizeof(ui_text_vertex_t)の整数倍であることが保証されるため、
+    // ここではalignmentの再検査を行わない。
     tmp_mesh.range.first_vertex_count = offset / sizeof(ui_text_vertex_t);
     tmp_mesh.range.vertex_count = tmp_vertex_count;
 
@@ -1807,7 +1805,7 @@ static renderer_frontend_result_t line_mesh_render_resource_create(subsystem_all
     }
 
     // VBO Manager.
-    vbo_manager_config.base_align = config_->vbo_config.base_align;
+    vbo_manager_config.base_align = sizeof(line_vertex_t);
     vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
     vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
     vbo_manager_config.vbo_size = config_->vbo_config.vbo_size;
@@ -2054,7 +2052,7 @@ static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_al
     }
 
     // VBO Manager.
-    vbo_manager_config.base_align = config_->vbo_config.base_align;
+    vbo_manager_config.base_align = sizeof(point_vertex_t);
     vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
     vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
     vbo_manager_config.vbo_size = config_->vbo_config.vbo_size;
@@ -2301,7 +2299,7 @@ static renderer_frontend_result_t ui_mesh_render_resource_create(subsystem_alloc
     }
 
     // VBO Manager.
-    vbo_manager_config.base_align = config_->vbo_config.base_align;
+    vbo_manager_config.base_align = sizeof(ui_vertex_t);
     vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
     vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
     vbo_manager_config.vbo_size = config_->vbo_config.vbo_size;
@@ -2564,7 +2562,7 @@ static renderer_frontend_result_t untextured_mesh_render_resource_create(subsyst
     }
 
     // VBO Manager.
-    vbo_manager_config.base_align = config_->vbo_config.base_align;
+    vbo_manager_config.base_align = sizeof(point_normal_vertex_t);
     vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
     vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
     vbo_manager_config.vbo_size = config_->vbo_config.vbo_size;
@@ -2829,7 +2827,7 @@ static renderer_frontend_result_t ui_text_mesh_render_resource_create(subsystem_
     }
 
     // VBO Manager.
-    vbo_config.base_align = config_->vbo_config.base_align;
+    vbo_config.base_align = sizeof(ui_text_vertex_t);
     vbo_config.buffer_usage = config_->vbo_config.buffer_usage;
     vbo_config.vbo_size = config_->vbo_config.vbo_size;
     ret_buffer_manager = linear_vbo_manager_create(backend_context_, &vbo_config, &tmp_vbo_manager);

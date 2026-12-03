@@ -64,18 +64,10 @@
  * - CPU GeometryはMaterial Resourceを所有しない。
  *
  * @par VBO Allocation / Draw Range
- * - VBOへの書込サイズは
- *   vertex_count * sizeof(point_normal_vertex_t)とする。
- * - VBO Allocation Offsetはsizeof(point_normal_vertex_t)で
- *   割り切れる必要がある。
- * - Draw Rangeの開始頂点は、
- *   Allocation Offset / sizeof(point_normal_vertex_t)として算出する。
- * - Draw RangeのVertex Countは生成されたCPU Geometryの
- *   頂点数に対応する。
- * - callerは、この条件を満たすAllocationを返す
- *   VBO Managerの構成と利用方法を保証する。
- * - OffsetとVertex Strideの不整合を検出した場合は
- *   DATA_CORRUPTEDとして扱う。
+ * - VBOへの書込サイズはvertex_count * sizeof(point_normal_vertex_t)とする。
+ * - VBO Allocation Offsetはsizeof(point_normal_vertex_t)で割り切れる必要がある。
+ * - Draw Rangeの開始頂点は、Allocation Offset / sizeof(point_normal_vertex_t)として算出する。
+ * - callerは、base_alignがsizeof(point_normal_vertex_t)に設定されたVBO Managerを提供しなければならない。
  *
  * @par Reference Counting / Release
  * - 本Pipelineは登録済みResourceのReference Countを保持しない。
@@ -226,8 +218,7 @@ typedef struct point_normal_vertex point_normal_vertex_t;
  * @retval RESOURCE_PIPELINE_RUNTIME_ERROR
  *         下位処理で実行時エラーが発生。
  * @retval RESOURCE_PIPELINE_DATA_CORRUPTED
- *         内部状態の整合性異常、
- *         Allocation Offsetの不整合、またはrollback失敗。
+ *         内部状態の整合性異常、またはrollback失敗。
  * @retval RESOURCE_PIPELINE_UNDEFINED_ERROR
  *         下位処理で未分類のエラーが発生。
  *

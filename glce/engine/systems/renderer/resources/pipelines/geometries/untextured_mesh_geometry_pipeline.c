@@ -26,91 +26,6 @@
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_err_utils.h"
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - vbo_manager_、geometry_registry_、resource_name_、
- *   resource_fullpath_、out_geometry_id_のNULLを
- *   全Build Modeで検査する。
- * - File Pathの空文字列条件と外部ファイル内容のvalidationは
- *   stl_ascii_loader_load()へ委譲する。
- * - Resource Nameの空文字列条件と重複登録の判定は、
- *   Geometry Registryのregister()へ委譲する。
- * - VBO ManagerとGeometry Registryの内部整合性は、
- *   各ModuleのAPI contractとvalidationに委ねる。
- * - 本Pipelineでは下位Resource全体の
- *   canonical validationを重複して実行しない。
- *
- * STL Loading:
- * - stl_ascii_loader_load()によってASCII STLファイルを読み込む。
- * - Loaderは頂点数とpoint_normal_vertex_t配列を生成する。
- * - Loader成功後、頂点配列のownershipを本Operationが取得する。
- * - Loaderが失敗した場合はResult Codeを変換して返す。
- * - Loader成功後は頂点データのsemantic contractを信頼し、
- *   同じvalidationを繰り返さない。
- *
- * Resource Construction:
- * - untextured_mesh_geometry_create_from_vertices()によって、
- *   Loaderの頂点配列から独立したCPU Geometryを生成する。
- * - 頂点数の正値条件と3の倍数条件は、
- *   Untextured Mesh Geometry Moduleへ委譲する。
- * - size_mul_checked()によってVBO書込サイズのoverflowを検査する。
- * - vbo_manager_write()によってVBO Allocationを確保し、
- *   Loaderの頂点配列をGPUへ転送する。
- * - 書込成功後、vbo_writtenをtrueに設定し、
- *   VBO Allocationの一時的な解放責務を保持する。
- *
- * Draw Range Validation:
- * - VBO Allocation Offsetがsizeof(point_normal_vertex_t)の
- *   倍数であることを直接検査する。
- * - 不整合を検出した場合はDATA_CORRUPTEDとする。
- * - 条件成立後、Allocation Offsetからfirst_vertex_countを算出する。
- * - Draw Rangeのvertex_countにはLoaderが返した
- *   Vertex Countを設定する。
- * - Allocation OffsetのStride整合性は本Pipelineが判定し、
- *   Geometry Registryのcanonical validationへ委譲しない。
- *
- * Temporary Vertex Release:
- * - VBO転送とDraw Range構築後、
- *   Loaderから取得した一時頂点配列を解放する。
- * - Registryへ登録するCPU Geometryは独立した
- *   頂点storageを所有しているため、この解放の影響を受けない。
- * - RegistryへはLoaderの一時頂点配列を渡さない。
- *
- * Commit:
- * - CPU GeometryとVBO Allocation Descriptorを
- *   untextured_mesh_geometry_registry_register()へ渡す。
- * - 登録成功によって両Resourceの解放責務はRegistryへ移転する。
- * - RegistryがReference Countを1に初期化し、
- *   callerに最初の利用権を付与する。
- * - 登録成功後にGeometry IDを出力する。
- *
- * Failure / Cleanup:
- * - Commit前の回復可能な失敗では、
- *   VBO Allocationの確保が成功していればrollbackする。
- * - VBO Allocationのrollbackが成功した場合、
- *   一時的に所有しているCPU Geometryをdestroyする。
- * - Loaderの一時頂点配列が残っている場合は、
- *   General Allocatorを使用して解放する。
- * - VBO Allocationのrollbackに失敗した場合は
- *   DATA_CORRUPTEDを返し、以降のcleanupを中断する。
- * - DATA_CORRUPTEDの場合は通常のcleanupを行わない。
- * - この場合、確保済みResourceの解放完了は保証しない。
- * - Registryのregister()がDATA_CORRUPTEDを返した場合も、
- *   Ownership Transferの状態を安全に判断できないため、
- *   通常のcleanupを行わない。
- * - 回復可能な失敗ではout_geometry_id_を変更しない。
- *
- * Postconditions:
- * - 登録成功時にはGeometry Registry側で
- *   Registered Stateの成立を保証する。
- * - Pipeline側ではRegistryのcanonical validationを
- *   重複して実行しない。
- * - 成功時、一時的なCPU Geometryの所有ポインタは
- *   RegistryへのOwnership TransferによってNULLとなる。
- * - 成功時、Loaderの一時頂点配列は解放済みとなる。
- */
 resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
@@ -175,10 +90,9 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(vb
             goto cleanup;
         }
         vbo_written = true;
-        if(0 != (tmp_buffer_range.allocation_info.offset % sizeof(point_normal_vertex_t))) {
-            ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
-            goto cleanup;
-        }
+        // Renderer FrontendによってVBO Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
+        // vbo_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
+        // ここではalignmentの再検査を行わない。
         tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
         tmp_buffer_range.draw_range.vertex_count = vertex_count;
 
@@ -271,10 +185,9 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
             goto cleanup;
         }
         vbo_written = true;
-        if(0 != (tmp_buffer_range.allocation_info.offset % sizeof(point_normal_vertex_t))) {
-            ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
-            goto cleanup;
-        }
+        // Renderer FrontendによってVBO Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
+        // vbo_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
+        // ここではalignmentの再検査を行わない。
         tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
         tmp_buffer_range.draw_range.vertex_count = vertex_count_;
 

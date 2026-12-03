@@ -43,16 +43,9 @@
  * - Line Meshの各頂点はline_vertex_tによって表現する。
  * - Line Mesh Geometryの頂点数は正の偶数とする。
  * - VBOへの書込サイズはvertex_count * sizeof(line_vertex_t)とする。
- * - VBO Allocation Offsetはsizeof(line_vertex_t)で
- *   割り切れる必要がある。
- * - Draw Rangeの開始頂点は、
- *   Allocation Offset / sizeof(line_vertex_t)として算出する。
- * - callerは、この条件を満たすAllocationを返す
- *   VBO Managerの構成と利用方法を保証する。
- * - VBO Managerのbase_alignには、Line Geometryの
- *   書込サイズと整合する値を指定する必要がある。
- * - OffsetとVertex Strideの不整合を検出した場合は
- *   DATA_CORRUPTEDとして扱う。
+ * - VBO Allocation Offsetはsizeof(line_vertex_t)で割り切れる必要がある。
+ * - Draw Rangeの開始頂点は、Allocation Offset / sizeof(line_vertex_t)として算出する。
+ * - callerは、base_alignがsizeof(line_vertex_t)に設定されたVBO Managerを提供しなければならない。
  *
  * @par Reference Counting / Release
  * - 本Pipelineは登録済みResourceのReference Countを保持しない。
@@ -162,8 +155,7 @@ typedef struct aabb_3d aabb_3d_t;
  *         VBO容量、または下位Resourceの使用制限を超過。
  * @retval RESOURCE_PIPELINE_NO_MEMORY CPU Resource等のメモリ確保に失敗。
  * @retval RESOURCE_PIPELINE_RUNTIME_ERROR 下位処理で実行時エラーが発生。
- * @retval RESOURCE_PIPELINE_DATA_CORRUPTED 内部状態の整合性異常、
- *         Allocation Offsetの不整合、またはrollback失敗。
+ * @retval RESOURCE_PIPELINE_DATA_CORRUPTED 内部状態の整合性異常、またはrollback失敗。
  * @retval RESOURCE_PIPELINE_UNDEFINED_ERROR 下位処理で未分類のエラーが発生。
  *
  * @pre vbo_manager_とgeometry_registry_は利用可能であること。
@@ -240,8 +232,7 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(vbo_
  *         VBO容量、または下位Resourceの使用制限を超過。
  * @retval RESOURCE_PIPELINE_NO_MEMORY CPU Resource等のメモリ確保に失敗。
  * @retval RESOURCE_PIPELINE_RUNTIME_ERROR 下位処理で実行時エラーが発生。
- * @retval RESOURCE_PIPELINE_DATA_CORRUPTED 内部状態の整合性異常、
- *         Allocation Offsetの不整合、またはrollback失敗。
+ * @retval RESOURCE_PIPELINE_DATA_CORRUPTED 内部状態の整合性異常、またはrollback失敗。
  * @retval RESOURCE_PIPELINE_UNDEFINED_ERROR 下位処理で未分類のエラーが発生。
  *
  * @pre vbo_manager_とgeometry_registry_は利用可能であること。
