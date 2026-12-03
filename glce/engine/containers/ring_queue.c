@@ -555,7 +555,7 @@ bool ring_queue_is_valid(const ring_queue_t* queue_) {
     if(queue_->capacity != expected_capacity) {
         return false;
     }
-    if(0 != ((uintptr_t)queue_->memory_pool % queue_->element_align)) {
+    if(!uintptr_is_aligned2((uintptr_t)queue_->memory_pool, queue_->element_align)) {
         return false;
     }
 

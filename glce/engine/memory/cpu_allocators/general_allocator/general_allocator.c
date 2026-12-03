@@ -419,7 +419,7 @@ general_allocator_result_t general_allocator_status_get(general_allocator_status
     size_t allocated_block_count = 0;
     size_t free_block_count = 0;
     size_t largest_free_block_size = 0;
-    size_t max_allocation_size = 0;
+    size_t max_allocatable_size = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(out_status_, ret, GENERAL_ALLOCATOR_INVALID_ARGUMENT);
@@ -455,7 +455,7 @@ general_allocator_result_t general_allocator_status_get(general_allocator_status
     allocated_block_count = free_list_allocator_status.allocated_block_count;
     free_block_count = free_list_allocator_status.free_block_count;
     largest_free_block_size = free_list_allocator_status.largest_free_block_size;
-    max_allocation_size = free_list_allocator_status.max_allocation_size;
+    max_allocatable_size = free_list_allocator_status.max_allocatable_size;
 
     // Output.
     out_status_->total_allocated = s_general_allocator.total_allocated;
@@ -467,7 +467,7 @@ general_allocator_result_t general_allocator_status_get(general_allocator_status
     out_status_->free_block_count = free_block_count;
     out_status_->free_block_size = free_block_size;
     out_status_->largest_free_block_size = largest_free_block_size;
-    out_status_->max_allocation_size = max_allocation_size;
+    out_status_->max_allocatable_size = max_allocatable_size;
     out_status_->memory_pool_size = memory_pool_size;
 
     ret = GENERAL_ALLOCATOR_SUCCESS;

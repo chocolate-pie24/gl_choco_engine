@@ -292,7 +292,7 @@ buffer_manager_result_t vbo_manager_write(vbo_manager_t* vbo_manager_, size_t si
     }
 #endif
 
-    if(0 != (size_ % vbo_manager_->config.base_align)) {
+    if(!size_is_aligned(size_, vbo_manager_->config.base_align)) {
         ret = BUFFER_MANAGER_BAD_OPERATION;
         ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=write_size_misaligned, write_size=%zu, base_align=%zu", buffer_manager_result_to_str(ret), size_, vbo_manager_->config.base_align);
         goto cleanup;

@@ -397,6 +397,8 @@ resource_registry_result_t phong_material_registry_acquire(phong_material_regist
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_index = 0;
+    uint16_t tmp_material_id = 0;
+    uint16_t tmp_reference_count = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
@@ -419,19 +421,19 @@ resource_registry_result_t phong_material_registry_acquire(phong_material_regist
         ERROR_MESSAGE("phong_material_registry_acquire(%s) - Provided resource name is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    if(UINT16_MAX < tmp_index) {
+    if(!size_to_u16_checked(tmp_index, &tmp_material_id)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
         ERROR_MESSAGE("phong_material_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-
-    if(registry_->entries[tmp_index].reference_count == UINT16_MAX) {
+    if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
         ERROR_MESSAGE("phong_material_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    registry_->entries[tmp_index].reference_count++;
-    *out_material_id_ = (uint16_t)tmp_index;
+
+    registry_->entries[tmp_index].reference_count = tmp_reference_count;
+    *out_material_id_ = tmp_material_id;
 
     ret = RESOURCE_REGISTRY_SUCCESS;
 

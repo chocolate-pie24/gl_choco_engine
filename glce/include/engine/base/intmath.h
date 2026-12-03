@@ -246,6 +246,21 @@ static inline size_t size_howmany(size_t value_, size_t divisor_) {
     return value_ / divisor_ + (0 != value_ % divisor_ ? 1 : 0);
 }
 
+/**
+ * @brief value_をdivisor_で除算した商を整数へ切り上げる。
+ * @param[in] value_ 被除数。0を許容する。
+ * @param[in] divisor_ 任意の正整数。
+ * @return 切り上げ後の商。
+ * @pre value_ >= 0
+ * @pre divisor_ > 0
+ * @note 本APIは事前条件の検証を行わない。事前条件の成立は呼び出し元の責務とする。
+ * @note 事前条件が成立していれば、演算結果は常にint32_tの表現範囲内に収まる。
+ */
+static inline int32_t i32_howmany(int32_t value_, int32_t divisor_) {
+    // 端数がある場合は商がINT32_MAX未満であるため、1の加算は表現範囲内に収まる。
+    return value_ / divisor_ + (0 != value_ % divisor_ ? 1 : 0);
+}
+
 // ============================================================
 // Alignment Predicate.
 // ============================================================

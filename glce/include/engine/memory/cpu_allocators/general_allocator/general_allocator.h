@@ -109,7 +109,7 @@ typedef struct general_allocator_status {
     size_t free_block_count;
 
     size_t largest_free_block_size;
-    size_t max_allocation_size;
+    size_t max_allocatable_size;        /**< 現在1回のAllocationで要求可能な最大Payload Size */
 
     size_t total_allocated;
     size_t memory_tag_allocated[GENERAL_ALLOCATOR_MEMORY_TAG_MAX];

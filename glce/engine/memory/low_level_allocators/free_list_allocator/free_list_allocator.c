@@ -506,7 +506,7 @@ free_list_allocator_result_t free_list_allocator_status_get(const free_list_allo
     size_t allocated_block_count = 0;
     size_t free_block_count = 0;
     size_t largest_free_block_size = 0;
-    size_t max_allocation_size = 0;
+    size_t max_allocatable_size = 0;
 
     size_t aligned_block_size = 0;
 
@@ -543,8 +543,11 @@ free_list_allocator_result_t free_list_allocator_status_get(const free_list_allo
         block = block->next;
     }
     if(free_block_found) {
-        aligned_block_size = largest_free_block_size - (largest_free_block_size % alignof(max_align_t));
-        max_allocation_size = aligned_block_size - allocator_->payload_offset;
+        // Allocate時にrequired_block_sizeをAlignment境界へ切り上げるため、
+        // 最大Free Block Sizeを切り下げ、payload_offsetを減算することで
+        // 要求可能な最大Allocation Sizeを逆算する。
+        aligned_block_size = size_rounddown2(largest_free_block_size, alignof(max_align_t));
+        max_allocatable_size = aligned_block_size - allocator_->payload_offset;
     }
 
     out_status_->allocated_block_count = allocated_block_count;
@@ -553,7 +556,7 @@ free_list_allocator_result_t free_list_allocator_status_get(const free_list_allo
     out_status_->free_block_count = free_block_count;
     out_status_->free_block_size = free_block_size;
     out_status_->largest_free_block_size = largest_free_block_size;
-    out_status_->max_allocation_size = max_allocation_size;
+    out_status_->max_allocatable_size = max_allocatable_size;
     out_status_->memory_pool_size = memory_pool_size;
 
     ret = FREE_LIST_ALLOCATOR_SUCCESS;

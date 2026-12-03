@@ -210,6 +210,8 @@ resource_registry_result_t font_registry_acquire(font_registry_t* registry_, con
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_index = 0;
+    uint16_t tmp_font_id = 0;
+    uint16_t tmp_reference_count = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
@@ -227,19 +229,19 @@ resource_registry_result_t font_registry_acquire(font_registry_t* registry_, con
         ERROR_MESSAGE("font_registry_acquire(%s) - Provided font atlas asset is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    if(UINT16_MAX < tmp_index) {
+    if(!size_to_u16_checked(tmp_index, &tmp_font_id)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
         ERROR_MESSAGE("font_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-
-    if(registry_->entries[tmp_index].reference_count == UINT16_MAX) {
+    if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
         ERROR_MESSAGE("font_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    registry_->entries[tmp_index].reference_count++;
-    *out_font_id_ = (uint16_t)tmp_index;
+
+    registry_->entries[tmp_index].reference_count = tmp_reference_count;
+    *out_font_id_ = tmp_font_id;
 
     ret = RESOURCE_REGISTRY_SUCCESS;
 

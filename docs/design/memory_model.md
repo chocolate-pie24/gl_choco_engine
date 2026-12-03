@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-11-30
+最終更新: 2026-12-03
 
 ## 1. Purpose
 
@@ -344,13 +344,13 @@ Linear Range AllocatorおよびLinear VBO Managerの使用量取得・Diagnostic
 
 ## 9. Alignment
 
+Alignmentの計算および判定に関する共通整数演算は`engine/base/intmath.h`が提供する。CPU-side Allocatorが扱うAddressと、GPU-side Allocatorが扱う論理Offsetを区別し、それぞれの型およびAlignment契約に適したAPIを使用する。
+
 ### CPU-side alignment
 
 CPU-side Allocatorが返すallocationは、原則として`alignof(max_align_t)`へalignmentする。
 
 個別のcallerが任意alignmentを指定するmodelは採用せず、Memory基盤側で共通のalignment contractを持つ。
-
-alignment calculation等の共通処理は`engine/base/memory_utility`が担当する。
 
 ### GPU-side alignment
 

@@ -662,7 +662,7 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
         goto cleanup;
     }
     // Bit数をByte数へ変換(端数は切り上げ)
-    raw_data_size = bits_per_row / 8 + (0 != bits_per_row % 8 ? 1 : 0);
+    raw_data_size = size_howmany(bits_per_row, 8);
 
     // BMPの各行は4 bytes境界にアラインされる。
     // raw_data_size + 4 - 1がoverflowすることはないためチェック不要

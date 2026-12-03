@@ -993,7 +993,7 @@ bool range_allocator_is_valid(const range_allocator_t* allocator_) {
         if(node->offset != expected_offset) {
             return false;
         }
-        if(0 != (node->offset % allocator_->base_align)) {
+        if(!size_is_aligned(node->offset, allocator_->base_align)) {
             return false;
         }
         if(!size_add_checked(node->block_size, node->offset, &end_offset)) {
@@ -1002,7 +1002,7 @@ bool range_allocator_is_valid(const range_allocator_t* allocator_) {
         if(allocator_->memory_pool_size < end_offset) {
             return false;
         }
-        if(NODE_STATE_ALLOCATED == node->node_state && 0 != (node->block_size % allocator_->base_align)) {
+        if(NODE_STATE_ALLOCATED == node->node_state && !size_is_aligned(node->block_size, allocator_->base_align)) {
             return false;
         }
         if(NULL != node->prev) {
@@ -1166,7 +1166,7 @@ static range_allocator_result_t find_first_fit_node(const range_allocator_t* all
         goto cleanup;
     }
 
-    if(0 == allocation_size_ || 0 != (allocation_size_ % allocator_->base_align)) {
+    if(0 == allocation_size_ || !size_is_aligned(allocation_size_, allocator_->base_align)) {
         ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("find_first_fit_node(%s) - Provided allocation_size_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -1175,7 +1175,7 @@ static range_allocator_result_t find_first_fit_node(const range_allocator_t* all
     node = allocator_->range_list_head;
     while(NULL != node && index < allocator_->max_node_count) {
         if(NODE_STATE_FREE == node->node_state && node->block_size >= allocation_size_) {
-            if(0 != (node->offset % allocator_->base_align)) {
+            if(!size_is_aligned(node->offset, allocator_->base_align)) {
                 ret = RANGE_ALLOCATOR_DATA_CORRUPTED;
                 ERROR_MESSAGE("find_first_fit_node(%s) - Failed to find first-fit free block. reason=free_block_offset_misaligned, allocation_size=%zu, list_position=%zu, node_offset=%zu, node_block_size=%zu, base_align=%zu", result_to_str(ret), allocation_size_, index, node->offset, node->block_size, allocator_->base_align);
                 goto cleanup;
