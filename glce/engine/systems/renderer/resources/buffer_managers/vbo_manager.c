@@ -91,7 +91,7 @@
 #include "engine/systems/renderer/core/renderer_types.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_vbo.h"
+#include "engine/systems/renderer/renderer_backend/renderer_backend_gpu_buffer.h"
 
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_err_utils.h"
@@ -132,7 +132,7 @@ struct vbo_manager {
     renderer_backend_context_t* backend_context;
     vbo_manager_config_t config;            /**< VBO Manager生成時にコピーした設定 */
     range_allocator_t* range_allocator;     /**< VBO内の論理rangeを管理するRange Allocator */
-    renderer_backend_vbo_t* vbo;            /**< 所有するRenderer Backend VBO */
+    renderer_backend_gpu_buffer_t* vbo;            /**< 所有するRenderer Backend VBO */
 };
 
 buffer_manager_result_t vbo_manager_create(renderer_backend_context_t* backend_context_, const vbo_manager_config_t* config_, vbo_manager_t** out_vbo_manager_) {
@@ -144,7 +144,7 @@ buffer_manager_result_t vbo_manager_create(renderer_backend_context_t* backend_c
 
     vbo_manager_t* tmp_vbo_manager = NULL;
     range_allocator_t* tmp_allocator = NULL;
-    renderer_backend_vbo_t* tmp_vbo = NULL;
+    renderer_backend_gpu_buffer_t* tmp_vbo = NULL;
 
     bool vbo_bound = false;
 
@@ -158,7 +158,7 @@ buffer_manager_result_t vbo_manager_create(renderer_backend_context_t* backend_c
         goto cleanup;
     }
 
-    ret_general_allocator = general_allocator_allocate(sizeof(vbo_manager_t), GENERAL_ALLOCATOR_MEMORY_TAG_VERTEX_RESOURCE, (void**)&tmp_vbo_manager);
+    ret_general_allocator = general_allocator_allocate(sizeof(vbo_manager_t), GENERAL_ALLOCATOR_MEMORY_TAG_GPU_BUFFER, (void**)&tmp_vbo_manager);
     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
         ret = buffer_manager_result_convert_general_allocator(ret_general_allocator);
         ERROR_MESSAGE("vbo_manager_create(%s) - general_allocator_allocate failed.", buffer_manager_result_to_str(ret));
@@ -172,32 +172,32 @@ buffer_manager_result_t vbo_manager_create(renderer_backend_context_t* backend_c
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_create(backend_context_, &tmp_vbo);
+    ret_renderer_backend = renderer_backend_gpu_buffer_create(backend_context_, &tmp_vbo);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_vbo_create_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_gpu_buffer_create_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, tmp_vbo);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(backend_context_, tmp_vbo);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_vbo_bind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_gpu_buffer_bind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
         goto cleanup;
     }
     vbo_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_vertex_load(backend_context_, config_->vbo_size, 0, config_->buffer_usage);
+    ret_renderer_backend = renderer_backend_gpu_buffer_load(backend_context_, config_->vbo_size, 0, config_->buffer_usage);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_vbo_vertex_load_failed, vbo_size=%zu, buffer_usage=%d, renderer_result=%d", buffer_manager_result_to_str(ret), config_->vbo_size, (int)config_->buffer_usage, (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_gpu_buffer_load_failed, vbo_size=%zu, buffer_usage=%d, renderer_result=%d", buffer_manager_result_to_str(ret), config_->vbo_size, (int)config_->buffer_usage, (int)ret_renderer_backend);
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_vbo_unbind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_create(%s) - Failed to create VBO Manager. reason=renderer_backend_gpu_buffer_unbind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
         goto cleanup;
     }
     vbo_bound = false;
@@ -227,21 +227,21 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-            ERROR_MESSAGE("vbo_manager_create(%s) - Failed to rollback VBO Manager creation. reason=renderer_backend_vbo_unbind_failed, original_result=%s, renderer_result=%d", buffer_manager_result_to_str(BUFFER_MANAGER_DATA_CORRUPTED), buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
+            ERROR_MESSAGE("vbo_manager_create(%s) - Failed to rollback VBO Manager creation. reason=renderer_backend_gpu_buffer_unbind_failed, original_result=%s, renderer_result=%d", buffer_manager_result_to_str(BUFFER_MANAGER_DATA_CORRUPTED), buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
             ret = BUFFER_MANAGER_DATA_CORRUPTED;
             return ret;
         }
     }
     if(NULL != tmp_vbo) {
-        renderer_backend_vbo_destroy(backend_context_, &tmp_vbo);
+        renderer_backend_gpu_buffer_destroy(backend_context_, &tmp_vbo);
     }
     if(NULL != tmp_allocator) {
         range_allocator_destroy(&tmp_allocator);
     }
     if(NULL != tmp_vbo_manager) {
-        general_allocator_free((void**)&tmp_vbo_manager, GENERAL_ALLOCATOR_MEMORY_TAG_VERTEX_RESOURCE);
+        general_allocator_free((void**)&tmp_vbo_manager, GENERAL_ALLOCATOR_MEMORY_TAG_GPU_BUFFER);
     }
     return ret;
 }
@@ -259,10 +259,10 @@ void vbo_manager_destroy(vbo_manager_t** vbo_manager_) {
         return;
     }
 #endif
-    renderer_backend_vbo_destroy((*vbo_manager_)->backend_context, &(*vbo_manager_)->vbo);
+    renderer_backend_gpu_buffer_destroy((*vbo_manager_)->backend_context, &(*vbo_manager_)->vbo);
     range_allocator_destroy(&(*vbo_manager_)->range_allocator);
 
-    general_allocator_free((void**)vbo_manager_, GENERAL_ALLOCATOR_MEMORY_TAG_VERTEX_RESOURCE);
+    general_allocator_free((void**)vbo_manager_, GENERAL_ALLOCATOR_MEMORY_TAG_GPU_BUFFER);
 }
 
 buffer_manager_result_t vbo_manager_write(vbo_manager_t* vbo_manager_, size_t size_, const void* write_data_, range_allocation_t* out_allocation_handle_) {
@@ -306,25 +306,25 @@ buffer_manager_result_t vbo_manager_write(vbo_manager_t* vbo_manager_, size_t si
     }
     allocate_success = true;
 
-    ret_renderer_backend = renderer_backend_vbo_bind(vbo_manager_->backend_context, vbo_manager_->vbo);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(vbo_manager_->backend_context, vbo_manager_->vbo);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=renderer_backend_vbo_bind_failed, allocation_offset=%zu, allocation_size=%zu, renderer_result=%d", buffer_manager_result_to_str(ret), tmp_allocation.offset, tmp_allocation.allocated_size, (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=renderer_backend_gpu_buffer_bind_failed, allocation_offset=%zu, allocation_size=%zu, renderer_result=%d", buffer_manager_result_to_str(ret), tmp_allocation.offset, tmp_allocation.allocated_size, (int)ret_renderer_backend);
         goto cleanup;
     }
     vbo_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_vertex_subload(vbo_manager_->backend_context, tmp_allocation.offset, size_, write_data_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_subload(vbo_manager_->backend_context, tmp_allocation.offset, size_, write_data_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=renderer_backend_vbo_vertex_subload_failed, write_offset=%zu, write_size=%zu, renderer_result=%d", buffer_manager_result_to_str(ret), tmp_allocation.offset, size_, (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=renderer_backend_gpu_buffer_subload_failed, write_offset=%zu, write_size=%zu, renderer_result=%d", buffer_manager_result_to_str(ret), tmp_allocation.offset, size_, (int)ret_renderer_backend);
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(vbo_manager_->backend_context);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(vbo_manager_->backend_context);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=renderer_backend_vbo_unbind_failed, allocation_offset=%zu, allocation_size=%zu, renderer_result=%d", buffer_manager_result_to_str(ret), tmp_allocation.offset, tmp_allocation.allocated_size, (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_write(%s) - Failed to write vertex data. reason=renderer_backend_gpu_buffer_unbind_failed, allocation_offset=%zu, allocation_size=%zu, renderer_result=%d", buffer_manager_result_to_str(ret), tmp_allocation.offset, tmp_allocation.allocated_size, (int)ret_renderer_backend);
         goto cleanup;
     }
     vbo_bound = false;
@@ -356,9 +356,9 @@ cleanup:
     }
     if(vbo_bound) {
         // backend_context_の内部状態破損がなければ成功するはず。失敗はDATA_CORRUPTEDとする
-        ret_renderer_backend = renderer_backend_vbo_unbind(vbo_manager_->backend_context);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(vbo_manager_->backend_context);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-            ERROR_MESSAGE("vbo_manager_write(%s) - Failed to rollback vertex data write. reason=renderer_backend_vbo_unbind_failed, previous_result=%s, allocation_offset=%zu, allocation_size=%zu, renderer_result=%d", buffer_manager_result_to_str(BUFFER_MANAGER_DATA_CORRUPTED), buffer_manager_result_to_str(ret), tmp_allocation.offset, tmp_allocation.allocated_size, (int)ret_renderer_backend);
+            ERROR_MESSAGE("vbo_manager_write(%s) - Failed to rollback vertex data write. reason=renderer_backend_gpu_buffer_unbind_failed, previous_result=%s, allocation_offset=%zu, allocation_size=%zu, renderer_result=%d", buffer_manager_result_to_str(BUFFER_MANAGER_DATA_CORRUPTED), buffer_manager_result_to_str(ret), tmp_allocation.offset, tmp_allocation.allocated_size, (int)ret_renderer_backend);
             ret = BUFFER_MANAGER_DATA_CORRUPTED;
             return ret;
         }
@@ -425,10 +425,10 @@ buffer_manager_result_t vbo_manager_bind(vbo_manager_t* vbo_manager_) {
     }
 #endif
 
-    ret_renderer_backend = renderer_backend_vbo_bind(vbo_manager_->backend_context, vbo_manager_->vbo);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(vbo_manager_->backend_context, vbo_manager_->vbo);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_bind(%s) - Failed to bind vertex buffer. reason=renderer_backend_vbo_bind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_bind(%s) - Failed to bind vertex buffer. reason=renderer_backend_gpu_buffer_bind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
         goto cleanup;
     }
 
@@ -452,10 +452,10 @@ buffer_manager_result_t vbo_manager_unbind(const vbo_manager_t* vbo_manager_) {
     }
 #endif
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(vbo_manager_->backend_context);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(vbo_manager_->backend_context);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = buffer_manager_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("vbo_manager_unbind(%s) - Failed to unbind vertex buffer. reason=renderer_backend_vbo_unbind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
+        ERROR_MESSAGE("vbo_manager_unbind(%s) - Failed to unbind vertex buffer. reason=renderer_backend_gpu_buffer_unbind_failed, renderer_result=%d", buffer_manager_result_to_str(ret), (int)ret_renderer_backend);
         goto cleanup;
     }
 
@@ -465,7 +465,7 @@ cleanup:
     return ret;
 }
 
-const renderer_backend_vbo_t* vbo_manager_vbo_get(const vbo_manager_t* vbo_manager_) {
+const renderer_backend_gpu_buffer_t* vbo_manager_vbo_get(const vbo_manager_t* vbo_manager_) {
     if(NULL == vbo_manager_) {
         return NULL;
     }
@@ -524,7 +524,7 @@ bool vbo_manager_is_valid(const vbo_manager_t* vbo_manager_) {
         return false;
     }
 
-    if(!renderer_backend_vbo_is_valid(
+    if(!renderer_backend_gpu_buffer_is_valid(
         vbo_manager_->backend_context,
         vbo_manager_->vbo)) {
         return false;

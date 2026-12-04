@@ -21,7 +21,7 @@
 #include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_backend.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_shader.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_vao.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_vbo.h"
+#include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_gpu_buffer.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_texture.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_concretes/gl33/gl33_frame_operations.h"
 
@@ -30,7 +30,7 @@
 static void backend_api_initialize(void);
 static const renderer_shader_vtable_t* shader_vtable_get(void);
 static const renderer_vao_vtable_t* vao_vtable_get(void);
-static const renderer_vbo_vtable_t* vbo_vtable_get(void);
+static const renderer_gpu_buffer_vtable_t* gpu_buffer_vtable_get(void);
 static const renderer_texture_vtable_t* texture_vtable_get(void);
 static const renderer_frame_operations_vtable_t* frame_operations_vtable_get(void);
 
@@ -72,12 +72,12 @@ renderer_backend_result_t renderer_backend_create(subsystem_allocator_t* allocat
         goto cleanup;
     }
 
-    // vboバックエンドメモリ確保+初期化
-    tmp_backend_context->vbo_vtable = vbo_vtable_get();
-    if(NULL == tmp_backend_context->vbo_vtable) {
+    // GPU Buffer vtableの設定
+    tmp_backend_context->gpu_buffer_vtable = gpu_buffer_vtable_get();
+    if(NULL == tmp_backend_context->gpu_buffer_vtable) {
         // ここは引数チェックが事前にされているので通らないため、カバレッジは100にならないが、許容
         ret = RENDERER_BACKEND_RUNTIME_ERROR;
-        ERROR_MESSAGE("renderer_backend_create(%s) - Failed to get vbo vtable.", renderer_backend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_backend_create(%s) - Failed to get gpu_buffer vtable.", renderer_backend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -131,7 +131,7 @@ bool renderer_backend_is_valid(const renderer_backend_context_t* backend_context
     if(NULL == vao_vtable_get() || backend_context_->vao_vtable != vao_vtable_get()) {
         return false;
     }
-    if(NULL == vbo_vtable_get() || backend_context_->vbo_vtable != vbo_vtable_get()) {
+    if(NULL == gpu_buffer_vtable_get() || backend_context_->gpu_buffer_vtable != gpu_buffer_vtable_get()) {
         return false;
     }
     if(NULL == texture_vtable_get() || backend_context_->texture_vtable != texture_vtable_get()) {
@@ -166,9 +166,9 @@ static const renderer_vao_vtable_t* vao_vtable_get(void) {
 #endif
 }
 
-static const renderer_vbo_vtable_t* vbo_vtable_get(void) {
+static const renderer_gpu_buffer_vtable_t* gpu_buffer_vtable_get(void) {
 #if defined(GLCE_BUILD_GRAPHICS_API_GL33)
-    return gl33_vbo_vtable_get();
+    return gl33_gpu_buffer_vtable_get();
 #else
     return NULL;
 #endif

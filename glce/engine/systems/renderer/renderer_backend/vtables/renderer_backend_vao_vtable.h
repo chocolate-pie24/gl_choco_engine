@@ -110,7 +110,7 @@ typedef struct renderer_vao_vtable {
     /**
      * @brief 現在bind中のVAOに対して、VAOアトリビュート設定を行う
      *
-     * @warning 呼び出し側は、本APIを呼ぶ前に設定対象VAOと参照元VBOをbindしておく必要がある
+     * @warning 呼び出し前に設定対象VAOと、Vertex Bufferとして利用するGPU Bufferを対応するTargetにBindしておくこと。
      *
      * @param[in] layout_ 設定対象変数のlayoutロケーション番号
      * @param[in] size_ 頂点属性のコンポーネントの数

@@ -15,7 +15,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 
-typedef struct renderer_backend_vbo renderer_backend_vbo_t;
+typedef struct renderer_backend_gpu_buffer renderer_backend_gpu_buffer_t;
 
 typedef struct linear_vbo_manager_config {
     size_t vbo_size;                /**< GPU側VBOおよび論理memory poolの総サイズ(byte) */
@@ -40,7 +40,7 @@ buffer_manager_result_t linear_vbo_manager_bind(linear_vbo_manager_t* vbo_manage
 
 buffer_manager_result_t linear_vbo_manager_unbind(const linear_vbo_manager_t* vbo_manager_);
 
-const renderer_backend_vbo_t* linear_vbo_manager_vbo_get(const linear_vbo_manager_t* vbo_manager_);
+const renderer_backend_gpu_buffer_t* linear_vbo_manager_vbo_get(const linear_vbo_manager_t* vbo_manager_);
 
 bool linear_vbo_manager_config_is_valid(const linear_vbo_manager_config_t* config_);
 

@@ -28,7 +28,7 @@
 #include "engine/systems/renderer/renderer_backend/renderer_backend_context.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_frame_operations.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_vao.h"
-#include "engine/systems/renderer/renderer_backend/renderer_backend_vbo.h"
+#include "engine/systems/renderer/renderer_backend/renderer_backend_gpu_buffer.h"
 
 #include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
 #include "engine/systems/renderer/resources/geometries/ui_text_mesh_geometry.h"
@@ -139,23 +139,23 @@ struct renderer_frontend {
 
 static renderer_frontend_result_t line_mesh_render_resource_create(subsystem_allocator_t* allocator_, const line_mesh_resource_config_t *config_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, line_mesh_render_resource_t** out_render_resource_);
 static void line_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, line_mesh_render_resource_t* render_resource_);
-static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_);
+static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_);
 
 static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_allocator_t* allocator_, const point_mesh_resource_config_t *config_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, point_mesh_render_resource_t** out_render_resource_);
 static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, point_mesh_render_resource_t* render_resource_);
-static renderer_frontend_result_t point_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_);
+static renderer_frontend_result_t point_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_);
 
 static renderer_frontend_result_t ui_mesh_render_resource_create(subsystem_allocator_t* allocator_, const ui_mesh_resource_config_t *config_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, ui_mesh_render_resource_t** out_render_resource_);
 static void ui_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, ui_mesh_render_resource_t* render_resource_);
-static renderer_frontend_result_t ui_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_);
+static renderer_frontend_result_t ui_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_);
 
 static renderer_frontend_result_t untextured_mesh_render_resource_create(subsystem_allocator_t* allocator_, const untextured_mesh_resource_config_t *config_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, untextured_mesh_render_resource_t** out_render_resource_);
 static void untextured_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, untextured_mesh_render_resource_t* render_resource_);
-static renderer_frontend_result_t untextured_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_);
+static renderer_frontend_result_t untextured_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_);
 
 static renderer_frontend_result_t ui_text_mesh_render_resource_create(subsystem_allocator_t* allocator_, const ui_text_mesh_resource_config_t *config_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, ui_text_mesh_render_resource_t** out_render_resource_);
 static void ui_text_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, ui_text_mesh_render_resource_t* render_resource_);
-static renderer_frontend_result_t ui_text_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_);
+static renderer_frontend_result_t ui_text_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_);
 
 // Validators.
 static bool line_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const line_mesh_render_resource_t* render_resource_);
@@ -1928,7 +1928,7 @@ static void line_mesh_render_resource_deinitialize(renderer_backend_context_t* b
     }
 }
 
-static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_) {
+static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     renderer_frontend_result_t ret_cleanup = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -1950,7 +1950,7 @@ static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer
     }
     vao_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, vbo_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(backend_context_, vbo_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("line_mesh_shader_attribute_initialize(%s) - Failed to bind vertex buffer.",renderer_frontend_result_to_str(ret));
@@ -1972,7 +1972,7 @@ static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
         ERROR_MESSAGE("line_mesh_shader_attribute_initialize(%s) - Failed to unbind vertex buffer.",renderer_frontend_result_to_str(ret));
@@ -1995,7 +1995,7 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
             ret_cleanup = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
             ERROR_MESSAGE("line_mesh_shader_attribute_initialize failed. %s", renderer_frontend_result_to_str(ret_cleanup));
@@ -2175,7 +2175,7 @@ static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* 
     }
 }
 
-static renderer_frontend_result_t point_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_) {
+static renderer_frontend_result_t point_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     renderer_frontend_result_t ret_cleanup = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -2196,7 +2196,7 @@ static renderer_frontend_result_t point_mesh_shader_attribute_initialize(rendere
     }
     vao_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, vbo_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(backend_context_, vbo_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("point_mesh_shader_attribute_initialize(%s) - Failed to bind vertex buffer.", renderer_frontend_result_to_str(ret));
@@ -2218,7 +2218,7 @@ static renderer_frontend_result_t point_mesh_shader_attribute_initialize(rendere
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
         ERROR_MESSAGE("point_mesh_shader_attribute_initialize(%s) - Failed to unbind vertex buffer.", renderer_frontend_result_to_str(ret));
@@ -2241,7 +2241,7 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
             ret_cleanup = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
             ERROR_MESSAGE("point_mesh_shader_attribute_initialize failed. %s", renderer_frontend_result_to_str(ret_cleanup));
@@ -2438,7 +2438,7 @@ static void ui_mesh_render_resource_deinitialize(renderer_backend_context_t* bac
     }
 }
 
-static renderer_frontend_result_t ui_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_) {
+static renderer_frontend_result_t ui_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     renderer_frontend_result_t ret_cleanup = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -2459,7 +2459,7 @@ static renderer_frontend_result_t ui_mesh_shader_attribute_initialize(renderer_b
     }
     vao_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, vbo_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(backend_context_, vbo_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("ui_mesh_shader_attribute_initialize(%s) - Failed to bind vertex buffer.", renderer_frontend_result_to_str(ret));
@@ -2481,7 +2481,7 @@ static renderer_frontend_result_t ui_mesh_shader_attribute_initialize(renderer_b
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
         ERROR_MESSAGE("ui_mesh_shader_attribute_initialize(%s) - Failed to unbind vertex buffer.", renderer_frontend_result_to_str(ret));
@@ -2504,7 +2504,7 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
             ret_cleanup = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
             ERROR_MESSAGE("ui_mesh_shader_attribute_initialize failed. %s", renderer_frontend_result_to_str(ret_cleanup));
@@ -2701,7 +2701,7 @@ static void untextured_mesh_render_resource_deinitialize(renderer_backend_contex
     }
 }
 
-static renderer_frontend_result_t untextured_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_) {
+static renderer_frontend_result_t untextured_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     renderer_frontend_result_t ret_cleanup = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -2722,7 +2722,7 @@ static renderer_frontend_result_t untextured_mesh_shader_attribute_initialize(re
     }
     vao_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, vbo_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(backend_context_, vbo_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("untextured_mesh_shader_attribute_initialize(%s) - Failed to bind vertex buffer.",renderer_frontend_result_to_str(ret));
@@ -2747,7 +2747,7 @@ static renderer_frontend_result_t untextured_mesh_shader_attribute_initialize(re
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("untextured_mesh_shader_attribute_initialize(%s) - Failed to unbind vertex buffer.",renderer_frontend_result_to_str(ret));
@@ -2770,7 +2770,7 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
             ret_cleanup = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
             ERROR_MESSAGE("untextured_mesh_shader_attribute_initialize failed. %s", renderer_frontend_result_to_str(ret_cleanup));
@@ -2950,7 +2950,7 @@ static void ui_text_mesh_render_resource_deinitialize(renderer_backend_context_t
     }
 }
 
-static renderer_frontend_result_t ui_text_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_vbo_t* vbo_) {
+static renderer_frontend_result_t ui_text_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, const renderer_backend_gpu_buffer_t* vbo_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     renderer_frontend_result_t ret_cleanup = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -2971,7 +2971,7 @@ static renderer_frontend_result_t ui_text_mesh_shader_attribute_initialize(rende
     }
     vao_bound = true;
 
-    ret_renderer_backend = renderer_backend_vbo_bind(backend_context_, vbo_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_bind(backend_context_, vbo_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("ui_text_mesh_shader_attribute_initialize(%s) - Failed to bind vertex buffer.", renderer_frontend_result_to_str(ret));
@@ -2993,7 +2993,7 @@ static renderer_frontend_result_t ui_text_mesh_shader_attribute_initialize(rende
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+    ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
         ERROR_MESSAGE("ui_text_mesh_shader_attribute_initialize(%s) - Failed to unbind vertex buffer.", renderer_frontend_result_to_str(ret));
@@ -3016,7 +3016,7 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_renderer_backend = renderer_backend_vbo_unbind(backend_context_);
+        ret_renderer_backend = renderer_backend_gpu_buffer_unbind(backend_context_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
             ret_cleanup = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
             ERROR_MESSAGE("ui_text_mesh_shader_attribute_initialize failed. %s", renderer_frontend_result_to_str(ret_cleanup));

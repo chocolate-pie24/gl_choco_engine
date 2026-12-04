@@ -12,7 +12,7 @@ extern "C" {
 
 typedef struct renderer_shader_vtable renderer_shader_vtable_t;
 typedef struct renderer_vao_vtable renderer_vao_vtable_t;
-typedef struct renderer_vbo_vtable renderer_vbo_vtable_t;
+typedef struct renderer_gpu_buffer_vtable renderer_gpu_buffer_vtable_t;
 typedef struct renderer_texture_vtable renderer_texture_vtable_t;
 typedef struct renderer_frame_operations_vtable renderer_frame_operations_vtable_t;
 
@@ -23,7 +23,7 @@ typedef struct renderer_frame_operations_vtable renderer_frame_operations_vtable
 struct renderer_backend_context {
     const renderer_shader_vtable_t* shader_vtable;      /**< シェーダー機能提供vtable */
     const renderer_vao_vtable_t* vao_vtable;            /**< VAO機能提供vtable */
-    const renderer_vbo_vtable_t* vbo_vtable;            /**< VBO機能提供vtable */
+    const renderer_gpu_buffer_vtable_t* gpu_buffer_vtable;            /**< GPU Buffer機能提供vtable */
     const renderer_texture_vtable_t* texture_vtable;    /**< Texture機能提供vtable */
     const renderer_frame_operations_vtable_t* frame_operations_vtable;
 };

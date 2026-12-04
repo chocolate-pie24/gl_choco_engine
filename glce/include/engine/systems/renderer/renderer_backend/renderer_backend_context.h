@@ -35,7 +35,7 @@ typedef struct subsystem_allocator subsystem_allocator_t;
  *
  * - Shader vtable
  * - VAO vtable
- * - VBO vtable
+ * - GPU Buffer vtable
  * - Texture vtable
  *
  * 現在の実装ではOpenGL 3.3に対応するvtableを使用する。
@@ -77,7 +77,7 @@ renderer_backend_result_t renderer_backend_create(subsystem_allocator_t* allocat
  * @note backend_context_がNULLの場合も何も行わない。
  *
  * @note 本関数はBackend Contextが保持するvtableを変更しない。
- * また、Shader、VAO、VBO、TextureのGPUリソースも破棄しない。
+ * また、Shader、VAO、GPU Buffer、TextureのGPUリソースも破棄しない。
  *
  * @param[in,out] backend_context_ 終了対象のRenderer Backend Context
  */
@@ -94,7 +94,7 @@ void renderer_backend_deinitialize(renderer_backend_context_t* backend_context_)
  *
  * - Shader vtable
  * - VAO vtable
- * - VBO vtable
+ * - GPU Buffer vtable
  * - Texture vtable
  *
  * 各vtableの取得結果がNULLではないこと、

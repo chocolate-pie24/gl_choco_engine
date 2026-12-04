@@ -94,7 +94,7 @@ typedef enum {
     GENERAL_ALLOCATOR_MEMORY_TAG_MATERIAL,          /**< MaterialおよびMaterial固有のResource */
     GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE,           /**< CPU/GPU Texture管理Resource、Texture Loader */
     GENERAL_ALLOCATOR_MEMORY_TAG_SHADER,            /**< Shader Resource、Compile/Link関連 */
-    GENERAL_ALLOCATOR_MEMORY_TAG_VERTEX_RESOURCE,   /**< VBO Manager、VBO、VAO管理情報 */
+    GENERAL_ALLOCATOR_MEMORY_TAG_GPU_BUFFER,        /**< VBO Manager、VBO、EBO、VAO管理情報 */
     GENERAL_ALLOCATOR_MEMORY_TAG_RENDER_PACKET,     /**< Render Packet関連 */
     GENERAL_ALLOCATOR_MEMORY_TAG_MAX,               /**< メモリタグカウント用max値 */
 } general_allocator_memory_tag_t;

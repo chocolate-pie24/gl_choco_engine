@@ -46,7 +46,7 @@ static const char* const s_memory_tag_geometry = "GEOMETRY";
 static const char* const s_memory_tag_material = "MATERIAL";
 static const char* const s_memory_tag_texture = "TEXTURE";
 static const char* const s_memory_tag_shader = "SHADER";
-static const char* const s_memory_tag_vertex_resource = "VERTEX_RESOURCE";
+static const char* const s_memory_tag_gpu_buffer = "GPU_BUFFER";
 static const char* const s_memory_tag_render_packet = "RENDER_PACKET";
 static const char* const s_memory_tag_undefined = "UNDEFINED";
 
@@ -507,8 +507,8 @@ const char* general_allocator_memory_tag_to_str(general_allocator_memory_tag_t m
         return s_memory_tag_texture;
     case GENERAL_ALLOCATOR_MEMORY_TAG_SHADER:
         return s_memory_tag_shader;
-    case GENERAL_ALLOCATOR_MEMORY_TAG_VERTEX_RESOURCE:
-        return s_memory_tag_vertex_resource;
+    case GENERAL_ALLOCATOR_MEMORY_TAG_GPU_BUFFER:
+        return s_memory_tag_gpu_buffer;
     case GENERAL_ALLOCATOR_MEMORY_TAG_RENDER_PACKET:
         return s_memory_tag_render_packet;
     case GENERAL_ALLOCATOR_MEMORY_TAG_MAX:
