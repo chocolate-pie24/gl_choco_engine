@@ -30,12 +30,12 @@ extern "C" {
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
-typedef renderer_backend_result_t (*pfn_gpu_buffer_create)(renderer_backend_gpu_buffer_t** out_gpu_buffer_); /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_createの前方宣言 */
-typedef void                      (*pfn_gpu_buffer_destroy)(renderer_backend_gpu_buffer_t** gpu_buffer_); /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_destroyの前方宣言 */
-typedef renderer_backend_result_t (*pfn_gpu_buffer_bind)(const renderer_backend_gpu_buffer_t* gpu_buffer_);   /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_bindの前方宣言 */
-typedef renderer_backend_result_t (*pfn_gpu_buffer_unbind)(void);    /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_unbindの前方宣言 */
-typedef renderer_backend_result_t (*pfn_gpu_buffer_load)(size_t load_size_, const void* load_data_, buffer_usage_t usage_); /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_loadの前方宣言 */
-typedef renderer_backend_result_t (*pfn_gpu_buffer_subload)(size_t offset_, size_t size_, const void* load_data_);  /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_subloadの前方宣言 */
+typedef renderer_backend_result_t (*pfn_gpu_buffer_create)(renderer_backend_gpu_buffer_t** out_gpu_buffer_);                                /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_createの前方宣言 */
+typedef void                      (*pfn_gpu_buffer_destroy)(renderer_backend_gpu_buffer_t** gpu_buffer_);                                   /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_destroyの前方宣言 */
+typedef renderer_backend_result_t (*pfn_gpu_buffer_bind)(const renderer_backend_gpu_buffer_t* gpu_buffer_, gpu_buffer_target_t target_);    /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_bindの前方宣言 */
+typedef renderer_backend_result_t (*pfn_gpu_buffer_unbind)(gpu_buffer_target_t target_);                                                    /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_unbindの前方宣言 */
+typedef renderer_backend_result_t (*pfn_gpu_buffer_load)(size_t load_size_, const void* load_data_, buffer_usage_t usage_);                 /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_loadの前方宣言 */
+typedef renderer_backend_result_t (*pfn_gpu_buffer_subload)(size_t offset_, size_t size_, const void* load_data_);                          /**< renderer_gpu_buffer_vtableが保持するgpu_buffer_subloadの前方宣言 */
 typedef bool                      (*pfn_gpu_buffer_is_valid)(const renderer_backend_gpu_buffer_t* gpu_buffer_);
 
 /**
@@ -69,8 +69,9 @@ typedef struct renderer_gpu_buffer_vtable {
      * @brief GPU Bufferをbindする
      *
      * @param[in] gpu_buffer_ bind対象gpu_buffer
+     * @param[in] target_ bind対象GPU Buffer種別
      *
-     * @retval RENDERER_BACKEND_INVALID_ARGUMENT gpu_buffer_ == NULL
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT gpu_buffer_ == NULLまたはtarget_が無効
      * @retval RENDERER_BACKEND_BAD_OPERATION 未初期化のgpu_buffer_が渡された
      * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
      */
@@ -81,6 +82,9 @@ typedef struct renderer_gpu_buffer_vtable {
      *
      * @note 特定のGPU Bufferを指定してunbindするAPIではなく、指定されたBuffer TargetのBindingを解除するAPIである。
      *
+     * @param[in] target_ bind対象GPU Buffer種別
+     *
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT target_が無効
      * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
      */
     pfn_gpu_buffer_unbind gpu_buffer_unbind;

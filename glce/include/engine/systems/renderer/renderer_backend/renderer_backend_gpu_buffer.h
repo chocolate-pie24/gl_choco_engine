@@ -117,15 +117,17 @@ void renderer_backend_gpu_buffer_destroy(renderer_backend_context_t* backend_con
  *
  * @param[in] backend_context_ bind用vtable保有構造体インスタンスへのポインタ
  * @param[in] gpu_buffer_ bind対象GPU Bufferハンドル構造体インスタンスへのポインタ
+ * @param[in] target_ 対象GPU Buffer種別
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
  * - backend_context_ == NULL
  * - gpu_buffer_ == NULL
+ * - target_が無効
  * @retval RENDERER_BACKEND_BAD_OPERATION GPU Buffer Handleが0である
  * @retval RENDERER_BACKEND_DATA_CORRUPTED GPU Buffer vtableが設定されていない
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-renderer_backend_result_t renderer_backend_gpu_buffer_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_gpu_buffer_t* gpu_buffer_);
+renderer_backend_result_t renderer_backend_gpu_buffer_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_gpu_buffer_t* gpu_buffer_, gpu_buffer_target_t target_);
 
 /**
  * @brief GPU Bufferをunbindする
@@ -133,12 +135,13 @@ renderer_backend_result_t renderer_backend_gpu_buffer_bind(const renderer_backen
  * @note 特定のGPU Bufferを指定してunbindするAPIではなく、指定されたBuffer TargetのBindingを解除するAPIである。
  *
  * @param[in] backend_context_ unbind用vtable保有構造体インスタンスへのポインタ
+ * @param[in] target_ 対象GPU Buffer種別
  *
- * @retval RENDERER_BACKEND_INVALID_ARGUMENT backend_context_ == NULL
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT backend_context_ == NULLまたはtaret_が無効
  * @retval RENDERER_BACKEND_DATA_CORRUPTED GPU Buffer vtableが設定されていない
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-renderer_backend_result_t renderer_backend_gpu_buffer_unbind(const renderer_backend_context_t* backend_context_);
+renderer_backend_result_t renderer_backend_gpu_buffer_unbind(const renderer_backend_context_t* backend_context_, gpu_buffer_target_t target_);
 
 /**
  * @brief Bind中のGPU BufferにBuffer領域を確保し、必要に応じてデータを転送する

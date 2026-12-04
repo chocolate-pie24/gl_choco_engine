@@ -50,10 +50,12 @@ struct renderer_backend_gpu_buffer {
 
 static renderer_backend_result_t gl33_gpu_buffer_create(renderer_backend_gpu_buffer_t** out_gpu_buffer_);
 static void gl33_gpu_buffer_destroy(renderer_backend_gpu_buffer_t** gpu_buffer_);
-static renderer_backend_result_t gl33_gpu_buffer_bind(const renderer_backend_gpu_buffer_t* gpu_buffer_);
-static renderer_backend_result_t gl33_gpu_buffer_unbind(void);
+static renderer_backend_result_t gl33_gpu_buffer_bind(const renderer_backend_gpu_buffer_t* gpu_buffer_, gpu_buffer_target_t target_);
+static renderer_backend_result_t gl33_gpu_buffer_unbind(gpu_buffer_target_t target_);
 static renderer_backend_result_t gl33_gpu_buffer_load(size_t load_size_, const void* load_data_, buffer_usage_t usage_);
 static renderer_backend_result_t gl33_gpu_buffer_subload(size_t offset_, size_t size_, const void* load_data_);
+
+static bool resolve_buffer_target(gpu_buffer_target_t target_, GLenum* out_target_);
 
 static void mock_glGenBuffers(GLsizei n_, GLuint* buffer_);
 static void mock_glBindBuffer(GLenum target_, GLuint buffer_);
@@ -144,13 +146,16 @@ cleanup:
  * @note 当面はglGetErrorをAPI個別に実行するつもりはないので成功するが、将来的に個別にエラー処理を行う可能性を考慮し、返り値をエラーコードにする
  *
  * @param[in] gpu_buffer_ bind対象gpu_buffer
+ * @param[in] target_ bind対象GPU Buffer種別
  *
- * @retval RENDERER_BACKEND_INVALID_ARGUMENT gpu_buffer_ == NULL
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT gpu_buffer_ == NULLまたはtarget_が無効
  * @retval RENDERER_BACKEND_BAD_OPERATION 未初期化のgpu_buffer_が渡された
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-static renderer_backend_result_t gl33_gpu_buffer_bind(const renderer_backend_gpu_buffer_t* gpu_buffer_) {
+static renderer_backend_result_t gl33_gpu_buffer_bind(const renderer_backend_gpu_buffer_t* gpu_buffer_, gpu_buffer_target_t target_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+
+    GLenum gl_target = GL_NONE;
 
     IF_ARG_NULL_GOTO_CLEANUP(gpu_buffer_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
     if(0 == gpu_buffer_->gpu_buffer_handle) {
@@ -159,7 +164,13 @@ static renderer_backend_result_t gl33_gpu_buffer_bind(const renderer_backend_gpu
         goto cleanup;
     }
 
-    mock_glBindBuffer(GL_ARRAY_BUFFER, gpu_buffer_->gpu_buffer_handle);
+    if(!resolve_buffer_target(target_, &gl_target)) {
+        ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("gl33_gpu_buffer_bind(%s) - Provided target_ is not valid.", renderer_backend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    mock_glBindBuffer(gl_target, gpu_buffer_->gpu_buffer_handle);
 
     ret = RENDERER_BACKEND_SUCCESS;
 
@@ -170,15 +181,27 @@ cleanup:
 /**
  * @brief GPU Buffer unbind処理
  *
+ * @param[in] target_ bind対象GPU Buffer種別
+ *
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT target_が無効
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-static renderer_backend_result_t gl33_gpu_buffer_unbind(void) {
+static renderer_backend_result_t gl33_gpu_buffer_unbind(gpu_buffer_target_t target_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
-    mock_glBindBuffer(GL_ARRAY_BUFFER, 0);
+    GLenum gl_target = GL_NONE;
+
+    if(!resolve_buffer_target(target_, &gl_target)) {
+        ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("gl33_gpu_buffer_unbind(%s) - Provided target_ is not valid.", renderer_backend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    mock_glBindBuffer(gl_target, 0);
 
     ret = RENDERER_BACKEND_SUCCESS;
 
+cleanup:
     return ret;
 }
 
@@ -207,10 +230,10 @@ static renderer_backend_result_t gl33_gpu_buffer_load(size_t load_size_, const v
 
     switch(usage_) {
     case BUFFER_USAGE_STATIC:
-        mock_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)load_size_, load_data_, GL_STATIC_DRAW);
+        mock_glBufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)load_size_, load_data_, GL_STATIC_DRAW);
         break;
     case BUFFER_USAGE_DYNAMIC:
-        mock_glBufferData(GL_ARRAY_BUFFER, (GLsizeiptr)load_size_, load_data_, GL_DYNAMIC_DRAW);
+        mock_glBufferData(GL_COPY_WRITE_BUFFER, (GLsizeiptr)load_size_, load_data_, GL_DYNAMIC_DRAW);
         break;
     default:
         ERROR_MESSAGE("gl33_gpu_buffer_load(%s) - Provided usage_ is not valid.", renderer_backend_result_to_str(RENDERER_BACKEND_RUNTIME_ERROR));
@@ -248,12 +271,31 @@ static renderer_backend_result_t gl33_gpu_buffer_subload(size_t offset_, size_t 
         goto cleanup;
     }
 
-    mock_glBufferSubData(GL_ARRAY_BUFFER, (GLintptr)offset_, (GLsizeiptr)size_, load_data_);
+    mock_glBufferSubData(GL_COPY_WRITE_BUFFER, (GLintptr)offset_, (GLsizeiptr)size_, load_data_);
 
     ret = RENDERER_BACKEND_SUCCESS;
 
 cleanup:
     return ret;
+}
+
+static bool resolve_buffer_target(gpu_buffer_target_t target_, GLenum* out_target_) {
+    if(NULL == out_target_) {
+        return false;
+    }
+    switch(target_) {
+    case GPU_BUFFER_TARGET_INDEX:
+        *out_target_ = GL_ELEMENT_ARRAY_BUFFER;
+        return true;
+    case GPU_BUFFER_TARGET_TRANSFER:
+        *out_target_ = GL_COPY_WRITE_BUFFER;
+        return true;
+    case GPU_BUFFER_TARGET_VERTEX:
+        *out_target_ = GL_ARRAY_BUFFER;
+        return true;
+    default:
+        return false;
+    }
 }
 
 static void NO_COVERAGE mock_glGenBuffers(GLsizei n_, GLuint* buffer_) {

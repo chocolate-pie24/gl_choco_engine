@@ -45,7 +45,7 @@ void renderer_backend_gpu_buffer_destroy(renderer_backend_context_t* backend_con
     backend_context_->gpu_buffer_vtable->gpu_buffer_destroy(gpu_buffer_);
 }
 
-renderer_backend_result_t renderer_backend_gpu_buffer_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_gpu_buffer_t* gpu_buffer_) {
+renderer_backend_result_t renderer_backend_gpu_buffer_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_gpu_buffer_t* gpu_buffer_, gpu_buffer_target_t target_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -56,7 +56,7 @@ renderer_backend_result_t renderer_backend_gpu_buffer_bind(const renderer_backen
         goto cleanup;
     }
 
-    ret = backend_context_->gpu_buffer_vtable->gpu_buffer_bind(gpu_buffer_);
+    ret = backend_context_->gpu_buffer_vtable->gpu_buffer_bind(gpu_buffer_, target_);
     if(RENDERER_BACKEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_backend_gpu_buffer_bind(%s) - Failed to bind gpu_buffer.", renderer_backend_result_to_str(ret));
         goto cleanup;
@@ -66,7 +66,7 @@ cleanup:
     return ret;
 }
 
-renderer_backend_result_t renderer_backend_gpu_buffer_unbind(const renderer_backend_context_t* backend_context_) {
+renderer_backend_result_t renderer_backend_gpu_buffer_unbind(const renderer_backend_context_t* backend_context_, gpu_buffer_target_t target_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -76,7 +76,7 @@ renderer_backend_result_t renderer_backend_gpu_buffer_unbind(const renderer_back
         goto cleanup;
     }
 
-    ret = backend_context_->gpu_buffer_vtable->gpu_buffer_unbind();
+    ret = backend_context_->gpu_buffer_vtable->gpu_buffer_unbind(target_);
     if(RENDERER_BACKEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_backend_gpu_buffer_unbind(%s) - Failed to unbind gpu_buffer.", renderer_backend_result_to_str(ret));
         goto cleanup;
