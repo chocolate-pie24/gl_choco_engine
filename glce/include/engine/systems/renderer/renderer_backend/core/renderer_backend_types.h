@@ -43,12 +43,6 @@ typedef enum {
     SHADER_STAGE_FRAGMENT,
 } shader_stage_t;
 
-typedef enum {
-    GPU_BUFFER_TARGET_VERTEX,
-    GPU_BUFFER_TARGET_INDEX,
-    GPU_BUFFER_TARGET_TRANSFER,
-} gpu_buffer_target_t;
-
 #ifdef __cplusplus
 }
 #endif

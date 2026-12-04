@@ -92,7 +92,7 @@ typedef struct renderer_gpu_buffer_vtable {
     /**
      * @brief GPU側Buffer Storageを生成し、データを転送する
      *
-     * @warning 本APIを呼び出す前に対象のGPU Bufferをbindしておくこと
+     * @warning 本APIを呼び出す前に対象のGPU BufferをTRANSFER Targetにbindしておくこと
      * @note load_data_ == NULLの場合はBuffer Storageの生成のみを行い、データの転送は行わない
      *
      * @param[in] load_size_ Buffer Storageサイズ(byte)
@@ -108,11 +108,11 @@ typedef struct renderer_gpu_buffer_vtable {
     /**
      * @brief 生成済みのGPU側Buffer Storageに対し、転送位置を指定してデータを転送する
      *
-     * @warning 本APIを呼び出す前に対象のGPU Bufferをbindしておくこと
+     * @warning 本APIを呼び出す前に対象のGPU BufferをTRANSFER Targetにbindしておくこと
      *
      * @param[in] offset_ Buffer Storageの先頭から転送開始位置までのオフセット(byte)
      * @param[in] size_ データ転送サイズ(byte)
-     * @param[in] load_data_ 転送する頂点情報配列へのポインタ
+     * @param[in] load_data_ 転送するデータへのポインタ
      *
      * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
      * - load_data_ == NULL

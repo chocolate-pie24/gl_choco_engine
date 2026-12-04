@@ -254,7 +254,7 @@ cleanup:
  *
  * @param[in] offset_ Buffer Storageの先頭から転送開始位置までのオフセット(byte)
  * @param[in] size_ データ転送サイズ(byte)
- * @param[in] load_data_ 転送する頂点情報配列へのポインタ
+ * @param[in] load_data_ 転送するデータへのポインタ
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
  * - load_data_ == NULL

@@ -15,7 +15,7 @@
 
 #include "engine/core/geometry_primitive/vertex.h"
 
-#include "engine/systems/renderer/resources/buffer_managers/vbo_manager.h"
+#include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/loaders/stl_ascii_loader.h"
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
@@ -26,7 +26,7 @@
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_err_utils.h"
 
-resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_) {
+resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(gpu_buffer_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     loader_result_t ret_loader = LOADER_INVALID_ARGUMENT;
@@ -83,15 +83,15 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(vb
             ERROR_MESSAGE("untextured_mesh_geometry_pipeline_import_from_file(%s) - vbo write size overflow failed.", resource_pipeline_result_to_str(ret));
             goto cleanup;
         }
-        ret_buffer_manager = vbo_manager_write(vbo_manager_, write_size, vertices, &tmp_buffer_range.allocation_info);
+        ret_buffer_manager = gpu_buffer_manager_write(vbo_manager_, write_size, vertices, &tmp_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
             ERROR_MESSAGE("untextured_mesh_geometry_pipeline_import_from_file(%s) - Failed to import untextured mesh geometry. reason=vbo_write_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
             goto cleanup;
         }
         vbo_written = true;
-        // Renderer FrontendによってVBO Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
-        // vbo_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
+        // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
+        // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
         tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
         tmp_buffer_range.draw_range.vertex_count = vertex_count;
@@ -115,7 +115,7 @@ cleanup:
         return ret;
     }
     if(RESOURCE_PIPELINE_SUCCESS != ret && vbo_written) {
-        ret_buffer_manager = vbo_manager_free(vbo_manager_, &tmp_buffer_range.allocation_info);
+        ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &tmp_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
             ERROR_MESSAGE("untextured_mesh_geometry_pipeline_import_from_file(%s) - VBO rollback failed.", resource_pipeline_result_to_str(ret));
@@ -130,7 +130,7 @@ cleanup:
     return ret;
 }
 
-resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertices(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_) {
+resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -178,15 +178,15 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
             ERROR_MESSAGE("untextured_mesh_geometry_pipeline_import_from_vertices(%s) - vbo write size overflow failed.", resource_pipeline_result_to_str(ret));
             goto cleanup;
         }
-        ret_buffer_manager = vbo_manager_write(vbo_manager_, write_size, vertices_, &tmp_buffer_range.allocation_info);
+        ret_buffer_manager = gpu_buffer_manager_write(vbo_manager_, write_size, vertices_, &tmp_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
             ERROR_MESSAGE("untextured_mesh_geometry_pipeline_import_from_vertices(%s) - Failed to import untextured mesh geometry. reason=vbo_write_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
             goto cleanup;
         }
         vbo_written = true;
-        // Renderer FrontendによってVBO Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
-        // vbo_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
+        // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
+        // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
         tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
         tmp_buffer_range.draw_range.vertex_count = vertex_count_;
@@ -209,7 +209,7 @@ cleanup:
         return ret;
     }
     if(RESOURCE_PIPELINE_SUCCESS != ret && vbo_written) {
-        ret_buffer_manager = vbo_manager_free(vbo_manager_, &tmp_buffer_range.allocation_info);
+        ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &tmp_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
             ERROR_MESSAGE("untextured_mesh_geometry_pipeline_import_from_vertices(%s) - VBO rollback failed.", resource_pipeline_result_to_str(ret));
@@ -229,8 +229,8 @@ cleanup:
  * - Geometry IDの範囲、対象EntryのRegistered State、
  *   およびRegistryのcanonical validityは、
  *   untextured_mesh_geometry_registry_release()へ委譲する。
- * - VBO Managerの内部整合性とAllocationの解放条件は、
- *   Registryを経由してVBO Manager自身のAPIに委譲する。
+ * - GPU Buffer Managerの内部整合性とAllocationの解放条件は、
+ *   Registryを経由してGPU Buffer Manager自身のAPIに委譲する。
  * - Pipeline側ではこれらのValidationを重複して実行しない。
  *
  * Commit:
@@ -263,7 +263,7 @@ cleanup:
  * - 下位RegistryがDATA_CORRUPTEDを返した場合、
  *   Resourceの解放完了および内部状態の復元を保証しない。
  */
-resource_pipeline_result_t untextured_mesh_geometry_pipeline_release(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_) {
+resource_pipeline_result_t untextured_mesh_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;

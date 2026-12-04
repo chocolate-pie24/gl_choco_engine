@@ -190,12 +190,12 @@ renderer_backend_result_t renderer_backend_gpu_buffer_load(const renderer_backen
 /**
  * @brief 生成済みのGPU側Buffer Storageに対し、転送位置を指定してデータを転送する
  *
- * @warning 本APIを呼び出す前に対象のGPU Bufferをbindしておくこと
+ * @warning 本APIを呼び出す前に対象のGPU BufferをTRANSFER Targetにbindしておくこと
  *
  * @param[in] backend_context_ 転送用vtable保有構造体インスタンスへのポインタ
  * @param[in] offset_ Buffer Storageの先頭から転送開始位置までのオフセット(byte)
  * @param[in] size_ データ転送サイズ(byte)
- * @param[in] load_data_ 転送する頂点情報配列へのポインタ
+ * @param[in] load_data_ 転送するデータへのポインタ
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
  * - backend_context_ == NULL

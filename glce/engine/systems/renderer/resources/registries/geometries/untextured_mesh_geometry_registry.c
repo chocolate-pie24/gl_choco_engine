@@ -17,7 +17,7 @@
 
 #include "engine/containers/choco_string.h"
 
-#include "engine/systems/renderer/resources/buffer_managers/vbo_manager.h"
+#include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/geometries/untextured_mesh_geometry.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
@@ -106,7 +106,7 @@ struct untextured_mesh_geometry_registry {
 // Private Function Declarations
 // ============================================================
 // Lifecycle
-static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, vbo_manager_t* vbo_manager_);
+static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_);
 
 // State Queries
 static bool geometry_id_is_in_range(const untextured_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
@@ -257,7 +257,7 @@ cleanup:
  * - 正常終了後のRegistryは利用可能なobjectではないため、
  *   通常のRegistry canonical validationは行わない。
  */
-void untextured_mesh_geometry_registry_deinitialize(untextured_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_) {
+void untextured_mesh_geometry_registry_deinitialize(untextured_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
     if(NULL == registry_ || NULL == vbo_manager_) {
         ERROR_MESSAGE("untextured_mesh_geometry_registry_deinitialize(%s) - provided registry_ or vbo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return;
@@ -652,7 +652,7 @@ cleanup:
  * - Resource解放に失敗した場合はDATA_CORRUPTEDとして扱い、
  *   対象Entryの状態復元を試みない。
  */
-resource_registry_result_t untextured_mesh_geometry_registry_release(untextured_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_, uint16_t geometry_id_) {
+resource_registry_result_t untextured_mesh_geometry_registry_release(untextured_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     // Preconditions.
@@ -753,14 +753,14 @@ bool untextured_mesh_geometry_registry_is_valid(const untextured_mesh_geometry_r
  * - EntryのRegistered Stateと所有Resourceの整合性は、
  *   callerによって成立済みであることを前提とする。
  * - VBO Allocationの解放可能性と内部整合性は
- *   vbo_manager_free()のcontractに委譲する。
+ *   gpu_buffer_manager_free()のcontractに委譲する。
  *
  * Failure:
  * - VBO Allocationの解放に失敗した場合はDATA_CORRUPTEDを返す。
  * - 解放失敗後のEntry状態を復元しない。
  * - Resource解放開始後のrollbackは行わない。
  */
-static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, vbo_manager_t* vbo_manager_) {
+static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
@@ -770,10 +770,10 @@ static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* 
         goto cleanup;
     }
 
-    ret_buffer_manager = vbo_manager_free(vbo_manager_, &entry_->allocation_descriptor.allocation_info);
+    ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &entry_->allocation_descriptor.allocation_info);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("registry_entry_deinitialize(%s) - vbo_manager_free failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("registry_entry_deinitialize(%s) - gpu_buffer_manager_free failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     memset(&entry_->allocation_descriptor, 0, sizeof(vbo_range_t));

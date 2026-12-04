@@ -46,6 +46,12 @@ typedef enum {
   RENDERER_CLEAR_STENCIL_BIT = 1 << 2, // 0x04
 } renderer_clear_mask_t;
 
+typedef enum {
+    GPU_BUFFER_TARGET_VERTEX,
+    GPU_BUFFER_TARGET_INDEX,
+    GPU_BUFFER_TARGET_TRANSFER,
+} gpu_buffer_target_t;
+
 bool buffer_usage_is_valid(buffer_usage_t usage_);
 
 bool draw_range_is_valid(const draw_range_t* draw_range_);
