@@ -66,6 +66,7 @@
 extern "C" {
 #endif
 
+#include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
 
@@ -75,11 +76,13 @@ extern "C" {
 
 typedef struct ui_mesh_geometry ui_mesh_geometry_t;   /**< ui_mesh_geometryモジュール内部状態管理構造体 */
 
-geometry_result_t ui_mesh_geometry_create_from_vertices(size_t vertex_count_, const ui_vertex_t* vertices_, ui_mesh_geometry_t** out_geometry_);
+geometry_result_t ui_mesh_geometry_create_from_indexed_data(size_t vertex_count_, const ui_vertex_t* vertices_, size_t index_count_, const uint16_t* indices_, ui_mesh_geometry_t** out_geometry_);
 
 void ui_mesh_geometry_destroy(ui_mesh_geometry_t** geometry_);
 
 geometry_result_t ui_mesh_geometry_vertices_get(const ui_mesh_geometry_t* geometry_, const ui_vertex_t** out_vertices_, size_t* out_vertex_count_);
+
+geometry_result_t ui_mesh_geometry_indices_get(const ui_mesh_geometry_t* geometry_, const uint16_t** out_indices_, size_t* out_index_count_);
 
 bool ui_mesh_geometry_is_valid(const ui_mesh_geometry_t* geometry_);
 

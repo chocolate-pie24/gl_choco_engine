@@ -21,15 +21,15 @@
  * - Shader ProgramとVAOの生成・破棄はRenderer Backendへ委譲する。
  * - Shader Resourceの破棄時には、所有するShader Program、
  *   VAO、およびShader Resource本体を解放する。
- * - VBOおよびVBO Managerは所有・破棄しない。
+ * - VBOおよびGPU Buffer Managerは所有・破棄しない。
  * - 頂点データの転送、VBO Allocation、およびDraw Rangeの管理は
  *   本Moduleの責務に含まない。
  *
- * @par Backend Context / VBO Manager Borrow
+ * @par Backend Context / GPU Buffer Manager Borrow
  * - Renderer Backend Contextは各API呼び出し時にborrowする。
  * - Shader Resource内部にBackend Contextのポインタを保持しない。
- * - VBO ManagerはVAO生成時にborrowする。
- * - Shader Resource内部にVBO Managerのポインタを保持しない。
+ * - GPU Buffer ManagerはVAO生成時にborrowする。
+ * - Shader Resource内部にGPU Buffer Managerのポインタを保持しない。
  * - VAOは生成時に指定されたVBOとのVertex Attribute Bindingを
  *   構築する。
  * - 対応するVBOは、このShaderを使用した描画の間、
@@ -103,7 +103,7 @@ shader_result_t line_mesh_shader_create(const char* vertex_shader_fullpath_, con
  *   およびShader Resource本体を解放する。
  * - VAOとShader Programの破棄はRenderer Backendへ委譲する。
  * - Shader Resource本体はGeneral Allocatorへ返却する。
- * - VBO ManagerとVBO Allocationは解放しない。
+ * - GPU Buffer ManagerとVBO Allocationは解放しない。
  * - shader_または*shader_がNULLの場合は何も行わない。
  * - Shader Resourceの内部ポインタに異常を検出した場合、
  *   破棄処理を中断する。
@@ -122,7 +122,7 @@ shader_result_t line_mesh_shader_create(const char* vertex_shader_fullpath_, con
  *
  * @post 正常終了時、Shader Resourceとその所有Resourceは
  *       解放され、*shader_はNULLとなる。
- * @post 対応するVBO ManagerおよびVBO Allocationの
+ * @post 対応するGPU Buffer ManagerおよびVBO Allocationの
  *       所有状態は変更されない。
  */
 void line_mesh_shader_destroy(renderer_backend_context_t* backend_context_, line_mesh_shader_t** shader_);

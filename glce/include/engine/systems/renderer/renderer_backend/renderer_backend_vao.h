@@ -150,6 +150,9 @@ renderer_backend_result_t renderer_backend_vao_unbind(const renderer_backend_con
  * 現在のGL33 Concreteでは、type_に対応するOpenGL型を選択し、
  * glVertexAttribPointer()とglEnableVertexAttribArray()を呼び出す。
  *
+ * GL_ARRAY_BUFFERにBindされているGPU Bufferを
+ * 対象Vertex Attributeの参照元としてVAOに関連付ける。
+ *
  * 対応するtype_は次のとおり。
  * - RENDERER_TYPE_FLOAT
  * - RENDERER_TYPE_UNSIGNED_BYTE
@@ -162,7 +165,8 @@ renderer_backend_result_t renderer_backend_vao_unbind(const renderer_backend_con
  * また、OpenGL側の実行結果は検証しない。
  *
  * @warning
- * 呼び出し前に設定対象VAOと参照元VBOをBindしておくこと。
+ * 呼び出し前に設定対象VAOと、Vertex Bufferとして利用する
+ * GPU Bufferを対応するTargetにBindしておくこと。
  * 本API自身はBind状態を検証しない。
  *
  * @param[in] backend_context_
@@ -181,10 +185,10 @@ renderer_backend_result_t renderer_backend_vao_unbind(const renderer_backend_con
  * 整数型Attributeを浮動小数点値として取得する際の正規化指定
  *
  * @param[in] stride_
- * 連続するVertex Attribute間のバイト単位のStride
+ * 連続する頂点の同一Attribute間のバイト単位のStride
  *
  * @param[in] offset_
- * 現在Bind中のVBO先頭から対象AttributeまでのバイトOffset
+ * 参照元GPU Bufferの先頭から対象AttributeまでのバイトOffset
  *
  * @retval RENDERER_BACKEND_SUCCESS
  * Concrete側のAttribute設定処理がSUCCESSを返した
@@ -192,7 +196,7 @@ renderer_backend_result_t renderer_backend_vao_unbind(const renderer_backend_con
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT
  * backend_context_がNULL
  *
- * @retval RENDERER_BACKEND_BAD_OPERATION
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED
  * VAO vtableが設定されていない
  *
  * @retval RENDERER_BACKEND_RUNTIME_ERROR
@@ -211,7 +215,7 @@ renderer_backend_result_t renderer_backend_vao_attribute_set(const renderer_back
  * - Concrete側のVAO Validatorがtrueを返す
  *
  * Renderer Backend ContextのValidationでは、
- * Shader、VAO、VBO、Textureの各vtableが、
+ * Shader、VAO、GPU Buffer、Textureの各vtableが、
  * 現在選択されているConcreteのvtableと一致することを確認する。
  *
  * 現在のGL33 Concreteでは、VAO Handleが0ではないことを

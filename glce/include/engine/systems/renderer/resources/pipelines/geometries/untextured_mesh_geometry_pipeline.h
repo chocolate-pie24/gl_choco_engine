@@ -10,11 +10,11 @@
  *
  * @details
  * ASCII STLファイルから頂点座標と法線情報を読み込み、
- * CPU Geometryの生成、VBO Managerへの頂点データ転送、
+ * CPU Geometryの生成、GPU Buffer Managerへの頂点データ転送、
  * Geometry Registryへの登録を一連のOperationとして実行する。
  *
  * 本PipelineはResourceの生成・登録手順を調整するものであり、
- * 登録済みResourceやVBO Manager自体を恒久的に所有しない。
+ * 登録済みResourceやGPU Buffer Manager自体を恒久的に所有しない。
  *
  * @section untextured_mesh_geometry_pipeline_boundary_contract Module Boundary Contract
  *
@@ -23,10 +23,10 @@
  *   STL ASCII Loaderへ委譲する。
  * - CPU Geometryの生成はUntextured Mesh Geometry Moduleへ委譲する。
  * - GPU頂点データの転送とVBO Allocationの確保は
- *   VBO Managerへ委譲する。
+ *   GPU Buffer Managerへ委譲する。
  * - Resource Nameの複製と登録状態の管理は
  *   Geometry Registryへ委譲する。
- * - VBO ManagerとGeometry Registryはcallerが所有し、
+ * - GPU Buffer ManagerとGeometry Registryはcallerが所有し、
  *   本PipelineはOperation中にborrowする。
  * - 新規登録成功時、CPU GeometryとVBO Allocationの
  *   解放責務はGeometry Registryへ移転する。
@@ -64,18 +64,10 @@
  * - CPU GeometryはMaterial Resourceを所有しない。
  *
  * @par VBO Allocation / Draw Range
- * - VBOへの書込サイズは
- *   vertex_count * sizeof(point_normal_vertex_t)とする。
- * - VBO Allocation Offsetはsizeof(point_normal_vertex_t)で
- *   割り切れる必要がある。
- * - Draw Rangeの開始頂点は、
- *   Allocation Offset / sizeof(point_normal_vertex_t)として算出する。
- * - Draw RangeのVertex Countは生成されたCPU Geometryの
- *   頂点数に対応する。
- * - callerは、この条件を満たすAllocationを返す
- *   VBO Managerの構成と利用方法を保証する。
- * - OffsetとVertex Strideの不整合を検出した場合は
- *   DATA_CORRUPTEDとして扱う。
+ * - VBOへの書込サイズはvertex_count * sizeof(point_normal_vertex_t)とする。
+ * - VBO Allocation Offsetはsizeof(point_normal_vertex_t)で割り切れる必要がある。
+ * - Draw Rangeの開始頂点は、Allocation Offset / sizeof(point_normal_vertex_t)として算出する。
+ * - callerは、base_alignがsizeof(point_normal_vertex_t)に設定されたGPU Buffer Managerを提供しなければならない。
  *
  * @par Reference Counting / Release
  * - 本Pipelineは登録済みResourceのReference Countを保持しない。
@@ -106,11 +98,11 @@
  *
  * @par Lifetime
  * - callerはPipelineのOperation中、
- *   VBO ManagerとGeometry Registryが利用可能であることを保証する。
+ *   GPU Buffer ManagerとGeometry Registryが利用可能であることを保証する。
  * - Geometry RegistryがVBO Allocationを所有している間、
- *   対応するVBO Managerは利用可能である必要がある。
- * - VBO ManagerのBackend Contextに関するlifetimeは、
- *   VBO Manager自身のModule Boundary Contractに従う。
+ *   対応するGPU Buffer Managerは利用可能である必要がある。
+ * - GPU Buffer ManagerのBackend Contextに関するlifetimeは、
+ *   GPU Buffer Manager自身のModule Boundary Contractに従う。
  *
  * @par AI支援
  * - 本セクションはChatGPTを用いて草案を作成し、
@@ -131,7 +123,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
-typedef struct vbo_manager vbo_manager_t;
+typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 typedef struct untextured_mesh_geometry_registry untextured_mesh_geometry_registry_t; /**< 単色ライティング描画用ジオメトリレジストリのopaque型 */
 typedef struct point_normal_vertex point_normal_vertex_t;
 
@@ -148,7 +140,7 @@ typedef struct point_normal_vertex point_normal_vertex_t;
  * - Loaderが返した頂点配列から独立したCPU Geometryを生成する。
  * - CPU Geometryの生成は
  *   untextured_mesh_geometry_create_from_vertices()へ委譲する。
- * - 頂点データをVBO Managerへ書き込み、
+ * - 頂点データをGPU Buffer Managerへ書き込み、
  *   対応するVBO Allocationを確保する。
  * - 書込サイズの計算にはoverflow検査を適用する。
  * - Allocation Offsetがsizeof(point_normal_vertex_t)の
@@ -191,7 +183,7 @@ typedef struct point_normal_vertex point_normal_vertex_t;
  *
  * @param[in,out] vbo_manager_
  *                頂点データの転送とVBO Allocationの
- *                管理に使用するVBO Manager。
+ *                管理に使用するGPU Buffer Manager。
  * @param[in,out] geometry_registry_
  *                登録先のUntextured Mesh Geometry Registry。
  * @param[in] resource_name_
@@ -226,8 +218,7 @@ typedef struct point_normal_vertex point_normal_vertex_t;
  * @retval RESOURCE_PIPELINE_RUNTIME_ERROR
  *         下位処理で実行時エラーが発生。
  * @retval RESOURCE_PIPELINE_DATA_CORRUPTED
- *         内部状態の整合性異常、
- *         Allocation Offsetの不整合、またはrollback失敗。
+ *         内部状態の整合性異常、またはrollback失敗。
  * @retval RESOURCE_PIPELINE_UNDEFINED_ERROR
  *         下位処理で未分類のエラーが発生。
  *
@@ -236,7 +227,7 @@ typedef struct point_normal_vertex point_normal_vertex_t;
  *      読み取り可能なNUL終端文字列であること。
  * @pre resource_fullpath_は読み取り可能な
  *      NUL終端のFile Pathであること。
- * @pre VBO ManagerはUntextured Mesh VertexのStrideと整合する
+ * @pre GPU Buffer ManagerはUntextured Mesh VertexのStrideと整合する
  *      Allocation Offsetを生成できるように構成されていること。
  * @pre out_geometry_id_は書き込み可能な出力先を指していること。
  *
@@ -247,9 +238,9 @@ typedef struct point_normal_vertex point_normal_vertex_t;
  * @post Loaderから取得した一時頂点配列は解放済みとなる。
  * @post 入力ファイルとResource Full Pathのownershipは移転しない。
  */
-resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(gpu_buffer_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_);
 
-resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertices(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_);
 
 /**
  * @brief Untextured Mesh Geometryの利用権を1つ返却する。
@@ -265,7 +256,7 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
  * - 最後の利用権を返却したEntryはEmpty Stateへ戻る。
  * - Resourceの解放はGeometry Registryが担当する。
  * - 本PipelineはReference CountやRegistryのEntryを直接操作しない。
- * - VBO Manager自体は破棄しない。
+ * - GPU Buffer Manager自体は破棄しない。
  *
  * @par Failure Contract
  * - Geometry Registryのrelease()が失敗した場合、
@@ -275,7 +266,7 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
  *   完了したことや内部状態の復元は保証されない。
  *
  * @param[in,out] vbo_manager_
- *                VBO Allocationの解放に使用するVBO Manager。
+ *                VBO Allocationの解放に使用するGPU Buffer Manager。
  * @param[in,out] geometry_registry_
  *                利用権を返却するGeometry Registry。
  * @param[in] geometry_id_
@@ -302,7 +293,7 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
  * @post 返却前のReference Countが1の場合、
  *       対象EntryはEmpty Stateとなり、所有Resourceは解放される。
  */
-resource_pipeline_result_t untextured_mesh_geometry_pipeline_release(vbo_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+resource_pipeline_result_t untextured_mesh_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, untextured_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
 
 #ifdef __cplusplus
 }

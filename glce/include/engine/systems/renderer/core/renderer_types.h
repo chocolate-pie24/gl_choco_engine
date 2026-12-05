@@ -30,8 +30,8 @@ typedef enum {
 } buffer_usage_t;
 
 typedef struct draw_range {
-    size_t first_vertex_count;
-    size_t vertex_count;
+    size_t first;   /**< 開始位置より前に存在する頂点(or Index)要素数 */
+    size_t count;   /**< 描画を行う頂点(or Index)要素数 */
 } draw_range_t;
 
 typedef enum {
@@ -46,9 +46,26 @@ typedef enum {
   RENDERER_CLEAR_STENCIL_BIT = 1 << 2, // 0x04
 } renderer_clear_mask_t;
 
+typedef enum {
+    GPU_BUFFER_TARGET_VERTEX,
+    GPU_BUFFER_TARGET_INDEX,
+    GPU_BUFFER_TARGET_TRANSFER,
+} gpu_buffer_target_t;
+
+typedef enum {
+    INDEX_TYPE_U16,
+    INDEX_TYPE_U32,
+} index_type_t;
+
 bool buffer_usage_is_valid(buffer_usage_t usage_);
 
 bool draw_range_is_valid(const draw_range_t* draw_range_);
+
+bool rendering_primitive_is_valid(rendering_primitive_t primitive_);
+
+bool gpu_buffer_target_is_valid(gpu_buffer_target_t target_);
+
+bool index_type_is_valid(index_type_t index_type_);
 
 #ifdef __cplusplus
 }

@@ -44,36 +44,35 @@ typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
 
 typedef struct {
-    size_t vbo_size;
+    size_t gpu_buffer_size;
     size_t max_allocation_count;
-    size_t base_align;
     buffer_usage_t buffer_usage;
-} vbo_config_t;
+} gpu_buffer_config_t;
 
 typedef struct {
     size_t vbo_size;
-    size_t base_align;  // sizeof(ui_text_vertex_t)は12byteで2の冪乗ではないためfloatを指定する
     buffer_usage_t buffer_usage;
 } linear_vbo_config_t;
 
 typedef struct {
-    vbo_config_t vbo_config;
+    gpu_buffer_config_t vbo_config;
     size_t max_geometry_count;
 } line_mesh_resource_config_t;
 
 typedef struct {
-    vbo_config_t vbo_config;
+    gpu_buffer_config_t vbo_config;
     size_t max_geometry_count;
 } point_mesh_resource_config_t;
 
 typedef struct {
-    vbo_config_t vbo_config;
+    gpu_buffer_config_t vbo_config;
+    gpu_buffer_config_t ebo_config;
     size_t max_geometry_count;
     size_t max_texture_count;
 } ui_mesh_resource_config_t;
 
 typedef struct {
-    vbo_config_t vbo_config;
+    gpu_buffer_config_t vbo_config;
     size_t max_geometry_count;
     size_t max_material_count;
 } untextured_mesh_resource_config_t;

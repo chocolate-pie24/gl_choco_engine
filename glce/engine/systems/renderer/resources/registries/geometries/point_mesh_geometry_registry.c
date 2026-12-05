@@ -17,9 +17,11 @@
 
 #include "engine/containers/choco_string.h"
 
-#include "engine/systems/renderer/resources/buffer_managers/vbo_manager.h"
+#include "engine/systems/renderer/core/renderer_types.h"
+
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
+#include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/geometries/point_mesh_geometry.h"
-#include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
 
@@ -56,7 +58,7 @@
  * Resource Ownership:
  * - RegistryはResource NameとCPU Geometryを所有する。
  * - 対応するVBO Allocationの解放責務を持つ。
- * - VBO Manager本体は所有せず、解放操作時にborrowする。
+ * - GPU Buffer Manager本体は所有せず、解放操作時にborrowする。
  * - VBO Allocationの解放にはvbo_manager_free()を使用する。
  * - CPU GeometryとResource Nameの解放には、それぞれの
  *   Resource Moduleが提供するdestroy APIを使用する。
@@ -91,7 +93,7 @@
 typedef struct registry_entry {
     choco_string_t* resource_name;
     point_mesh_geometry_t* cpu_resource;
-    vbo_range_t allocation_descriptor;
+    gpu_buffer_range_t allocation_descriptor;
     uint16_t reference_count;
 } registry_entry_t;
 
@@ -115,7 +117,7 @@ struct point_mesh_geometry_registry {
 // Private Function Declarations
 // ============================================================
 // Lifecycle
-static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, vbo_manager_t* vbo_manager_);
+static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_);
 
 // State Queries
 static bool geometry_id_is_in_range(const point_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
@@ -248,8 +250,8 @@ cleanup:
  *   canonical validationする。
  * - RELEASEでは、成立済みのRegistry internal contractを信頼し、
  *   canonical validationを省略する。
- * - VBO Managerの内部整合性とVBO Allocationの解放条件は、
- *   VBO Manager側のAPI contractとvalidationに委ねる。
+ * - GPU Buffer Managerの内部整合性とVBO Allocationの解放条件は、
+ *   GPU Buffer Manager側のAPI contractとvalidationに委ねる。
  *
  * Deinitialization:
  * - Empty StateでないEntryに対して
@@ -271,7 +273,7 @@ cleanup:
  * - 正常終了後のRegistryは利用可能なstable object modelから
  *   外れるため、通常のcanonical validationを実行しない。
  */
-void point_mesh_geometry_registry_deinitialize(point_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_) {
+void point_mesh_geometry_registry_deinitialize(point_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
     if(NULL == registry_ || NULL == vbo_manager_) {
         ERROR_MESSAGE("point_mesh_geometry_registry_deinitialize(%s) - provided registry_ or vbo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return;
@@ -545,7 +547,7 @@ cleanup:
  * - Commit後のPostconditions validationで失敗した場合も
  *   DATA_CORRUPTEDとなり、所有権移転状態の復元は保証しない。
  */
-resource_registry_result_t point_mesh_geometry_registry_register(point_mesh_geometry_registry_t* registry_, const char* resource_name_, point_mesh_geometry_t** geometry_, vbo_range_t* vbo_range_, uint16_t* out_geometry_id_) {
+resource_registry_result_t point_mesh_geometry_registry_register(point_mesh_geometry_registry_t* registry_, const char* resource_name_, point_mesh_geometry_t** geometry_, gpu_buffer_range_t* vbo_range_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -578,7 +580,7 @@ resource_registry_result_t point_mesh_geometry_registry_register(point_mesh_geom
         ERROR_MESSAGE("point_mesh_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    if(!vbo_range_is_valid(vbo_range_)) {
+    if(!gpu_buffer_range_is_valid(vbo_range_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
         ERROR_MESSAGE("point_mesh_geometry_registry_register(%s) - provided *vbo_range_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
@@ -629,7 +631,7 @@ resource_registry_result_t point_mesh_geometry_registry_register(point_mesh_geom
 
     // Output.
     *geometry_ = NULL;
-    memset(vbo_range_, 0, sizeof(vbo_range_t));
+    memset(vbo_range_, 0, sizeof(gpu_buffer_range_t));
     tmp_name = NULL;
     *out_geometry_id_ = (uint16_t)tmp_index;
 
@@ -654,8 +656,8 @@ cleanup:
  * - Geometry IDの範囲と対象EntryのRegistered Stateを
  *   全Build Modeで直接検査する。
  * - 未登録EntryへのReleaseはBAD_OPERATIONとして扱う。
- * - VBO Managerの内部整合性とVBO Allocationの解放条件は、
- *   VBO Manager側のAPI contractとvalidationに委ねる。
+ * - GPU Buffer Managerの内部整合性とVBO Allocationの解放条件は、
+ *   GPU Buffer Manager側のAPI contractとvalidationに委ねる。
  *
  * Validation Scope:
  * - ReleaseはRegistryの状態を変更するため、DEBUG / TESTでは
@@ -686,7 +688,7 @@ cleanup:
  *   DATA_CORRUPTEDとして処理を中断する。
  * - DATA_CORRUPTEDでは対象Entryの状態復元を保証しない。
  */
-resource_registry_result_t point_mesh_geometry_registry_release(point_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_, uint16_t geometry_id_) {
+resource_registry_result_t point_mesh_geometry_registry_release(point_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     // Preconditions.
@@ -788,16 +790,14 @@ bool point_mesh_geometry_registry_is_valid(const point_mesh_geometry_registry_t*
  * - 対象EntryはRegistered Stateであり、
  *   所有Resourceのinternal contractが成立していることを
  *   callerが保証する。
- * - VBO Managerは対象Allocationを管理する有効なobjectであることを
- *   callerが保証する。
+ * - GPU Buffer Managerは対象Allocationを管理する有効なobjectであることをcallerが保証する。
  * - 本HelperはEntryのcanonical validationを実行せず、
  *   callerが成立済みのcontractを信頼する。
  *
  * Failure:
- * - vbo_manager_free()が失敗した場合、
+ * - gpu_buffer_manager_free()が失敗した場合、
  *   DATA_CORRUPTEDを返して処理を中断する。
- * - VBO Allocationの解放失敗後は、CPU Geometryと
- *   Resource Nameの破棄を行わない。
+ * - GPU Buffer Allocationの解放失敗後は、CPU GeometryとResource Nameの破棄を行わない。
  * - 本Helperはrollbackを行わない。
  *
  * Postconditions:
@@ -805,7 +805,7 @@ bool point_mesh_geometry_registry_is_valid(const point_mesh_geometry_registry_t*
  *   Empty Stateが成立する。
  * - 成功後のcanonical validationは行わない。
  */
-static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, vbo_manager_t* vbo_manager_) {
+static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
@@ -815,13 +815,13 @@ static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* 
         goto cleanup;
     }
 
-    ret_buffer_manager = vbo_manager_free(vbo_manager_, &entry_->allocation_descriptor.allocation_info);
+    ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &entry_->allocation_descriptor.allocation_info);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("registry_entry_deinitialize(%s) - vbo_manager_free failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("registry_entry_deinitialize(%s) - gpu_buffer_manager_free failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    memset(&entry_->allocation_descriptor, 0, sizeof(vbo_range_t));
+    memset(&entry_->allocation_descriptor, 0, sizeof(gpu_buffer_range_t));
 
     point_mesh_geometry_destroy(&entry_->cpu_resource);
     choco_string_destroy(&entry_->resource_name);
@@ -892,10 +892,10 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL != entry_->allocation_descriptor.allocation_info.owner) {
         return false;
     }
-    if(0 != entry_->allocation_descriptor.draw_range.first_vertex_count) {
+    if(0 != entry_->allocation_descriptor.draw_range.first) {
         return false;
     }
-    if(0 != entry_->allocation_descriptor.draw_range.vertex_count) {
+    if(0 != entry_->allocation_descriptor.draw_range.count) {
         return false;
     }
     if(0 != entry_->reference_count) {
@@ -937,7 +937,7 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_->allocation_descriptor.allocation_info.owner) {
         return false;
     }
-    if(0 == entry_->allocation_descriptor.draw_range.vertex_count) {
+    if(0 == entry_->allocation_descriptor.draw_range.count) {
         return false;
     }
     if(0 == entry_->reference_count) {
@@ -972,7 +972,7 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
  * - CPU Geometryの内部整合性は
  *   Point Mesh Geometryのcanonical validatorに委譲する。
  * - VBO Allocation Descriptorの内部整合性は
- *   vbo_range_is_valid()に委譲する。
+ *   gpu_buffer_range_is_valid()に委譲する。
  *
  * - 本ValidatorはEntryの状態を変更しない。
  */
@@ -1011,7 +1011,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
         return false;
     }
 
-    if(!vbo_range_is_valid(&entry_->allocation_descriptor)) {
+    if(!gpu_buffer_range_is_valid(&entry_->allocation_descriptor)) {
         return false;
     }
 

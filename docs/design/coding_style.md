@@ -18,7 +18,7 @@ GLCEでは、詳細な説明コメントに依存せず理解できる実装を�
 
 本書に存在しない規則を一般的慣習だけでGLCE固有の必須規則として追加しない。本書も普遍的なbest practiceを主張するものではなく、GLCE固有の規範である。実装経験に基づき必要に応じて変更する。
 
-最終更新: 2026-11-22
+最終更新: 2026-12-05
 
 ---
 
@@ -74,7 +74,7 @@ untextured_mesh_geometry_pipeline_import_from_file()
 
 `types.h`、`result_t`、`status_t`という名前だけを理由に配置しない。一つのモジュールの状態・設定・補助関数も、共有実態がなければ移動しない。型のsuffixではなく共有範囲と意味上の所有者を優先する。
 
-例えば、Range Allocatorが所有するallocation descriptorは、利用者がVBO ManagerであってもRange Allocator側へ置く。必要なら前方宣言を用いる。階層ごとに`core/`を機械的に増やさない。
+例えば、Range Allocatorが所有するallocation descriptorは、利用者がGPU Buffer ManagerであってもRange Allocator側へ置く。必要なら前方宣言を用いる。階層ごとに`core/`を機械的に増やさない。
 
 ### 2.5 責務名ディレクトリ
 
@@ -146,7 +146,7 @@ Concreteが一種類でも、契約と具象実装の責務分離に意味があ
 linear_allocator_t* allocator_;
 renderer_backend_context_t* backend_context_;
 flight_camera_t* camera_;
-vbo_manager_t* vbo_manager_;
+gpu_buffer_manager_t* vbo_manager_;
 ```
 
 - `backend_context`や`vbo_manager`等、対象・用途を成立させる語は削らない。

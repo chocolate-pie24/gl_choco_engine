@@ -15,7 +15,6 @@
 #include <stddef.h>
 #include <stdbool.h>
 #include <stdint.h>
-#include <stdalign.h>
 
 #include <time.h>   // for nanosleep TODO: remove this!!
 
@@ -38,8 +37,6 @@
 
 // Renderer System
 #include "engine/systems/renderer/core/renderer_types.h"
-
-#include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
@@ -545,37 +542,37 @@ static void platform_system_config_initialize(platform_system_config_t* config_)
 static void renderer_frontend_config_initialize(renderer_frontend_config_t* config_) {
     // Line Mesh
     config_->line_mesh_resource_config.max_geometry_count = 128;
-    config_->line_mesh_resource_config.vbo_config.base_align = alignof(float);
     config_->line_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->line_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->line_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->line_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
 
     // Point Mesh
     config_->point_mesh_resource_config.max_geometry_count = 1024;
-    config_->point_mesh_resource_config.vbo_config.base_align = alignof(float);
     config_->point_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
     config_->point_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->point_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->point_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
 
     // UI Mesh
     config_->ui_mesh_resource_config.max_geometry_count = 16;
     config_->ui_mesh_resource_config.max_texture_count = 16;
-    config_->ui_mesh_resource_config.vbo_config.base_align = alignof(float);
+
     config_->ui_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->ui_mesh_resource_config.vbo_config.max_allocation_count = 32;
-    config_->ui_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->ui_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
+
+    config_->ui_mesh_resource_config.ebo_config.buffer_usage = BUFFER_USAGE_STATIC;
+    config_->ui_mesh_resource_config.ebo_config.max_allocation_count = 32;
+    config_->ui_mesh_resource_config.ebo_config.gpu_buffer_size = 1 * MIB;
 
     // Untextured Mesh
     config_->untextured_mesh_resource_config.max_geometry_count = 128;
     config_->untextured_mesh_resource_config.max_material_count = 128;
-    config_->untextured_mesh_resource_config.vbo_config.base_align = alignof(max_align_t);
     config_->untextured_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->untextured_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->untextured_mesh_resource_config.vbo_config.vbo_size = 1 * GIB;
+    config_->untextured_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * GIB;
 
     // UI Text Mesh
     config_->ui_text_mesh_resource_config.max_font_count = 8;
-    config_->ui_text_mesh_resource_config.vbo_config.base_align = alignof(float);   // sizeof(ui_text_vertex_t)は12byteで2の冪乗ではないのでfloatを指定する
     config_->ui_text_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
     config_->ui_text_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
 }

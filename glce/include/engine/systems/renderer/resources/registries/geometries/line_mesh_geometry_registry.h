@@ -21,7 +21,7 @@
  * - Registryは登録済みCPU GeometryとResource Nameを所有する。
  * - Registryは登録済みGeometryに対応するVBO Allocationの
  *   解放責務を持つ。
- * - VBO Manager本体はRegistryが所有しない。
+ * - GPU Buffer Manager本体はRegistryが所有しない。
  * - 新規登録成功時、CPU GeometryとVBO Allocationの解放責務は
  *   callerからRegistryへ移転する。
  * - 利用権の取得はResource自体の所有権移転を伴わない。
@@ -47,9 +47,9 @@
  * - Registryはこれらのbacking storageを個別に解放しない。
  * - callerはRegistryの利用期間中、Allocatorのlifetimeを保証する。
  * - VBO Allocationの解放には、対象Allocationを管理する
- *   VBO Managerを使用する。
+ *   GPU Buffer Managerを使用する。
  * - callerはVBO Allocationの解放が完了するまで、
- *   対応するVBO Managerのlifetimeを保証する。
+ *   対応するGPU Buffer Managerのlifetimeを保証する。
  *
  * @par Resource Identity
  * - Resource NameはRegistry内で一意とする。
@@ -94,9 +94,9 @@ typedef struct line_mesh_geometry_registry line_mesh_geometry_registry_t;   /**<
 
 typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct line_mesh_geometry line_mesh_geometry_t;                     /**< 線分描画用ジオメトリのopaque型 */
-typedef struct vbo_range vbo_range_t;
+typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
-typedef struct vbo_manager vbo_manager_t;
+typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 
 /**
  * @brief Line Mesh Geometry Registryを生成する。
@@ -145,7 +145,7 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
  * - 全Entryの終了処理が成功した場合、
  *   Registryの最大登録数を0に設定する。
  * - Registry本体およびEntry配列のbacking storageは解放しない。
- * - VBO Manager自体は破棄しない。
+ * - GPU Buffer Manager自体は破棄しない。
  * - NULL引数、Registryの整合性異常、またはEntryの終了処理失敗を
  *   検出した場合は、その時点で終了処理を打ち切る。
  * - 途中で終了処理に失敗した場合、それ以前に解放したEntryの
@@ -155,11 +155,11 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
  *   および再度のdeinitializeは許可しない。
  *
  * @param[in,out] registry_ 終了処理対象のRegistry。
- * @param[in,out] vbo_manager_ VBO Allocationの解放に使用するVBO Manager。
+ * @param[in,out] vbo_manager_ VBO Allocationの解放に使用するGPU Buffer Manager。
  *
  * @pre registry_は利用可能なRegistryを指していること。
  * @pre vbo_manager_は登録済みVBO Allocationを管理する、
- *      利用可能なVBO Managerを指していること。
+ *      利用可能なGPU Buffer Managerを指していること。
  * @pre callerは対象Registryから取得したborrowの利用を終了していること。
  *
  * @post 正常終了時、登録済みResourceはすべて解放され、
@@ -167,7 +167,7 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
  * @post 正常終了後、取得済みのGeometry ID、利用権、
  *       およびborrowはすべて無効となる。
  */
-void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_);
+void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_);
 
 /**
  * @brief Resource Nameに対応するGeometryの登録状態を確認する。
@@ -298,7 +298,7 @@ resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometr
  * - Resource Nameは空文字列ではないNUL終端文字列とする。
  * - CPU Geometryはline_mesh_geometry_is_valid()の
  *   条件を満たす必要がある。
- * - VBO Rangeはvbo_range_is_valid()の条件を満たす必要がある。
+ * - VBO Rangeはgpu_buffer_range_is_valid()の条件を満たす必要がある。
  * - 同じResource Nameの重複登録は許可しない。
  * - 重複登録の場合はBAD_OPERATIONを返す。
  * - 登録可能なEntryが存在しない場合はLIMIT_EXCEEDEDを返す。
@@ -347,7 +347,7 @@ resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometr
  * @post 成功時、対象EntryのReference Countは1となり、
  *       callerは対象Resourceの利用権を1つ保持する。
  */
-resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, vbo_range_t* vbo_range_, uint16_t* out_geometry_id_);
+resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, gpu_buffer_range_t* vbo_range_, uint16_t* out_geometry_id_);
 
 /**
  * @brief 指定IDのLine Mesh Geometryの利用権を返却する。
@@ -375,7 +375,7 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
  *
  * @param[in,out] registry_ 利用権を返却するRegistry。
  * @param[in,out] vbo_manager_ 最後の利用権の返却時に
- *            VBO Allocationの解放へ使用するVBO Manager。
+ *            VBO Allocationの解放へ使用するGPU Buffer Manager。
  * @param[in] geometry_id_ 利用権を返却するGeometry ID。
  *
  * @retval RESOURCE_REGISTRY_SUCCESS 利用権の返却成功。
@@ -386,7 +386,7 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
  *
  * @pre registry_は利用可能状態にあるRegistryを指していること。
  * @pre vbo_manager_は対象VBO Allocationを管理する、
- *      利用可能なVBO Managerを指していること。
+ *      利用可能なGPU Buffer Managerを指していること。
  * @pre callerは対象Geometryに対する有効な利用権を保持していること。
  * @pre callerは返却する利用権に基づくborrowの利用を終了していること。
  *
@@ -396,7 +396,7 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
  * @post 返却前のReference Countが1の場合、
  *       対象EntryはEmpty Stateとなり、所有していたResourceは解放済みとなる。
  */
-resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_, uint16_t geometry_id_);
+resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_);
 
 /**
  * @brief Line Mesh Geometry Registryのcanonical validityを判定する。

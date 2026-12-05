@@ -21,7 +21,7 @@
  * - Registryは登録済みCPU GeometryとResource Nameを所有する。
  * - Registryは登録済みGeometryに対応するVBO Allocationの
  *   解放責務を持つ。
- * - VBO Manager本体はRegistryが所有しない。
+ * - GPU Buffer Manager本体はRegistryが所有しない。
  * - 新規登録成功時、CPU GeometryとVBO Allocationの解放責務は
  *   callerからRegistryへ移転する。
  * - 利用権の取得はResource自体の所有権移転を伴わない。
@@ -47,9 +47,9 @@
  * - Registryはこれらのbacking storageを個別に解放しない。
  * - callerはRegistryの利用期間中、Allocatorのlifetimeを保証する。
  * - VBO Allocationの解放には、対象Allocationを管理する
- *   VBO Managerを使用する。
+ *   GPU Buffer Managerを使用する。
  * - callerはVBO Allocationの解放が完了するまで、
- *   対応するVBO Managerのlifetimeを保証する。
+ *   対応するGPU Buffer Managerのlifetimeを保証する。
  *
  * @par Resource Identity
  * - Resource NameはRegistry内で一意とする。
@@ -94,9 +94,9 @@ typedef struct ui_mesh_geometry_registry ui_mesh_geometry_registry_t;   /**< UI�
 
 typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct ui_mesh_geometry ui_mesh_geometry_t;                     /**< UI描画用ジオメトリのopaque型 */
-typedef struct vbo_range vbo_range_t;
+typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
-typedef struct vbo_manager vbo_manager_t;
+typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 
 /**
  * @brief UI Mesh Geometry Registryを生成する。
@@ -131,43 +131,7 @@ typedef struct vbo_manager vbo_manager_t;
  */
 resource_registry_result_t ui_mesh_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, ui_mesh_geometry_registry_t** out_registry_);
 
-/**
- * @brief UI Mesh Geometry Registryの終了処理を行う。
- *
- * @par Public API Contract
- * - 全Entryを走査し、登録済みResourceを解放する。
- * - 各ResourceのReference Countに関係なく、
- *   VBO Allocation、CPU Geometry、Resource Nameを一度ずつ解放する。
- * - 終了処理に先立って、すべての利用権をrelease()によって
- *   返却する必要はない。
- * - 各EntryではVBO Allocationを先に解放し、
- *   その後CPU GeometryとResource Nameを破棄する。
- * - 全Entryの終了処理が成功した場合、
- *   Registryの最大登録数を0に設定する。
- * - Registry本体およびEntry配列のbacking storageは解放しない。
- * - VBO Manager自体は破棄しない。
- * - NULL引数、Registryの整合性異常、またはEntryの終了処理失敗を
- *   検出した場合は、その時点で終了処理を打ち切る。
- * - 途中で終了処理に失敗した場合、それ以前に解放したEntryの
- *   状態は復元せず、残りのEntryの解放完了は保証しない。
- * - 終了処理の失敗はResultとして返さない。
- * - 正常終了後のRegistryに対する通常操作、
- *   および再度のdeinitializeは許可しない。
- *
- * @param[in,out] registry_ 終了処理対象のRegistry。
- * @param[in,out] vbo_manager_ VBO Allocationの解放に使用するVBO Manager。
- *
- * @pre registry_は利用可能なRegistryを指していること。
- * @pre vbo_manager_は登録済みVBO Allocationを管理する、
- *      利用可能なVBO Managerを指していること。
- * @pre callerは対象Registryから取得したborrowの利用を終了していること。
- *
- * @post 正常終了時、登録済みResourceはすべて解放され、
- *       Registryのlogical lifetimeが終了する。
- * @post 正常終了後、取得済みのGeometry ID、利用権、
- *       およびborrowはすべて無効となる。
- */
-void ui_mesh_geometry_registry_deinitialize(ui_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_);
+void ui_mesh_geometry_registry_deinitialize(ui_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_);
 
 /**
  * @brief Resource Nameに対応するGeometryの登録状態を確認する。
@@ -225,31 +189,7 @@ resource_registry_result_t ui_mesh_geometry_registry_exists(const ui_mesh_geomet
  */
 const ui_mesh_geometry_t* ui_mesh_geometry_registry_geometry_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
 
-/**
- * @brief Geometry IDに対応するDraw Rangeを取得する。
- *
- * @par Public API Contract
- * - 指定IDはRegistryの有効範囲内であり、登録済みである必要がある。
- * - 成功時にはRegistryが保持するDraw Rangeへのconst borrowを返す。
- * - Draw Rangeのコピーは生成せず、所有権を移転しない。
- * - 本APIは利用権を新たに付与せず、Reference Countを変更しない。
- * - callerは取得したDraw Rangeを変更してはならない。
- * - 利用権を保持するcallerは、その利用権が有効な間、
- *   取得したborrowを利用できる。
- * - callerは自身の利用権を返却した後、その利用権に基づく
- *   borrowの利用を終了しなければならない。
- * - 最後の利用権の返却、またはRegistryの終了処理によって、
- *   対応するすべてのborrowは無効となる。
- *
- * @param[in] registry_ 検索対象のRegistry。
- * @param[in] geometry_id_ Draw Rangeを取得するGeometry ID。
- *
- * @return 成功時はDraw Rangeへのconstポインタ。
- * @return 失敗時はNULL。
- *
- * @pre registry_は利用可能状態にあるRegistryを指していること。
- */
-const draw_range_t* ui_mesh_geometry_registry_draw_range_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+resource_registry_result_t ui_mesh_geometry_registry_draw_range_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_);
 
 /**
  * @brief 登録済みUI Mesh Geometryの利用権を取得する。
@@ -291,112 +231,10 @@ const draw_range_t* ui_mesh_geometry_registry_draw_range_get(const ui_mesh_geome
  */
 resource_registry_result_t ui_mesh_geometry_registry_acquire(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
-/**
- * @brief UI Mesh Geometryを指定名でRegistryへ新規登録する。
- *
- * @par Public API Contract
- * - Resource Nameは空文字列ではないNUL終端文字列とする。
- * - CPU Geometryはui_mesh_geometry_is_valid()の
- *   条件を満たす必要がある。
- * - VBO Rangeはvbo_range_is_valid()の条件を満たす必要がある。
- * - 同じResource Nameの重複登録は許可しない。
- * - 重複登録の場合はBAD_OPERATIONを返す。
- * - 登録可能なEntryが存在しない場合はLIMIT_EXCEEDEDを返す。
- * - 成功時にはResource Nameを複製し、CPU Geometryと
- *   VBO Allocationの解放責務をRegistryへ移転する。
- * - 新規登録成功時、対象EntryのReference Countを1に設定する。
- * - 新規登録成功によってcallerは最初の利用権を取得する。
- * - callerは取得した利用権をrelease()によって返却する責務を持つ。
- * - 成功時、*geometry_をNULLにし、vbo_range_をゼロ初期化する。
- * - 登録したGeometry IDをout_geometry_id_へ出力する。
- * - 解放済みEntryのIDが後の登録で再利用される場合がある。
- *
- * @par Failure Contract
- * - 回復可能な失敗ではRegistryの登録状態を変更せず、
- *   CPU GeometryとVBO Allocationの所有権はcallerに残る。
- * - 回復可能な失敗ではgeometry_、vbo_range_、
- *   out_geometry_id_の参照先を変更しない。
- * - DATA_CORRUPTEDの場合は、Registryの状態復元および
- *   所有権移転の完了状態を保証しない。
- *
- * @param[in,out] registry_ 登録先のRegistry。
- * @param[in] resource_name_ 登録するResource Name。
- * @param[in,out] geometry_ 登録するCPU Geometryの所有ポインタ。
- * @param[in,out] vbo_range_ 登録するVBO AllocationのDescriptor。
- * @param[out] out_geometry_id_ 登録したGeometry IDの出力先。
- *
- * @retval RESOURCE_REGISTRY_SUCCESS 登録成功。
- * @retval RESOURCE_REGISTRY_INVALID_ARGUMENT 引数、CPU Geometry、
- *         またはVBO Rangeが不正。
- * @retval RESOURCE_REGISTRY_BAD_OPERATION Resource Nameが登録済み。
- * @retval RESOURCE_REGISTRY_LIMIT_EXCEEDED 登録可能なEntryが存在しない、
- *         または下位処理の制限を超過。
- * @retval RESOURCE_REGISTRY_NO_MEMORY Resource Nameの生成に必要な
- *         メモリを確保できない。
- * @retval RESOURCE_REGISTRY_OVERFLOW Resource Name生成処理でoverflowが発生。
- * @retval RESOURCE_REGISTRY_DATA_CORRUPTED 内部状態の整合性検証に失敗。
- *
- * @pre registry_は利用可能状態にあるRegistryを指していること。
- * @pre resource_name_は読み取り可能なNUL終端文字列を指していること。
- * @pre geometry_はcallerが所有する有効なCPU Geometryを指していること。
- * @pre vbo_range_は解放されていないVBO AllocationのDescriptorを指していること。
- * @pre out_geometry_id_は書き込み可能な出力先を指していること。
- *
- * @post 成功時、指定名と出力IDによって登録したGeometryを参照できる。
- * @post 成功時、CPU GeometryとVBO Allocationの解放責務はRegistryが持つ。
- * @post 成功時、対象EntryのReference Countは1となり、
- *       callerは対象Resourceの利用権を1つ保持する。
- */
-resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, ui_mesh_geometry_t** geometry_, vbo_range_t* vbo_range_, uint16_t* out_geometry_id_);
+// 成功時、*geometry_をNULLにし、vertex_range_, index_rangeをゼロ初期化する。
+resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, ui_mesh_geometry_t** geometry_, gpu_buffer_range_t* vertex_range_, gpu_buffer_range_t* index_range_, uint16_t* out_geometry_id_);
 
-/**
- * @brief 指定IDのUI Mesh Geometryの利用権を返却する。
- *
- * @par Public API Contract
- * - 指定IDはRegistryの有効範囲内である必要がある。
- * - 未登録のIDを指定した場合はBAD_OPERATIONを返す。
- * - 成功時には対象EntryのReference Countを1減少させる。
- * - Reference Countが2以上の場合、減算のみを行い、
- *   Resourceの登録状態および所有権を維持する。
- * - Reference Countが1の場合、最後の利用権の返却として、
- *   VBO Allocation、CPU GeometryおよびResource Nameを解放する。
- * - 最後の利用権の返却に成功した場合、
- *   対象EntryをEmpty Stateへ戻す。
- * - Empty Stateへ戻ったEntryのIDは、後の登録で再利用される場合がある。
- * - 最後の利用権の返却によって、対応するGeometry IDおよび
- *   取得済みのすべてのborrowは無効となる。
- * - Registry本体とEntry配列のbacking storageは解放しない。
- *
- * @par Failure Contract
- * - Commit前の引数不正または登録状態の不一致では、
- *   Registryの登録状態およびReference Countを変更しない。
- * - DATA_CORRUPTEDの場合は、対象Resourceの解放完了および
- *   Registryの状態復元を保証しない。
- *
- * @param[in,out] registry_ 利用権を返却するRegistry。
- * @param[in,out] vbo_manager_ 最後の利用権の返却時に
- *            VBO Allocationの解放へ使用するVBO Manager。
- * @param[in] geometry_id_ 利用権を返却するGeometry ID。
- *
- * @retval RESOURCE_REGISTRY_SUCCESS 利用権の返却成功。
- * @retval RESOURCE_REGISTRY_INVALID_ARGUMENT 引数またはIDの範囲が不正。
- * @retval RESOURCE_REGISTRY_BAD_OPERATION 指定IDが未登録。
- * @retval RESOURCE_REGISTRY_DATA_CORRUPTED Registryの内部整合性検証、
- *         またはResource解放に失敗。
- *
- * @pre registry_は利用可能状態にあるRegistryを指していること。
- * @pre vbo_manager_は対象VBO Allocationを管理する、
- *      利用可能なVBO Managerを指していること。
- * @pre callerは対象Geometryに対する有効な利用権を保持していること。
- * @pre callerは返却する利用権に基づくborrowの利用を終了していること。
- *
- * @post 成功時、対象Resourceの利用権が1つ返却される。
- * @post 返却前のReference Countが2以上の場合、
- *       登録状態を維持したままReference Countが1減少する。
- * @post 返却前のReference Countが1の場合、
- *       対象EntryはEmpty Stateとなり、所有していたResourceは解放済みとなる。
- */
-resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_registry_t* registry_, vbo_manager_t* vbo_manager_, uint16_t geometry_id_);
+resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, uint16_t geometry_id_);
 
 /**
  * @brief UI Mesh Geometry Registryのcanonical validityを判定する。

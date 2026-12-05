@@ -55,7 +55,7 @@
  * - 同じnodeがrange listへ重複して接続されることはない
  *
  * @par Alignmentの不変条件
- * base alignmentは0以外の2の冪乗であり、Range Allocatorの生成後は変更しない。
+ * base alignmentは任意の正整数であり、Range Allocatorの生成後は変更しない。
  *
  * - range listへ接続されたすべてのnodeのoffsetはbase alignment境界にある
  * - ALLOCATED nodeのblock sizeはbase alignmentの倍数である
@@ -452,7 +452,7 @@ range_allocator_result_t range_allocator_create(size_t memory_pool_size_, size_t
         ERROR_MESSAGE("range_allocator_create(%s) - Provided memory_pool_size_ or max_allocation_count_ is not valid.", result_to_str(ret));
         goto cleanup;
     }
-    if(0 == base_align_ || !size_powerof2(base_align_)) {
+    if(0 == base_align_) {
         ret = RANGE_ALLOCATOR_INVALID_ARGUMENT;
         ERROR_MESSAGE("range_allocator_create(%s) - Provided base_align_ is not valid.", result_to_str(ret));
         goto cleanup;
@@ -580,13 +580,16 @@ range_allocator_result_t range_allocator_allocate(range_allocator_t* allocator_,
         ERROR_MESSAGE("range_allocator_allocate(%s) - allocation count limit exceeded.", result_to_str(ret));
         goto cleanup;
     }
-    if((SIZE_MAX - (allocator_->base_align - 1)) < required_size_) {
+
+    // size_roundup()による切り上げ結果がSIZE_MAXを超えないことを保証する。
+    // SIZE_MAX以下の最大のbase_alignの倍数を求めることで、
+    // 切り上げ可能なrequired_size_の上限を取得する。
+    if(size_rounddown(SIZE_MAX, allocator_->base_align) < required_size_) {
         ret = RANGE_ALLOCATOR_OVERFLOW;
         ERROR_MESSAGE("range_allocator_allocate(%s) - allocation overflow.", result_to_str(ret));
         goto cleanup;
     }
-
-    allocation_size = size_roundup2(required_size_, allocator_->base_align);
+    allocation_size = size_roundup(required_size_, allocator_->base_align);
     ret = find_first_fit_node(allocator_, allocation_size, &node);
     if(RANGE_ALLOCATOR_SUCCESS != ret) {
         ERROR_MESSAGE("range_allocator_allocate(%s) - Failed to allocate range. reason=free_block_search_failed, required_size=%zu, allocation_size=%zu, total_free_size=%zu", result_to_str(ret), required_size_, allocation_size, allocator_->memory_pool_size - allocator_->total_allocated_size);
@@ -925,7 +928,7 @@ bool range_allocator_is_valid(const range_allocator_t* allocator_) {
     if(NULL == allocator_) {
         return false;
     }
-    if(0 == allocator_->base_align || !size_powerof2(allocator_->base_align)) {
+    if(0 == allocator_->base_align) {
         return false;
     }
     if(0 == allocator_->max_allocation_count) {

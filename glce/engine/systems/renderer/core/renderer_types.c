@@ -19,17 +19,54 @@ bool buffer_usage_is_valid(buffer_usage_t usage_) {
     }
 }
 
+bool rendering_primitive_is_valid(rendering_primitive_t primitive_) {
+    switch(primitive_) {
+    case RENDERING_PRIMITIVE_LINES:
+        return true;
+    case RENDERING_PRIMITIVE_TRIANGLES:
+        return true;
+    case RENDERING_PRIMITIVE_POINTS:
+        return true;
+    default:
+        return false;
+    }
+}
+
 bool draw_range_is_valid(const draw_range_t* draw_range_) {
     size_t size = 0;
 
     if(NULL == draw_range_) {
         return false;
     }
-    if(0 == draw_range_->vertex_count) {
+    if(0 == draw_range_->count) {
         return false;
     }
-    if(!size_add_checked(draw_range_->vertex_count, draw_range_->first_vertex_count, &size)) {
+    if(!size_add_checked(draw_range_->count, draw_range_->first, &size)) {
         return false;
     }
     return true;
+}
+
+bool gpu_buffer_target_is_valid(gpu_buffer_target_t target_) {
+    switch(target_) {
+    case GPU_BUFFER_TARGET_VERTEX:
+        return true;
+    case GPU_BUFFER_TARGET_INDEX:
+        return true;
+    case GPU_BUFFER_TARGET_TRANSFER:
+        return true;
+    default:
+        return false;
+    }
+}
+
+bool index_type_is_valid(index_type_t index_type_) {
+    switch(index_type_) {
+    case INDEX_TYPE_U16:
+        return true;
+    case INDEX_TYPE_U32:
+        return true;
+    default:
+        return false;
+    }
 }
