@@ -52,9 +52,20 @@ typedef enum {
     GPU_BUFFER_TARGET_TRANSFER,
 } gpu_buffer_target_t;
 
+typedef enum {
+    INDEX_TYPE_U16,
+    INDEX_TYPE_U32,
+} index_type_t;
+
 bool buffer_usage_is_valid(buffer_usage_t usage_);
 
 bool draw_range_is_valid(const draw_range_t* draw_range_);
+
+bool rendering_primitive_is_valid(rendering_primitive_t primitive_);
+
+bool gpu_buffer_target_is_valid(gpu_buffer_target_t target_);
+
+bool index_type_is_valid(index_type_t index_type_);
 
 #ifdef __cplusplus
 }

@@ -81,3 +81,27 @@ renderer_backend_result_t renderer_backend_draw_arrays(renderer_backend_context_
 cleanup:
     return ret;
 }
+
+renderer_backend_result_t renderer_backend_draw_elements(renderer_backend_context_t* backend_context_, rendering_primitive_t primitive_, index_type_t index_type_, const draw_range_t* vertex_range_, const draw_range_t* index_range_) {
+    renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(vertex_range_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(index_range_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
+    if(NULL == backend_context_->frame_operations_vtable) {
+        ret = RENDERER_BACKEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_backend_draw_elements(%s) - Provided backend_context_ is corrupted.", renderer_backend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = backend_context_->frame_operations_vtable->renderer_draw_elements(primitive_, index_type_, vertex_range_, index_range_);
+    if(RENDERER_BACKEND_SUCCESS != ret) {
+        ERROR_MESSAGE("renderer_backend_draw_elements(%s) - renderer_draw_elements failed.", renderer_backend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = RENDERER_BACKEND_SUCCESS;
+
+cleanup:
+    return ret;
+}

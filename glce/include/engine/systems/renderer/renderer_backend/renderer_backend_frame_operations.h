@@ -22,6 +22,7 @@ void renderer_backend_blend_set(renderer_backend_context_t* backend_context_, bo
 renderer_backend_result_t renderer_backend_viewport_set(renderer_backend_context_t* backend_context_, int32_t x_, int32_t y_, int32_t framebuffer_width_, int32_t framebuffer_height_);
 void renderer_backend_framebuffer_clear(renderer_backend_context_t* backend_context_, uint32_t mask_);
 renderer_backend_result_t renderer_backend_draw_arrays(renderer_backend_context_t* backend_context_, rendering_primitive_t primitive_, const draw_range_t* draw_range_);
+renderer_backend_result_t renderer_backend_draw_elements(renderer_backend_context_t* backend_context_, rendering_primitive_t primitive_, index_type_t index_type_, const draw_range_t* vertex_range_, const draw_range_t* index_range_);
 
 #ifdef __cplusplus
 }
