@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-05
+最終更新: 2026-12-06
 
 ## 1. Purpose
 
@@ -308,13 +308,55 @@ Rollback Pointの取得元AllocatorとGenerationは保持しない。Callerは�
 
 Linear GPU Buffer Managerの`write()`はRollback Point取得、論理Range確保、TRANSFERへのBind、Data Subload、同じTargetからのUnbindを組み合わせる。成功時のみByte OffsetをOutputする。Allocation後のRecoverable Failureでは、Manager内部で論理Allocation状態をRollbackし、必要に応じてTRANSFER Bindingを解除する。以前のBindingを取得・復元するものではない。途中状態や後始末をCallerへ公開・委譲しない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は`validation_policy.md`のFail-stopに従う。
 
-両ManagerはVBO / EBO共通のStorage管理を提供する。VBO / EBOは別InstanceとしてGPU Buffer・Allocator・Capacity・Alignment・Lifetimeを独立させる。現行は既存VBO経路への適用までで、EBO Instanceは未実装。Storage操作ではGL33の`GL_COPY_WRITE_BUFFER`を用い、VAO Stateや描画用Bindingを変更しない。描画用TargetとBindingのタイミングはRenderer Frontendが決め、Managerの`bind()` / `unbind()`を通じて実行する。内部GPU Bufferを公開するGetterは設けない。
+両ManagerはVBO / EBO共通のStorage管理を提供する。VBO / EBOは別InstanceとしてGPU Buffer・Allocator・Capacity・Alignment・Lifetimeを独立させる。現行UI MeshではVBO用およびEBO用にそれぞれGPU Buffer Manager / Range Allocatorを使用する。その他の既存Non-indexed描画経路は従来通りVBOのみを利用する。TextへのIndexed Drawingの適用は後続Work（TODO-076）で扱う。
+
+Storage操作ではGL33の`GL_COPY_WRITE_BUFFER`を用い、VAO Stateや描画用Bindingを変更しない。描画用TargetとBindingのタイミングはRenderer Frontendが決め、Managerの`bind()` / `unbind()`を通じて実行する。内部GPU Bufferを公開するGetterは設けない。
+
+UI MeshではRender Resource初期化時にVAOをBindした状態でEBOをINDEX TargetへBindし、VAOとの関連付けを確立する。この関連付けはGPU Range AllocationやStorage Transferとは別のoperationであり、VAOがEBOのAllocationやBuffer Objectのlifetime ownerになることを意味しない。関連付け済みのEBOをDrawごとにBindする必要はなく、通常のDraw終了時にEBOをUnbindしない。VAOがBindされた状態でのEBOのUnbindはそのVAOとの関連を解除する。
 
 Rollbackは論理Allocation状態の復元であり、転送済みGPU Dataの復元ではない。Resetも論理Rangeの一括解放であり、GPU Bufferの消去、再生成、実Storage解放、GPU Command完了を意味しない。
 
 Text RenderingではFrame単位のGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
 
 Linear Range AllocatorとLinear GPU Buffer ManagerはText Renderingへ統合済みで、初回描画に成功した。現行test_sceneは各FrameのText Import前にFrontend経由で一度Resetし、複数MeshをUpload・Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。Static TextにはGPU Buffer Manager / Range Allocator、Dynamic TextにはLinear GPU Buffer Manager / Linear Range Allocatorを利用する方向を合意したが、具体的なOwner・APIは未実装・未確定である。
+
+
+### 7.5 GPU Range AllocationとDraw Range
+
+通常のGPU Buffer Managerを利用するGeometry Registry等では、論理Allocation Descriptorと描画用の要素Rangeを対応付けて保持する。Renderer Coreの`draw_range_t`とRenderer Resource Domainの`gpu_buffer_range_t`はそれぞれ次の役割を持つ。
+
+```c
+typedef struct draw_range {
+    size_t first;
+    size_t count;
+} draw_range_t;
+
+typedef struct gpu_buffer_range {
+    draw_range_t draw_range;
+    range_allocation_t allocation_info;
+} gpu_buffer_range_t;
+```
+
+| Descriptor | 単位 / semantic | 用途 |
+|---|---|---|
+| `range_allocation_t` | 論理Byte RangeとAllocation Identity | Range Allocatorによる確保・解放 |
+| `draw_range_t` | VertexまたはIndexの要素数（first / count） | 描画対象の指定 |
+| `gpu_buffer_range_t` | 上記2つの対応 | GeometryのGPU Range管理 |
+
+GPU Buffer ManagerのAllocation / WriteはByte単位で行う。要素LayoutとAlignmentを知る上位Pipelineが、成功時のAllocation Offsetを要素Sizeで除算して`draw_range.first`を求め、実際の要素数を`draw_range.count`に設定する。Allocationの解放には`allocation_info`を使用し、Draw RangeからAllocation Descriptorを復元しない。
+
+現行UI Mesh Geometry（固定Quad）では次の2つのRangeを独立したManagerから取得する。
+
+| | VBO | EBO |
+|---|---|---|
+| 要素型 | `ui_vertex_t` | `uint16_t` |
+| Write Size | `4 * sizeof(ui_vertex_t)` | `6 * sizeof(uint16_t)` |
+| Draw Rangeのfirst | VBO Allocation Offset / Vertex Size | EBO Allocation Offset / Index Size |
+| Draw Rangeのcount | 4 | 6 |
+
+EBOに格納するIndexはGeometry-local Indexであり、VBO上の配置に応じたIndex値の書き換えは行わない。GL33ではVertex RangeのfirstをBase Vertexとし、Index RangeのfirstをByte Offsetへ変換してIndexed Drawを行う。
+
+`draw_range_t`はAllocation Identity、Buffer Capacity、Limitを保持しない。Draw Range自体はStorageのownerではなく、個別free、reset、rollbackによって対応するAllocationの利用権が失われた後もDescriptorの値が残り得る。Callerは対象Rangeのlifetime契約に従い、無効化されたDraw Rangeを再利用しない。
 
 ---
 
@@ -362,7 +404,9 @@ Linear Range AllocatorはAllocationごとに任意の正整数alignmentを指定
 
 両GPU Buffer Managerでは内部Configの任意の正整数のbase alignmentを全Allocationに適用し、Write Sizeをその整数倍に制約する。Linear GPU Buffer Managerでは初期Headが0であるため、正規Writeの連続では追加のalignment paddingを必要としない。
 
-GPU Rangeのalignmentは論理Byte Offsetに対する契約であり、CPU Pointerのalignmentと同一ではない。Application向けVBO Configは`base_align`を持たず、Renderer Frontendが現行のVertex型の`sizeof()`（Stride）を内部Manager Configに設定する。EBO側は採用するIndex型のSizeに基づいて決定する予定。GPU API固有の追加制約はRenderer Backendが扱う。既存GPU Bufferの型変換境界の見直しはTODO-082へ移管した。
+GPU Rangeのalignmentは論理Byte Offsetに対する契約であり、CPU Pointerのalignmentと同一ではない。Application向けVBO / EBO Configは`base_align`を持たず、Renderer FrontendがVertex型の`sizeof()`（Stride）またはIndex型の`sizeof()`を内部Manager Configに設定する。現行UI MeshではVBOに`sizeof(ui_vertex_t)`、EBOに`sizeof(uint16_t)`を設定する。各Managerの成功契約によりAllocation Offsetが対応する要素Sizeの整数倍であることを利用し、Pipelineでは同じAlignmentの再検査を行わない。
+
+GPU API固有の追加制約はRenderer Backend側で扱う。OpenGL API固有の制約とError Handlingの詳細はTODO-007 / TODO-079に、既存GPU Bufferの型変換境界の見直しはTODO-082に残す。
 
 ---
 
@@ -389,6 +433,8 @@ Subsystem / Frame / Linear based allocation
 CPU-side storageのallocation validityと、GPU論理Rangeのvalidityは区別する。Range Allocatorは自身が管理するRangeおよびallocation metadataのauthorityを持つ。Linear Range Allocatorはcapacityとhead_offsetの整合性を管理し、個別Rangeのidentityやhistorical livenessは提供しない。
 
 GPU Allocatorの内部stateがvalidであることは、GPU Bufferの実Storage、GPU Commandの完了、またはそのRangeに格納されたVertex / Index Data等のsemantic validityを保証しない。
+
+`draw_range_is_valid()`による非ゼロCountおよび`first + count`の表現可能性の検査と、実際のGPU論理Allocationのvalidityは区別する。`gpu_buffer_range_is_valid()`は現行実装ではDraw RangeとAllocation DescriptorそれぞれのValidatorを呼び出す。両者の対応関係や、対象Manager / Registry / Geometryとのsemanticな関係のすべてを検証するものではない。UI Mesh Geometry Registryの`registry_entry_is_valid()`にはRegistry・VBO Range・EBO Rangeの相互関係の検証に関するTODOが残っている。これらの横断的なValidation整備はValidation Policy適合の独立Work（旧TODO-025〜028の統合対象）で扱う。
 
 Module自身が確保する独立ObjectのCPU-side allocation方式は、そのModuleの実装詳細として扱う。上位ModuleがChild Object自身のallocation方式を知って直接検査することを前提とせず、対応するChild Validatorへ委譲する。自身が直接管理するraw storageやcaller-provided storageは区別する。検査責務とautomatic validationの実行位置に関する詳細は`validation_policy.md`を正本とする。既存Validatorの横断整備は別Workで扱う。
 
@@ -471,6 +517,29 @@ Linear GPU Buffer Manager
 Managerは対応するGPU AllocatorとRenderer Backend GPU Bufferを所有する。GPU AllocatorのCPU storageはGeneral Allocatorから取得し、GPU Bufferの実StorageはGraphics API / Driverによって管理される。Backend Contextは上位ownerが保持し、Managerはborrowする。
 
 Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
+
+現行UI Mesh Render ResourceはVBO用GPU Buffer Manager、EBO用GPU Buffer Manager、VAO、Geometry Registry等を所有する。VBOとEBOのStorageおよびRange管理のownerはそれぞれのManagerである。Geometry Registryは登録されたCPU Geometryと、そのGeometryに対応するVBO / EBOの両Allocation DescriptorおよびDraw Rangeを保持し、Geometryの利用上のlifetimeをReference Countで管理する。
+
+```text
+UI Mesh Render Resource
+    ├─ GPU Buffer Manager (VBO)
+    │    ├─ Range Allocator
+    │    └─ GPU Buffer
+    ├─ GPU Buffer Manager (EBO)
+    │    ├─ Range Allocator
+    │    └─ GPU Buffer
+    ├─ VAO (VBO attribute / EBO association)
+    └─ Geometry Registry
+         └─ Registry Entry
+              ├─ CPU Geometry (Vertex / Index arrays)
+              ├─ VBO Range (allocation_info / draw_range)
+              ├─ EBO Range (allocation_info / draw_range)
+              └─ Reference Count
+```
+
+CPU Geometry ObjectとそのVertex Array / Index ArrayはGeneral Allocatorから取得し、Geometry Moduleが内部Arrayのlifetimeを管理する。新規ImportではPipelineが両GPU Rangeの確保・Upload後にRegistryへ登録し、成功時にCPU Geometryと両Rangeの管理をRegistryへ引き継ぐ。Recoverable Failureでは取得済みのResourceとRangeをRollbackする。既存Geometryの再取得ではReference Countを増やし、同じ両Rangeを共有する。最終ReferenceのReleaseではRegistryから両Managerへ個別freeを依頼し、CPU GeometryをDestroyする。RangeのfreeはGPU Buffer Objectの破棄とは別である。
+
+上記は現行の正常経路とRollbackの設計を示す。全Failure Pathの検証完了やValidation Policyへの全面適合を意味しない。
 
 現行Text Rendering用Linear GPU Buffer ManagerはRenderer Frontend内のUI Text Mesh Render Resourceが所有する。ResetはSceneからFrontend APIを経由してText生成前に実行する。次期Static / Dynamic分離時のReset AuthorityおよびGPU Synchronizationの詳細は再評価する。
 

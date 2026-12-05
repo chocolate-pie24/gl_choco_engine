@@ -10145,3 +10145,143 @@ GCC / Clangの`__builtin_add_overflow()`やC23の`ckd_add()`を0加算によるC
 ### Verification Status
 
 今回の基盤Refactoringは`feature/indexed-drawing`上で段階的に実施し、Source Reviewと開発者による既存Build・描画確認を経てコミットした。2026-12-05の文書更新では`glce_source_context(20261204-203250).txt`の関連Moduleを参照した。基盤全体の最終Clean Build / 全描画経路の回帰 / Failure Injectionは独立に再実施していない。EBO Instanceの導入、Indexed Draw、TextのIndexed化は未実施である。
+
+
+---
+
+## Decision: Draw RangeとGPU Buffer Allocationの表現を分離する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-12-06  
+**Scope:** Renderer Core Types / GPU Buffer Management / Indexed Drawing
+
+### Decision / Context
+
+Renderer Coreの`draw_range_t`はVertex / Index共通の描画範囲を表すValue Typeとし、`size_t first`（開始位置より前の要素数）と`size_t count`（描画対象の要素数）を保持する。単位はByteではなく要素である。旧Vertex専用のRange表現を一般化し、Non-indexed Drawingでも同じ型を使用する。
+
+`draw_range_t`に`limit`、Buffer Capacity、Allocation情報を追加しない。Canonical ValidatorはNULL、Countが0でないこと、`first + count`の表現可能性を検査する。実際のStorageやAllocationの範囲内に収まることは、このValue Type単体のValidityとは別の契約である。
+
+GPU Buffer上の確保情報と描画範囲が必要なModuleでは、`gpu_buffer_range_t`を使用する。
+
+```c
+typedef struct draw_range {
+    size_t first;
+    size_t count;
+} draw_range_t;
+
+typedef struct gpu_buffer_range {
+    draw_range_t draw_range;
+    range_allocation_t allocation_info;
+} gpu_buffer_range_t;
+```
+
+描画Rangeへの変換は、対象要素のSizeおよびGPU Buffer ManagerのAlignment契約を知るPipeline側で行う。GPU BufferのAllocation / TransferはByte単位であり、描画Rangeは要素単位とする。Draw Range自体はResourceのOwnerではない。
+
+### Rationale / Consequences
+
+- Vertex RangeとIndex Rangeに別の構造体を設ける必要はない。API引数や保持するModuleが用途を明示する。
+- 毎回使用する描画RangeへCapacityやLimitを重複保持させず、そのSemantic Ownerが管理する。
+- `draw_range_is_valid()`の成立だけでは、GPU上の実Allocation、Buffer Capacity、Registryとの関係、Index値の妥当性を保証しない。
+- Registry・VBO Range・EBO Rangeの相互関係に関するValidationは、後続のValidation Policy適合Workで扱う。
+
+関連: TODO-002、TODO-025〜028（後続Workへの統合対象）、先行のGPU Alignment / GPU Buffer Manager Decision、`memory_model.md`。
+
+---
+
+## Decision: Indexed DrawingはGeometry-local IndexとBase Vertexを使用する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-12-06  
+**Scope:** Indexed Geometry / Renderer Backend / GL33
+
+### Decision
+
+GeometryのIndexは、そのGeometryのVertex配列内のLocal Indexとする。共有GPU Buffer上の配置に合わせたGlobal Indexへの書き換えは行わない。GeometryのVertex RangeとIndex Rangeを独立して保持し、BackendにはPrimitive、Index Typeおよび両Rangeを渡す。
+
+GL33 Backendでは`glDrawElementsBaseVertex()`を使用する。対応関係は次の通り。
+
+| Renderer側の情報 | GL33での使用方法 |
+| --- | --- |
+| `vertex_range.first` | `basevertex` |
+| `vertex_range.count` | Geometry側の範囲を表す。GL Drawの直接の引数にはしない |
+| `index_range.first` | Index要素Sizeを乗じ、EBO内のByte Offsetへ変換 |
+| `index_range.count` | Drawの`count` |
+| `index_type_t` | `INDEX_TYPE_U16` / `INDEX_TYPE_U32`を対応するGL Index型へ変換 |
+
+GL33 Backendの`resolve_index()`はIndex TypeとByte Offsetへの変換を担当するPrivate Helperとする。Offset計算にはChecked Multiplicationと`uintptr_t`へのChecked Conversionを使用し、Base VertexとIndex Countは`int32_t`へのChecked Conversionを行う。独立した`base_index`や追加のVertex CountをDraw API引数として渡さない。
+
+Non-indexed Drawingは引き続き`glDrawArrays()`を使用する。Indexed Drawingの導入を理由に全GeometryをIndexed化しない。
+
+### Responsibility / Deferred Work
+
+- Geometry内のLocal IndexとVertexの関係はGeometry側の契約であり、BackendでCPU Index配列の再走査は行わない。
+- Renderer内部のRange契約と、OpenGL API固有の引数制約・GPU Error Handlingは区別する。
+- 今回追加したChecked Arithmetic / Conversionは維持する。OpenGL API固有の追加制約や実際のGL Errorの検出・Resultへの変換方針は、Semantic OwnerであるOpenGL API側の契約としてTODO-007 / TODO-079で整理する。GL Errorがすべての範囲違反を検出できることを前提としない。
+- 既存GPU Bufferの整数型変換契約の見直しは引き続きTODO-082で扱う。
+
+関連: TODO-002、TODO-007、TODO-079、TODO-082。
+
+---
+
+## Decision: EBOとVAOの関連付けはRender Resource初期化時に確立する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-12-06  
+**Scope:** Renderer Frontend / Render Resource / VAO State / GPU Buffer Lifetime
+
+### Decision
+
+UI Render ResourceはVBO用とEBO用に独立したGPU Buffer Manager Instanceを所有する。両者はGPU Buffer Object、Allocator、Capacity、AlignmentおよびAllocation管理をそれぞれ持つ。EBOのAlignmentはIndex要素のSizeに基づく。
+
+VAOをBindした状態でEBOを`GPU_BUFFER_TARGET_INDEX`（GL33では`GL_ELEMENT_ARRAY_BUFFER`）へBindし、VAOとの関連付けを確立する。EBOのBindはこの関連付け自体が目的であり、直後にStorage Transferを実行する必要はない。
+
+Indexed Drawでは対象VAOをBindして描画する。関連付け済みのEBOをDrawごとにBindし直す必要はない。VAOがBindされた状態でEBOをUnbindするとそのVAOとの関連が解除されるため、通常の初期化終了処理・描画終了処理としてEBOをUnbindしない。意図的な関連解除が必要な場合のみ、そのVAOのStateを所有する側が操作を決定する。
+
+Storage Create / Write / Rollbackに使用するTRANSFER（GL33では`GL_COPY_WRITE_BUFFER`）は上記の描画用Bindingから独立する。従来通り以前のBindingを取得・自動復元する機構は追加しない。
+
+### Resource Lifecycle / Consequences
+
+UI GeometryのImportではVertex / Indexの両GPU Rangeを管理し、Geometry RegistryのEntryに対応付ける。共有Geometryは既存のRegistryとReference Countの仕組みを使用し、最終Releaseで両RangeとCPU GeometryのLifetimeを終了する。Import途中の失敗については、確保・書き込み済みResourceを追跡してRollbackする既存方針を引き継ぐ。
+
+このDecisionは全Failure Pathの検証完了やValidation Policyへの全面適合を意味しない。Registry Entryと両Buffer Rangeの相互関係の検証、およびFail-stopの適用整理は後続Workとする。
+
+関連: TODO-002、2026-12-01 VAO Ownership Decision、2026-12-05 GPU Buffer Target / Manager Decision。
+
+---
+
+## Decision: Indexed Drawing導入時はUI Meshの固定Quad仕様を維持し、Mesh Architecture再設計を分離する
+
+**Status:** Accepted / Implemented（固定QuadのIndexed Drawing）。Mesh Architecture再設計はDeferred  
+**Date:** 2026-12-06  
+**Scope:** UI Mesh / Geometry / Material / Texture Atlas / Work Boundary
+
+### Decision / Context
+
+今回のUI Meshは従来通り一つのQuadを描画する。従来の6 VertexによるNon-indexed表現を、4 Vertexと6個の`uint16_t` Local IndexによるIndexed表現に変更する。Import Pipelineで使用するIndex配列は`{ 0, 1, 2, 0, 2, 3 }`である。`ui_mesh_geometry_create_from_indexed_data()`は4 Vertex / 6 Indexの入力契約を維持する。
+
+Geometryの複数保持、任意の頂点数への拡張、Material / TextureのGrouping、Transformの統合は今回のScopeに含めない。一つのMeshが一つのGeometryと描画に必要なMaterial / Texture情報を持ち、Draw単位で既存のModel Matrixを扱う構成を維持する。
+
+### Rationale / Future Work
+
+固定QuadのIndexed化だけではVertexの重複は削減できるものの、Draw Call数の削減や描画性能の改善を保証しない。複数Quadの描画効率を改善するには、Geometryの集合、Material / Textureの共有、座標やModel Matrixの扱いを併せて検討する必要がある。
+
+MaterialをMeshに保持し、一つのMaterialに対応する複数Geometryを扱うMesh構造を候補として検討する。Font Atlasの利用経験を踏まえ、通常TextureへのAtlas導入も候補とする。ただしMaterial Registryの要否、Model MatrixのAuthority、Geometry格納方式、Batchingの具体方式は未決定である。Demo Sceneで必要な描画表現が揃った段階で、実使用要件をもとに判断する。
+
+これらは`glce_mesh_architecture_refactoring_workplan.md`の独立Workへ分離する。TextのIndexed DrawingおよびStatic / Dynamic ArchitectureはTODO-076、Textured MeshはTODO-003で扱う。今回の実装を理由に将来のMesh構造やRegistryの廃止を確定しない。
+
+### Completion / Verification Status
+
+TODO-002のIndexed Drawing実装はここで一区切りとする。文書更新では`glce_source_context(20261205-214243).txt`の関連Moduleを参照した。開発者による現行`test_scene`の正常描画が確認されている。前回までのDecisionにある「EBO未実装」という進捗は、本項の実装完了記録により更新される。
+
+全Build Modeでの最終Clean Build / Link、Scene切替を含む全描画経路の回帰、およびFailure Injectionの最終結果は未確認であり、今回の文書更新で追加実施したものではない。
+
+### Deferred Validation / Documentation
+
+今回のValidation Reviewで判明した横断的な課題はIndexed DrawingのScopeを拡張して修正せず、既存のTODO-025〜028（Canonical Validator Coverage、Validation / Result Classification、Allocator-aware Pointer Validation、DATA_CORRUPTED時のFail-stop）を一つのValidation Policy適合Workへ統合して扱う。個々の課題を削除するのではなく、そのWork内で段階的に整理・検証する。具体的なTask管理は`glce_todo.md`の更新で反映する。
+
+- `ui_mesh_geometry_create_from_indexed_data()`のIndex値の全走査は、現行通りDEBUG / TESTかつ`ENABLE_VALID_DEEP == 1`で実施する。今回のために全Build Modeで実行する変更は行わない。これはProject-wideなValidation Policyの変更ではなく、現行実装を維持する判断である。
+- `registry_entry_is_valid()`におけるRegistryとVBO / EBO Rangeの相互関係の検査はTODOコメントを残す。
+- Allocation Validity、検証条件、Result Classification、Fail-stop等の横断的問題は上記の統合Workで扱う。
+- Doxygen等の整備はTODO-067に残す。
+
+関連: TODO-002、TODO-003、TODO-025〜028、TODO-067、TODO-076、`glce_mesh_architecture_refactoring_workplan.md`、`validation_policy.md`。
