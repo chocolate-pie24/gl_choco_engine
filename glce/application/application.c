@@ -544,27 +544,32 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     config_->line_mesh_resource_config.max_geometry_count = 128;
     config_->line_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->line_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->line_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->line_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
 
     // Point Mesh
     config_->point_mesh_resource_config.max_geometry_count = 1024;
     config_->point_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
     config_->point_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->point_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->point_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
 
     // UI Mesh
     config_->ui_mesh_resource_config.max_geometry_count = 16;
     config_->ui_mesh_resource_config.max_texture_count = 16;
+
     config_->ui_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->ui_mesh_resource_config.vbo_config.max_allocation_count = 32;
-    config_->ui_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->ui_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
+
+    config_->ui_mesh_resource_config.ebo_config.buffer_usage = BUFFER_USAGE_STATIC;
+    config_->ui_mesh_resource_config.ebo_config.max_allocation_count = 32;
+    config_->ui_mesh_resource_config.ebo_config.gpu_buffer_size = 1 * MIB;
 
     // Untextured Mesh
     config_->untextured_mesh_resource_config.max_geometry_count = 128;
     config_->untextured_mesh_resource_config.max_material_count = 128;
     config_->untextured_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
     config_->untextured_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->untextured_mesh_resource_config.vbo_config.vbo_size = 1 * GIB;
+    config_->untextured_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * GIB;
 
     // UI Text Mesh
     config_->ui_text_mesh_resource_config.max_font_count = 8;
