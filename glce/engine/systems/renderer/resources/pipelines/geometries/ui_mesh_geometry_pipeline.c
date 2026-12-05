@@ -14,12 +14,12 @@
 
 #include "engine/core/geometry_primitive/vertex.h"
 
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/loaders/ui_geom_config_loader.h"
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/ui_mesh_geometry.h"
-#include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/geometries/ui_mesh_geometry_registry.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
@@ -121,7 +121,7 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
     ui_geom_config_t ui_geometry_config = { 0 };
     ui_mesh_geometry_t* geometry = NULL;
     ui_vertex_t ui_vertex[6] = { 0 };
-    vbo_range_t tmp_buffer_range = { 0 };
+    gpu_buffer_range_t tmp_buffer_range = { 0 };
     bool vbo_written = false;
     size_t write_size = 0;
     bool exists = false;
@@ -194,8 +194,8 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
         // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(ui_vertex_t)に設定されている。
         // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(ui_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
-        tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(ui_vertex_t);
-        tmp_buffer_range.draw_range.vertex_count = vertex_count;
+        tmp_buffer_range.draw_range.first = tmp_buffer_range.allocation_info.offset / sizeof(ui_vertex_t);
+        tmp_buffer_range.draw_range.count = vertex_count;
 
         ret_resource_registry = ui_mesh_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_buffer_range, &tmp_geometry_id);
         if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {

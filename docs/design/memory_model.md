@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-03
+最終更新: 2026-12-05
 
 ## 1. Purpose
 
@@ -68,8 +68,8 @@ CPU-side
     Frame Allocator     ──> Linear Allocator
 
 GPU-side
-    VBO Manager        ──> Range Allocator
-    Linear VBO Manager ──> Linear Range Allocator
+    GPU Buffer Manager        ──> Range Allocator
+    Linear GPU Buffer Manager ──> Linear Range Allocator
 ```
 
 | Module | 管理対象 | Allocation semantics |
@@ -84,7 +84,7 @@ GPU-side
 
 CPU側とGPU側ではallocation strategyに共通性があるが、実Memory PoolとPointerを扱う契約と、論理Offsetを扱う契約は異なる。現在は共通Allocator interfaceやvtableを設けず、それぞれ独立したmoduleとして維持する。
 
-Memory domainはRendererやPlatform等のruntime systemから利用される基盤であり、`engine/systems/`には属さない。GPU AllocatorもRenderer / Graphics APIには依存しない。VBO ManagerはGPU Bufferのlifecycleと転送を扱うため、Renderer Resource Domainに置く。
+Memory domainはRendererやPlatform等のruntime systemから利用される基盤であり、`engine/systems/`には属さない。GPU AllocatorもRenderer / Graphics APIには依存しない。GPU Buffer ManagerはGPU Bufferのlifecycleと転送を扱うため、Renderer Resource Domainに置く。
 
 ---
 
@@ -226,12 +226,12 @@ allocation payloadの先頭、特定allocationへの所属、historical allocati
 GPU Allocatorは、capacityで表される論理領域`[0, capacity)`のByte Rangeを管理する。管理対象の実Memoryを指すPointerは保持する必要がなく、GPU Bufferを生成・破棄したり、データを転送したりする責務も持たない。
 
 ```text
-VBO Manager / Linear VBO Manager
+GPU Buffer Manager / Linear GPU Buffer Manager
     ├─ owns GPU Allocator
     │      └─ logical capacity / allocation state
     │         CPU storage supplied by General Allocator
     │
-    ├─ owns Renderer Backend VBO
+    ├─ owns Renderer Backend GPU Buffer
     │      └─ Graphics API / Driver-managed buffer storage
     │
     └─ borrows Renderer Backend Context
@@ -245,13 +245,13 @@ GPU Allocatorのcapacityは論理領域の大きさであり、General Allocator
 
 `range_allocator`は、異なるlifetimeを持つRangeのindividual allocation / freeを提供する。
 
-固定base alignmentを持ち、要求Sizeをalignmentの整数倍へ切り上げた上で、first-fit方式で連続したFREE Rangeを探索する。必要に応じてRangeをsplitし、free時には隣接するFREE Rangeをcoalesceする。
+任意の正整数の固定base alignmentを持ち、要求Sizeをalignmentの整数倍へ切り上げた上で、first-fit方式で連続したFREE Rangeを探索する。必要に応じてRangeをsplitし、free時には隣接するFREE Rangeをcoalesceする。
 
 Allocator自身とnode poolのCPU storageをGeneral Allocatorから取得する。Node poolはcreate時に確保し、通常のallocate / freeで新たなCPU-side dynamic allocationを必要としない。個別Allocation数には生成時に設定する上限がある。
 
 成功時には`range_allocation_t`を返す。Descriptorはowner、node index、offset、allocated sizeを持ち、free時の対象Rangeの特定に使用する。Allocation identityを管理するが、解放後に同一のdescriptor情報が再利用された場合のhistorical identityまで保証するものではない。
 
-既存`vbo_manager`はこのAllocatorを使用する。長寿命Geometry等、個々のRangeが異なる時点で生成・解放される場合に適している。
+既存`gpu_buffer_manager`はこのAllocatorを使用する。長寿命Geometry等、個々のRangeが異なる時点で生成・解放される場合に適している。
 
 ### 7.3 Linear Range Allocator
 
@@ -266,7 +266,7 @@ head_offset  : 現在の消費Rangeの終端
 │ consumed range         │ unused range           │
 ```
 
-Allocationごとの`required_align`は非ゼロの2の累乗とする。Allocation開始Offsetをalignment境界へ切り上げ、要求Sizeを加えた値がcapacity以内であることを確認してHeadを更新する。
+Allocationごとの`required_align`は任意の正整数とする。Allocation開始Offsetをalignment境界へ切り上げ、要求Sizeを加えた値がcapacity以内であることを確認してHeadを更新する。
 
 ```text
 aligned_offset = align_up(head_offset, required_align)
@@ -293,26 +293,28 @@ Rollback Pointの取得元AllocatorとGenerationは保持しない。Callerは�
 
 通常のallocate / reset / rollbackにおけるRange管理mechanismはAllocation数に依存しないO(1) operationである。この性質はautomatic diagnostic validationや上位のGPU転送・同期を含めた実行時間の保証ではない。
 
-### 7.4 VBO ManagerとLinear VBO Manager
+### 7.4 GPU Buffer ManagerとLinear GPU Buffer Manager
 
-両ManagerはRenderer Resource Domain内の独立moduleであり、既存の`vbo_manager`を`linear_vbo_manager`へ置き換えるものではない。Resourceのlifetimeに応じて選択する。
+両ManagerはRenderer Resource Domain内の独立moduleであり、既存の`gpu_buffer_manager`を`linear_gpu_buffer_manager`へ置き換えるものではない。Resourceのlifetimeに応じて選択する。
 
-| | VBO Manager | Linear VBO Manager |
+| | GPU Buffer Manager | Linear GPU Buffer Manager |
 |---|---|---|
 | Allocation mechanism | Range Allocator | Linear Range Allocator |
 | Write成功時の出力 | Range Allocation Descriptor | Byte Offset |
 | Range解放 | individual free | reset |
 | 用途 | 異なるlifetimeのResource | 共通lifetimeのResource |
 
-Linear VBO Managerは`vbo_size`、`base_align`、`buffer_usage`をConfigとして保持する。全Writeに同じbase alignmentを適用し、Write Sizeはその整数倍とする。Vertex TypeやVertex Stride、Byte Offsetから`draw_range_t`への変換は上位moduleの責務である。
+両GPU Buffer Managerは生成時のConfigとして`gpu_buffer_size`、`base_align`、`buffer_usage`を受け取る。全Writeに同じbase alignmentを適用し、Write Sizeはその整数倍とする。Vertex / Index LayoutとAlignmentの決定、Byte OffsetからDraw Rangeへの変換は上位moduleの責務である。通常Managerは個別Allocation数の上限もConfigで受け取る。
 
-Linear VBO Managerの`write()`はRollback Point取得、論理Range確保、VBO Bind、Vertex Subload、Unbindを組み合わせる。成功時のみByte OffsetをOutputする。Allocation後のRecoverable Failureでは、Manager内部で論理Allocation状態をRollbackし、必要に応じてBinding状態を復旧する。途中状態や後始末をCallerへ公開・委譲しない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は`validation_policy.md`のFail-stopに従う。
+Linear GPU Buffer Managerの`write()`はRollback Point取得、論理Range確保、TRANSFERへのBind、Data Subload、同じTargetからのUnbindを組み合わせる。成功時のみByte OffsetをOutputする。Allocation後のRecoverable Failureでは、Manager内部で論理Allocation状態をRollbackし、必要に応じてTRANSFER Bindingを解除する。以前のBindingを取得・復元するものではない。途中状態や後始末をCallerへ公開・委譲しない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は`validation_policy.md`のFail-stopに従う。
+
+両ManagerはVBO / EBO共通のStorage管理を提供する。VBO / EBOは別InstanceとしてGPU Buffer・Allocator・Capacity・Alignment・Lifetimeを独立させる。現行は既存VBO経路への適用までで、EBO Instanceは未実装。Storage操作ではGL33の`GL_COPY_WRITE_BUFFER`を用い、VAO Stateや描画用Bindingを変更しない。描画用TargetとBindingのタイミングはRenderer Frontendが決め、Managerの`bind()` / `unbind()`を通じて実行する。内部GPU Bufferを公開するGetterは設けない。
 
 Rollbackは論理Allocation状態の復元であり、転送済みGPU Dataの復元ではない。Resetも論理Rangeの一括解放であり、GPU Bufferの消去、再生成、実Storage解放、GPU Command完了を意味しない。
 
 Text RenderingではFrame単位のGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
 
-Linear Range AllocatorとLinear VBO ManagerはText Renderingへ統合済みで、初回描画に成功した。現行test_sceneは各FrameのText Import前にFrontend経由で一度Resetし、複数MeshをUpload・Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。Static TextにはVBO Manager / Range Allocator、Dynamic TextにはLinear VBO Manager / Linear Range Allocatorを利用する方向を合意したが、具体的なOwner・APIは未実装・未確定である。
+Linear Range AllocatorとLinear GPU Buffer ManagerはText Renderingへ統合済みで、初回描画に成功した。現行test_sceneは各FrameのText Import前にFrontend経由で一度Resetし、複数MeshをUpload・Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。Static TextにはGPU Buffer Manager / Range Allocator、Dynamic TextにはLinear GPU Buffer Manager / Linear Range Allocatorを利用する方向を合意したが、具体的なOwner・APIは未実装・未確定である。
 
 ---
 
@@ -338,7 +340,7 @@ GPU側でも、要求されたpayload sizeと論理Rangeの消費量は一致す
 
 GPU論理Rangeの消費量、GPU Bufferのcapacity、GPU Allocator自身が使用するCPU metadata size、Graphics API / Driver内部の実Memory使用量は別のsemanticである。これらを同一のaccounting値として扱わない。
 
-Linear Range AllocatorおよびLinear VBO Managerの使用量取得・Diagnostic APIは後続Workで扱う。
+Linear Range AllocatorおよびLinear GPU Buffer Managerの使用量取得・Diagnostic APIは後続Workで扱う。
 
 ---
 
@@ -354,13 +356,13 @@ CPU-side Allocatorが返すallocationは、原則として`alignof(max_align_t)`
 
 ### GPU-side alignment
 
-Range Allocatorはcreate時に固定base alignmentを指定し、各Allocationに同じalignmentを要求する。開始Offsetと実確保Sizeはその整数倍となる。
+Range Allocatorはcreate時に任意の正整数の固定base alignmentを指定し、各Allocationに同じalignmentを要求する。開始Offsetと実確保Sizeはその整数倍となる。
 
-Linear Range AllocatorはAllocationごとに非ゼロの2の累乗alignmentを指定し、開始Offsetをalignmentする。要求Sizeをalignment単位に切り上げる方式ではない。
+Linear Range AllocatorはAllocationごとに任意の正整数alignmentを指定し、開始Offsetをalignmentする。要求Sizeをalignment単位に切り上げる方式ではない。
 
-Linear VBO Managerでは上位Configのbase alignmentを全Allocationに適用し、Write Sizeをその整数倍に制約する。初期Headが0であるため、正規Writeの連続では追加のalignment paddingを必要としない。
+両GPU Buffer Managerでは内部Configの任意の正整数のbase alignmentを全Allocationに適用し、Write Sizeをその整数倍に制約する。Linear GPU Buffer Managerでは初期Headが0であるため、正規Writeの連続では追加のalignment paddingを必要としない。
 
-GPU Rangeのalignmentは論理Byte Offsetに対する契約であり、CPU Pointerのalignmentと同一ではない。Vertex StrideやGPU API固有の追加制約は、それをconsumeする上位moduleやRenderer Backendが扱う。
+GPU Rangeのalignmentは論理Byte Offsetに対する契約であり、CPU Pointerのalignmentと同一ではない。Application向けVBO Configは`base_align`を持たず、Renderer Frontendが現行のVertex型の`sizeof()`（Stride）を内部Manager Configに設定する。EBO側は採用するIndex型のSizeに基づいて決定する予定。GPU API固有の追加制約はRenderer Backendが扱う。既存GPU Bufferの型変換境界の見直しはTODO-082へ移管した。
 
 ---
 
@@ -386,7 +388,7 @@ Subsystem / Frame / Linear based allocation
 
 CPU-side storageのallocation validityと、GPU論理Rangeのvalidityは区別する。Range Allocatorは自身が管理するRangeおよびallocation metadataのauthorityを持つ。Linear Range Allocatorはcapacityとhead_offsetの整合性を管理し、個別Rangeのidentityやhistorical livenessは提供しない。
 
-GPU Allocatorの内部stateがvalidであることは、GPU Bufferの実Storage、GPU Commandの完了、またはそのRangeに格納されたVertex Dataのsemantic validityを保証しない。
+GPU Allocatorの内部stateがvalidであることは、GPU Bufferの実Storage、GPU Commandの完了、またはそのRangeに格納されたVertex / Index Data等のsemantic validityを保証しない。
 
 Module自身が確保する独立ObjectのCPU-side allocation方式は、そのModuleの実装詳細として扱う。上位ModuleがChild Object自身のallocation方式を知って直接検査することを前提とせず、対応するChild Validatorへ委譲する。自身が直接管理するraw storageやcaller-provided storageは区別する。検査責務とautomatic validationの実行位置に関する詳細は`validation_policy.md`を正本とする。既存Validatorの横断整備は別Workで扱う。
 
@@ -453,23 +455,23 @@ Subsystem / Frame AllocatorのObjectとbacking memory poolはGeneral Allocator�
 ### 12.2 GPU-side rangeとbuffer resource
 
 ```text
-VBO Manager
+GPU Buffer Manager
     ├─ Range Allocator
     │    └─ range management metadata / node pool
-    ├─ Renderer Backend VBO
+    ├─ Renderer Backend GPU Buffer
     └─ Backend Context (borrow)
 
-Linear VBO Manager
+Linear GPU Buffer Manager
     ├─ Linear Range Allocator
     │    └─ capacity / head_offset
-    ├─ Renderer Backend VBO
+    ├─ Renderer Backend GPU Buffer
     └─ Backend Context (borrow)
 ```
 
-Managerは対応するGPU AllocatorとRenderer Backend VBOを所有する。GPU AllocatorのCPU storageはGeneral Allocatorから取得し、GPU Bufferの実StorageはGraphics API / Driverによって管理される。Backend Contextは上位ownerが保持し、Managerはborrowする。
+Managerは対応するGPU AllocatorとRenderer Backend GPU Bufferを所有する。GPU AllocatorのCPU storageはGeneral Allocatorから取得し、GPU Bufferの実StorageはGraphics API / Driverによって管理される。Backend Contextは上位ownerが保持し、Managerはborrowする。
 
 Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
 
-現行Text Rendering用Linear VBO ManagerはRenderer Frontend内のUI Text Mesh Render Resourceが所有する。ResetはSceneからFrontend APIを経由してText生成前に実行する。次期Static / Dynamic分離時のReset AuthorityおよびGPU Synchronizationの詳細は再評価する。
+現行Text Rendering用Linear GPU Buffer ManagerはRenderer Frontend内のUI Text Mesh Render Resourceが所有する。ResetはSceneからFrontend APIを経由してText生成前に実行する。次期Static / Dynamic分離時のReset AuthorityおよびGPU Synchronizationの詳細は再評価する。
 
 ---

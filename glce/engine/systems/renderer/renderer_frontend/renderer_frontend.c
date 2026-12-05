@@ -24,6 +24,8 @@
 #include "engine/light/directional_light.h"
 #include "engine/light/ambient_light.h"
 
+#include "engine/systems/renderer/core/renderer_types.h"
+
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_context.h"
 #include "engine/systems/renderer/renderer_backend/renderer_backend_frame_operations.h"
@@ -32,9 +34,11 @@
 #include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
 #include "engine/systems/renderer/resources/geometries/ui_text_mesh_geometry.h"
 
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/buffer_managers/linear_gpu_buffer_manager.h"
 
+#include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/shaders/line_mesh_shader.h"
 #include "engine/systems/renderer/resources/shaders/point_mesh_shader.h"
 #include "engine/systems/renderer/resources/shaders/ui_mesh_shader.h"
@@ -1712,8 +1716,8 @@ renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_fronte
     // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(ui_text_vertex_t)に設定されている。
     // linear_gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(ui_text_vertex_t)の整数倍であることが保証されるため、
     // ここではalignmentの再検査を行わない。
-    tmp_mesh.range.first_vertex_count = offset / sizeof(ui_text_vertex_t);
-    tmp_mesh.range.vertex_count = tmp_vertex_count;
+    tmp_mesh.range.first = offset / sizeof(ui_text_vertex_t);
+    tmp_mesh.range.count = tmp_vertex_count;
 
     *out_mesh_ = tmp_mesh;
 

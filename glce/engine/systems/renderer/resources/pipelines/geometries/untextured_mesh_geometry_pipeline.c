@@ -15,12 +15,12 @@
 
 #include "engine/core/geometry_primitive/vertex.h"
 
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/loaders/stl_ascii_loader.h"
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/untextured_mesh_geometry.h"
-#include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/geometries/untextured_mesh_geometry_registry.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
@@ -38,7 +38,7 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(gp
     size_t vertex_count = 0;
     size_t write_size = 0;
     uint16_t tmp_geometry_id = 0;
-    vbo_range_t tmp_buffer_range = { 0 };
+    gpu_buffer_range_t tmp_buffer_range = { 0 };
     bool vbo_written = false;
     bool exists = false;
 
@@ -93,8 +93,8 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_file(gp
         // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
         // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
-        tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
-        tmp_buffer_range.draw_range.vertex_count = vertex_count;
+        tmp_buffer_range.draw_range.first = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
+        tmp_buffer_range.draw_range.count = vertex_count;
 
         stl_ascii_loader_vertices_destroy(&vertices);
 
@@ -138,7 +138,7 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
     uint16_t tmp_geometry_id = 0;
-    vbo_range_t tmp_buffer_range = { 0 };
+    gpu_buffer_range_t tmp_buffer_range = { 0 };
     size_t write_size = 0;
     bool exists = false;
 
@@ -188,8 +188,8 @@ resource_pipeline_result_t untextured_mesh_geometry_pipeline_import_from_vertice
         // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(point_normal_vertex_t)に設定されている。
         // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(point_normal_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
-        tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
-        tmp_buffer_range.draw_range.vertex_count = vertex_count_;
+        tmp_buffer_range.draw_range.first = tmp_buffer_range.allocation_info.offset / sizeof(point_normal_vertex_t);
+        tmp_buffer_range.draw_range.count = vertex_count_;
 
         // Geometry Registryへ登録
         ret_resource_registry = untextured_mesh_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_buffer_range, &tmp_geometry_id);

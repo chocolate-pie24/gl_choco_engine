@@ -17,8 +17,10 @@
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/systems/renderer/core/renderer_types.h"
+
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
-#include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/geometries/untextured_mesh_geometry.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
@@ -83,7 +85,7 @@
 typedef struct registry_entry {
     choco_string_t* resource_name;
     untextured_mesh_geometry_t* cpu_resource;
-    vbo_range_t allocation_descriptor;
+    gpu_buffer_range_t allocation_descriptor;
     uint16_t reference_count;
 } registry_entry_t;
 
@@ -522,7 +524,7 @@ cleanup:
  * - Commit後のPostconditions validationで失敗した場合も
  *   DATA_CORRUPTEDとなり、所有権移転状態の復元は保証しない。
  */
-resource_registry_result_t untextured_mesh_geometry_registry_register(untextured_mesh_geometry_registry_t* registry_, const char* resource_name_, untextured_mesh_geometry_t** geometry_, vbo_range_t* vbo_range_, uint16_t* out_geometry_id_) {
+resource_registry_result_t untextured_mesh_geometry_registry_register(untextured_mesh_geometry_registry_t* registry_, const char* resource_name_, untextured_mesh_geometry_t** geometry_, gpu_buffer_range_t* vbo_range_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -555,7 +557,7 @@ resource_registry_result_t untextured_mesh_geometry_registry_register(untextured
         ERROR_MESSAGE("untextured_mesh_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    if(!vbo_range_is_valid(vbo_range_)) {
+    if(!gpu_buffer_range_is_valid(vbo_range_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
         ERROR_MESSAGE("untextured_mesh_geometry_registry_register(%s) - provided *vbo_range_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
@@ -606,7 +608,7 @@ resource_registry_result_t untextured_mesh_geometry_registry_register(untextured
 
     // Output.
     *geometry_ = NULL;
-    memset(vbo_range_, 0, sizeof(vbo_range_t));
+    memset(vbo_range_, 0, sizeof(gpu_buffer_range_t));
     tmp_name = NULL;
     *out_geometry_id_ = (uint16_t)tmp_index;
 
@@ -776,7 +778,7 @@ static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* 
         ERROR_MESSAGE("registry_entry_deinitialize(%s) - gpu_buffer_manager_free failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
-    memset(&entry_->allocation_descriptor, 0, sizeof(vbo_range_t));
+    memset(&entry_->allocation_descriptor, 0, sizeof(gpu_buffer_range_t));
 
     untextured_mesh_geometry_destroy(&entry_->cpu_resource);
     choco_string_destroy(&entry_->resource_name);
@@ -844,10 +846,10 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL != entry_->allocation_descriptor.allocation_info.owner) {
         return false;
     }
-    if(0 != entry_->allocation_descriptor.draw_range.first_vertex_count) {
+    if(0 != entry_->allocation_descriptor.draw_range.first) {
         return false;
     }
-    if(0 != entry_->allocation_descriptor.draw_range.vertex_count) {
+    if(0 != entry_->allocation_descriptor.draw_range.count) {
         return false;
     }
     if(0 != entry_->reference_count) {
@@ -890,7 +892,7 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_->allocation_descriptor.allocation_info.owner) {
         return false;
     }
-    if(0 == entry_->allocation_descriptor.draw_range.vertex_count) {
+    if(0 == entry_->allocation_descriptor.draw_range.count) {
         return false;
     }
     if(0 == entry_->reference_count) {
@@ -958,7 +960,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     }
 
     // VBO Allocation Descriptor.
-    if(!vbo_range_is_valid(&entry_->allocation_descriptor)) {
+    if(!gpu_buffer_range_is_valid(&entry_->allocation_descriptor)) {
         return false;
     }
 

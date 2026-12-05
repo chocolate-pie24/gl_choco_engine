@@ -110,7 +110,7 @@ static renderer_backend_result_t gl33_renderer_draw_arrays(rendering_primitive_t
         goto cleanup;
     }
 #endif
-    if(!size_to_i32_checked(draw_range_->first_vertex_count, &first_vertex_count) || !size_to_i32_checked(draw_range_->vertex_count, &vertex_count)) {
+    if(!size_to_i32_checked(draw_range_->first, &first_vertex_count) || !size_to_i32_checked(draw_range_->count, &vertex_count)) {
         ret = RENDERER_BACKEND_INVALID_ARGUMENT;
         ERROR_MESSAGE("gl33_renderer_draw_arrays(%s) - Provided draw_range_ is not valid.", renderer_backend_result_to_str(ret));
         goto cleanup;

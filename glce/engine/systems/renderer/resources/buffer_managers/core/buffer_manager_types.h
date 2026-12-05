@@ -8,9 +8,6 @@
  * @details
  * resources/buffer_managers以下の各モジュールで共有するデータ型を提供する。
  *
- * 現在は、Buffer Managerの公開APIが処理結果を上位層へ通知するための
- * buffer_manager_result_tを定義する。
- *
  * 下位モジュールの実行結果コードはBuffer Manager層の結果コードへ変換され、
  * Buffer Managerの各公開APIから本headerで定義された共通の結果コードとして
  * 呼び出し側へ通知される。
@@ -27,6 +24,12 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#include <stdbool.h>
+
+#include "engine/memory/gpu_allocators/range_allocator/range_allocator.h"
+
+#include "engine/systems/renderer/core/renderer_types.h"
 
 /**
  * @brief Buffer Managerの実行結果コード
@@ -78,6 +81,13 @@ typedef enum {
                                          *   またはBuffer Managerに対応する変換先がない
                                          *   結果コードを受け取った */
 } buffer_manager_result_t;
+
+typedef struct gpu_buffer_range {
+    draw_range_t draw_range;
+    range_allocation_t allocation_info;
+} gpu_buffer_range_t;
+
+bool gpu_buffer_range_is_valid(const gpu_buffer_range_t* buffer_range_);
 
 #ifdef __cplusplus
 }

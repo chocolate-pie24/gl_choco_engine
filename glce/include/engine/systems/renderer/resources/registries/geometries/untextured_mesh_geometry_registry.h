@@ -83,7 +83,7 @@ typedef struct untextured_mesh_geometry_registry untextured_mesh_geometry_regist
 
 typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct untextured_mesh_geometry untextured_mesh_geometry_t;                   /**< 単色ライティング描画用ジオメトリのopaque型 */
-typedef struct vbo_range vbo_range_t;
+typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 
@@ -283,7 +283,7 @@ resource_registry_result_t untextured_mesh_geometry_registry_acquire(untextured_
  * - Resource Nameは空文字列ではないNUL終端文字列とする。
  * - CPU Geometryはuntextured_mesh_geometry_is_valid()の
  *   条件を満たす必要がある。
- * - VBO Rangeはvbo_range_is_valid()の条件を満たす必要がある。
+ * - VBO Rangeはgpu_buffer_range_is_valid()の条件を満たす必要がある。
  * - 同じResource Nameの重複登録は許可しない。
  * - 重複登録の場合はBAD_OPERATIONを返す。
  * - 登録可能なEntryが存在しない場合はLIMIT_EXCEEDEDを返す。
@@ -332,7 +332,7 @@ resource_registry_result_t untextured_mesh_geometry_registry_acquire(untextured_
  * @post 成功時、対象EntryのReference Countは1となり、
  *       callerは対象Resourceの利用権を1つ保持する。
  */
-resource_registry_result_t untextured_mesh_geometry_registry_register(untextured_mesh_geometry_registry_t* registry_, const char* resource_name_, untextured_mesh_geometry_t** geometry_, vbo_range_t* vbo_range_, uint16_t* out_geometry_id_);
+resource_registry_result_t untextured_mesh_geometry_registry_register(untextured_mesh_geometry_registry_t* registry_, const char* resource_name_, untextured_mesh_geometry_t** geometry_, gpu_buffer_range_t* vbo_range_, uint16_t* out_geometry_id_);
 
 /**
  * @brief 指定IDのUntextured Mesh Geometryの利用権を返却する。

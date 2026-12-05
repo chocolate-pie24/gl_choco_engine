@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-02
+最終更新: 2026-12-05
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -9994,3 +9994,154 @@ Internal Contractを詳細に文章化し、そこからすべての演算の安
 - `glce_todo.md` — TODO-019 / TODO-002
 - `glce_text_rendering_refactoring_candidates.md` — R-01 / R-02
 - 2026-11-08「ValidatorをObject単位に一本化し、ENABLE_VALID_DEEPで検証範囲を制御する」
+
+---
+
+## Decision: GPU AlignmentをLogical Byte Offsetの整列契約とし、Layoutを知るRendererが決定する
+
+**Status:** Accepted（既存Non-indexed経路への実装済み。Indexed Geometry固有の契約・基盤全体の最終回帰確認はTODO-002に残す）  
+**Date:** 2026-12-05  
+**Scope:** GPU Allocator / GPU Buffer Manager / Alignment / Renderer Config
+
+### Decision
+
+GPU AllocatorのAlignmentはCPU ObjectのAddress Alignmentではなく、GPU Buffer内のLogical Byte Offsetを指定した正整数の倍数に整列させる契約とする。2の冪乗であることを要求しない。CPU AllocatorのAlignment契約は変更しない。
+
+`range_allocator`は生成時の固定`base_align`と各Allocationの`required_align`の一致を要求し、開始Offsetと実確保Sizeをその整数倍とする。`linear_range_allocator`はAllocationごとの任意の正整数`required_align`に開始Offsetを整列させる。要求Size自体を切り上げることは要求しない。両GPU Buffer Managerは固定の`base_align`を各Writeへ適用し、Write Sizeをその整数倍に制約する。一般整数のRoundingには`intmath.h`の`size_roundup()` / `size_rounddown()`等を使用し、Callerが演算前提を保証する。
+
+Application向け`vbo_config_t` / `linear_vbo_config_t`から`base_align`を除去する。Renderer Frontendは各Render ResourceのVertex Layoutを知っているため、内部Manager Configの`base_align`を現行Vertex型の`sizeof()`に設定する。既存Line / Point / UI / Untextured / UI Textの5経路に適用した。EBO用InstanceのAlignmentは将来採用するIndex型のSizeに基づき決定する。
+
+### Context / Rationale
+
+従来の2の冪乗制約はCPU側のAlignmentと同様に扱っていたが、GPU RangeではVertex Strideが12 Byte等の2の冪乗でない値を取り得る。`alignof(vertex_t)`が4であっても、Offsetが4の倍数であることだけではVertex境界を保証できない。Byte OffsetをStrideで除算してDraw Rangeへ変換するには、Strideの整数倍であることが必要である。
+
+ApplicationにAlignmentを選択させると、Vertex LayoutというRenderer内部の知識をApplicationへ要求し、ConfigとLayoutの不整合が起こり得る。内部ManagerはVertex型を知らず、受け取ったAlignmentを保証する。Rendererはその契約に基づきByte OffsetをVertex単位へ変換し、成立済みの整列条件を重複検査しない。これはValidation Policyの変更ではなく、既存のSemantic Ownership / Trusted Contractの適用である。
+
+### Rejected Alternatives
+
+- GPU Alignmentを2の冪乗に固定する。論理Rangeの要求とCPU ObjectのAlignmentを混同するため採用しない。
+- Application側に`base_align`を指定させ続ける。Layoutを知るModuleと決定責務が分離してしまう。
+- GPU AllocatorにVertex / Index型やOpenGL固有の制約を認識させる。汎用Range管理の責務を超えるため採用しない。
+
+### Consequences / Revisit Conditions
+
+- GPU AllocatorとManagerのAlignment変更、および既存5経路のConfig移行を実施した。R-01 / R-02の既存描画経路への適用は完了。Index型、EBO側Alignment、Indexed Draw RangeはTODO-002の後半で決定する。
+- 将来Tightly PackedではないVertex Layoutや別のIndex Representationを採用する場合は、実際のStride / Element Sizeと契約を再評価する。
+- 関連: `memory_model.md`、TODO-002、`glce_text_rendering_refactoring_candidates.md` R-01 / R-02、2026-12-02 Integer Arithmetic Decision。
+
+---
+
+## Decision: VBO / EBOのStorage管理をGPU Buffer Managerへ共通化する
+
+**Status:** Accepted（Manager / Backendの汎用化実装済み。EBO利用InstanceとIndexed Drawは未実装）  
+**Date:** 2026-12-05  
+**Scope:** Renderer Backend / GPU Buffer / Resource Lifetime
+
+### Decision
+
+VBO / EBOは用途の異なるGPU Bufferとして扱う。Storage確保、データ転送、論理Rangeの確保・解放、およびGPU Buffer ObjectのLifecycleは共通のMechanismで提供する。通常の`vbo_manager`を`gpu_buffer_manager`、`linear_vbo_manager`を`linear_gpu_buffer_manager`へ変更する。Backendの`gl33_vbo`、VBO関連型・API・vtableもGPU Bufferへ一般化する。関連Memory Tag、内部Config、API名も用途非依存とする。
+
+通常ManagerはRange Allocatorによる個別Allocation / Free、Linear ManagerはLinear Range Allocatorによる一括Reset / Rollbackを維持する。VBOとEBOは必要な箇所で別Instanceを生成し、それぞれ独立したGPU Buffer Object、Allocator、Capacity、Alignment、Lifetimeを持つ。同一Manager型を利用することはStorageの共有を意味しない。
+
+### Context / Rationale
+
+OpenGLではVBO / EBOはBuffer Objectの利用上の区別であり、Storage管理自体をVertex専用とする必要はない。一方で、Resource LifetimeによるAllocation方式の違いには実需要があるため、通常とLinearのMechanismは統合しない。GPU Allocatorは論理Rangeを管理し、ManagerがGPU BufferとAllocatorを所有する既存のOwnershipを維持する。
+
+### Rejected Alternatives
+
+- EBO用にStorage管理Module一式を複製する。実際に同じMechanismを重複実装することになる。
+- 通常 / Linear Managerを単一の汎用Allocation Interfaceへ統合する。異なるLifetimeと操作契約を不必要に隠す。
+- VBO / EBOを一つのStorageへ統合することを共通化の条件とする。Resource CapacityとLifetimeの独立性が失われる。
+
+### Consequences / Revisit Conditions
+
+- `renderer_backend_gpu_buffer_t`はBuffer Objectの用途を固定しない。用途はBinding操作で指定する。Manager型名は汎用化し、上位でVBOとして利用する変数名や公開Configの`vbo`はSemantic Roleとして維持する。
+- Geometry Registry全体の共有化や全MeshのIndexed化は行わない。Indexed Geometryの表現・EBO Allocation OwnerはTODO-002で設計する。
+- 新たなAllocation方式やStorage共有の具体要求が生じた場合に再評価する。
+- 関連: `memory_model.md`、TODO-002、2026-11-29 GPU Buffer Allocation Strategy Decision。
+
+---
+
+## Decision: GPU BufferのStorage操作と描画用Bindingを分離する
+
+**Status:** Accepted（既存Non-indexed経路への実装済み。EBOのVAO関連付けは未実装）  
+**Date:** 2026-12-05  
+**Scope:** Renderer / OpenGL 3.3 / Binding State / Rollback
+
+### Decision
+
+`gpu_buffer_target_t`でBinding用途を指定する。GL33 Concreteは`GPU_BUFFER_TARGET_VERTEX`を`GL_ARRAY_BUFFER`、`GPU_BUFFER_TARGET_INDEX`を`GL_ELEMENT_ARRAY_BUFFER`、`GPU_BUFFER_TARGET_TRANSFER`を`GL_COPY_WRITE_BUFFER`に変換する。`load()` / `subload()`はStorage操作用の`GL_COPY_WRITE_BUFFER`を使用する。
+
+両ManagerのCreate / WriteはTRANSFERへの一時Bind、Storage確保またはUpload、Unbindを内部で完結させる。正常時とRecoverable Failure時のUnbindは同じTargetを用いる。先行Bindingを取得・復元するAutoBindや不要なState Trackingは導入しない。Storage操作用BindingはManagerの操作中に使用し、操作終了時に解除する（Fail-stop対象は通常Cleanupの保証外）。Rollbackは論理Allocationの復元であり、既に転送されたGPU Dataの復元ではない。
+
+Renderer Frontendは描画に必要なTarget、Bindingのタイミング、VAOとVBO / EBOの関係を決定する。Backendは具体的なGraphics API操作を実行する。Managerは上位から指定されたBinding操作を委譲するが、描画StateのPolicyを所有しない。
+
+### Context / Rationale
+
+従来はStorage確保・Uploadにも`GL_ARRAY_BUFFER`を使用していた。EBOの用途で`GL_ELEMENT_ARRAY_BUFFER`を用いて同様の操作を行うと、そのBindingはVAO Stateの一部であるため、Uploadのための一時Bind / UnbindがVAOとの関連を変更し得る。Buffer ObjectとBinding Targetを区別し、VBO / EBO双方のStorage操作にTRANSFERを使用すれば、描画用BindingとVAO Stateへの副作用を分離できる。
+
+VERTEX BindingはAttribute設定に用い、INDEX BindingはVAOとEBOの関連付けに用いる。INDEXをUnbindすると現在のVAOとの関連が解除されるため、EBO実装時はFrontendがその必要性とタイミングを判断する。
+
+### Rejected Alternatives / Consequences
+
+- Buffer Objectに固定Targetを保持させる。Storageと利用用途を不必要に結合する。
+- Storage操作に描画用Targetを使用する。VAO StateとStorage管理の独立性を損なう。
+- 以前のBindingを問い合わせて自動復元する。既存の責務分離で不要なState取得・追跡・復元を増やす。
+- GL33 BackendのGPU Error Handlingの全体的な成功保証は本Decisionでは再設計しない（TODO-007 / TODO-079）。EBOの関連付けとIndexed DrawはTODO-002で実装する。
+- 関連: TODO-002、`memory_model.md`、2026-12-01 VAO Ownership Decision。
+
+---
+
+## Decision: GPU Buffer Managerの内部Resourceを公開せず、操作を提供する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-12-05  
+**Scope:** Encapsulation / Renderer Core Types / Binding Authority
+
+### Decision / Context
+
+両GPU Buffer Managerは所有する`renderer_backend_gpu_buffer_t`をGetterで公開せず、`bind()` / `unbind()`に`gpu_buffer_target_t`を受け取ってBackendへ委譲する。Renderer Frontendの5種類のVertex Attribute初期化処理はManager経由のBind / Unbindへ移行した。`gpu_buffer_manager_gpu_buffer_get()` / `linear_gpu_buffer_manager_gpu_buffer_get()`は廃止した。
+
+当初はStorage管理と描画用Bindingを分離するため、ManagerのBind / Unbindを廃止し、FrontendがGetterで借用したGPU BufferをBackend APIへ直接渡す案を検討した。しかし、Bindingの決定責務と実行責務は別であり、上位Moduleに内部Resourceを公開する必要はない。Managerに操作を残すことで、上位が内部Objectの表現やLifetimeへ依存する範囲を縮小できる。
+
+`gpu_buffer_target_t`はBackend専用型ではなく、Frontend・Manager・Backendで共有するRenderer-levelの概念となったため、`renderer/core/renderer_types.h`へ移動する。Backend固有のGPU Buffer Object型はBackend側に維持する。
+
+### Rationale / Consequences
+
+- Opaque型の内部Resourceを取得するGetterより、必要なOperationをOpaque型自身が提供する構成を優先する。Getterの全面禁止という共通Policyを追加するものではない。
+- FrontendはTargetと操作時期を決定し、VAOを所有・管理する。Managerは内部GPU Bufferの操作実行を担当する。VAO所有やVertex Layout決定をManagerへ移さない。
+- Module Boundaryが安定するまで両Managerの`.h` / `.c`のDoxygenを一旦削除した。Documentation管理コストを抑える個別Moduleの暫定措置であり、Project-wideなDocumentation Policyや実装上の契約・Validationを廃止するものではない。
+- 将来、操作APIで表現できない具体的なBorrow要求が生じた場合は、その必要性とLifetimeを再評価する。
+- 関連: TODO-002、TODO-067、`coding_style.md`、`documentation_guide.md`。
+
+---
+
+## Decision: 現行intmathを維持し、Backend整数型変換の再設計をOpenGL ES対応時へ移管する
+
+**Status:** Accepted（保留方針の決定。Backend Limitsの具体設計は未確定）  
+**Date:** 2026-12-05  
+**Scope:** Integer Arithmetic / Portability / Renderer Backend Boundary
+
+### Decision
+
+`intmath.h`の現行標準C実装とChecked Arithmetic / Conversionの契約を維持する。C23への移行、GCC / Clang固有Builtinの各Call Siteへの分散、今回のためだけの`size_to_ptrdiff_checked()`追加は行わない。Memory Utility基盤はTODO-081の独立Workとして維持する。
+
+現行GL33 GPU Bufferの`load()` / `subload()`における`size_t`から`GLsizeiptr` / `GLintptr`への直接Castの契約整理はTODO-002からTODO-082へ移管する。当面は既存Castを維持するが、任意の入力について表現可能性が保証されたことを意味しない。新規Indexed Drawingに必要なIndex値域、Offset / Countの表現可能性、Backend制約の検査はTODO-002で扱う。
+
+### Context / Alternatives
+
+`GLsizeiptr` / `GLintptr`を`ptrdiff_t`として扱うChecked Conversion案は、具体的なHeaderのtypedef互換性に依存する。将来のGLEW廃止やOpenGL ES対応を考えると、その型定義を上位Moduleや共通Utilityの前提とすることは避けたい。
+
+GCC / Clangの`__builtin_add_overflow()`やC23の`ckd_add()`を0加算によるChecked Conversionに用いる方法も検討した。変換先整数型に応じた検査ができるが、既存intmathの成功時true・失敗時Output非変更の契約とは異なり、Compiler依存または新しい言語標準の採用も伴う。現段階では現行方式を維持する。
+
+別案として、Concrete初期化時にBackend固有の数値上限をBackend非依存の`size_t`等でOutputし、上位がそのRangeを使って検査する方式を検討した。整数型の表現可能上限とDevice Capability・実Storage確保可能量は別の制約である。Capacityが表現範囲内であり、Allocation OffsetとTransfer SizeがそのCapacity内に収まる契約が成立する場合、重複検査を省略できる可能性がある。ただし現在のBackend API全体でその前提が成立することは確認していない。
+
+### Rationale / Revisit Conditions
+
+単一Backendの段階でLimits型、保持Owner、公開範囲、検査位置、Result分類を固定せず、Desktop OpenGLとOpenGL ESという具体的な比較対象を得てから設計する。TODO-079（GLEW廃止）後のTODO-082で、上限値を通知する案と他の選択肢を比較する。`renderer_backend_limits_t`等は採用済み仕様ではない。
+
+関連: TODO-002 / TODO-007 / TODO-008 / TODO-079 / TODO-081 / TODO-082、2026-12-02 Integer Arithmetic Decision。
+
+### Verification Status
+
+今回の基盤Refactoringは`feature/indexed-drawing`上で段階的に実施し、Source Reviewと開発者による既存Build・描画確認を経てコミットした。2026-12-05の文書更新では`glce_source_context(20261204-203250).txt`の関連Moduleを参照した。基盤全体の最終Clean Build / 全描画経路の回帰 / Failure Injectionは独立に再実施していない。EBO Instanceの導入、Indexed Draw、TextのIndexed化は未実施である。

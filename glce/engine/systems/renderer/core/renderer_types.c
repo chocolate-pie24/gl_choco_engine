@@ -25,10 +25,10 @@ bool draw_range_is_valid(const draw_range_t* draw_range_) {
     if(NULL == draw_range_) {
         return false;
     }
-    if(0 == draw_range_->vertex_count) {
+    if(0 == draw_range_->count) {
         return false;
     }
-    if(!size_add_checked(draw_range_->vertex_count, draw_range_->first_vertex_count, &size)) {
+    if(!size_add_checked(draw_range_->count, draw_range_->first, &size)) {
         return false;
     }
     return true;

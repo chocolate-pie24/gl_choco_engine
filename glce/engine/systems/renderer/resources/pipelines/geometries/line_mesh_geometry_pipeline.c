@@ -14,10 +14,10 @@
 
 #include "engine/core/geometry_primitive/vertex.h"
 
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/line_mesh_geometry.h"
-#include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/geometries/line_mesh_geometry_registry.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
@@ -100,7 +100,7 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
     uint16_t tmp_geometry_id = 0;
-    vbo_range_t tmp_buffer_range = { 0 };
+    gpu_buffer_range_t tmp_buffer_range = { 0 };
     size_t write_size = 0;
     bool exists = false;
 
@@ -150,8 +150,8 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_
         // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(line_vertex_t)に設定されている。
         // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(line_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
-        tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(line_vertex_t);
-        tmp_buffer_range.draw_range.vertex_count = vertex_count_;
+        tmp_buffer_range.draw_range.first = tmp_buffer_range.allocation_info.offset / sizeof(line_vertex_t);
+        tmp_buffer_range.draw_range.count = vertex_count_;
 
         // Geometry Registryへ登録
         ret_resource_registry = line_mesh_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_buffer_range, &tmp_geometry_id);
@@ -191,7 +191,7 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_aabb(gpu_buff
 
     size_t vertex_count = 0;
     uint16_t tmp_geometry_id = 0;
-    vbo_range_t tmp_buffer_range = { 0 };
+    gpu_buffer_range_t tmp_buffer_range = { 0 };
     size_t write_size = 0;
     bool exists = false;
 
@@ -251,8 +251,8 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_aabb(gpu_buff
         // Renderer FrontendによってGPU Buffer Managerのbase_alignはsizeof(line_vertex_t)に設定されている。
         // gpu_buffer_manager_write()の成功契約によりallocation offsetはsizeof(line_vertex_t)の整数倍であることが保証されるため、
         // ここではalignmentの再検査を行わない。
-        tmp_buffer_range.draw_range.first_vertex_count = tmp_buffer_range.allocation_info.offset / sizeof(line_vertex_t);
-        tmp_buffer_range.draw_range.vertex_count = vertex_count;
+        tmp_buffer_range.draw_range.first = tmp_buffer_range.allocation_info.offset / sizeof(line_vertex_t);
+        tmp_buffer_range.draw_range.count = vertex_count;
 
         ret_resource_registry = line_mesh_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_buffer_range, &tmp_geometry_id);
         if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
