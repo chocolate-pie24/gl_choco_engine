@@ -4,6 +4,7 @@
 #include "engine/camera/camera.h"
 
 #include <stdbool.h>
+#include <math.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -497,7 +498,7 @@ static void perspective_matrix_update(camera_t* camera_) {
     const float dz = camera_->frustum.far_clip - camera_->frustum.near_clip;
 
     mat4f_identity(&camera_->perspective_matrix);
-    camera_->perspective_matrix.elem[5] = 1.0f / choco_tanf(CHOCO_DEG_TO_RAD(camera_->frustum.fovy) * 0.5f);
+    camera_->perspective_matrix.elem[5] = 1.0f / tanf(CHOCO_DEG_TO_RAD(camera_->frustum.fovy) * 0.5f);
     camera_->perspective_matrix.elem[0] = camera_->perspective_matrix.elem[5] / camera_->frustum.aspect;
     camera_->perspective_matrix.elem[10] = -1.0f * (camera_->frustum.far_clip + camera_->frustum.near_clip) / dz;
     camera_->perspective_matrix.elem[11] = -2.0f * camera_->frustum.far_clip * camera_->frustum.near_clip / dz;
