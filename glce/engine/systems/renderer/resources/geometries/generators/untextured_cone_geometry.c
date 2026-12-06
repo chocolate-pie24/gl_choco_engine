@@ -9,8 +9,9 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -80,10 +81,10 @@ geometry_result_t untextured_cone_geometry_vertices_create(const cone_t* cone_, 
         const uint32_t next = (i + 1) % segment_count_;
         const float angle1 = step * (float)i;
         const float angle2 = step * (float)next;
-        const float x1 = cone_->radius * cosf(CHOCO_DEG_TO_RAD(angle1));
-        const float y1 = cone_->radius * sinf(CHOCO_DEG_TO_RAD(angle1));
-        const float x2 = cone_->radius * cosf(CHOCO_DEG_TO_RAD(angle2));
-        const float y2 = cone_->radius * sinf(CHOCO_DEG_TO_RAD(angle2));
+        const float x1 = cone_->radius * cosf(float_deg_to_rad(angle1));
+        const float y1 = cone_->radius * sinf(float_deg_to_rad(angle1));
+        const float x2 = cone_->radius * cosf(float_deg_to_rad(angle2));
+        const float y2 = cone_->radius * sinf(float_deg_to_rad(angle2));
 
         const vec3f_t edge1 = vec3f_initialize(x2 - x1, y2 - y1, 0.0f);
         const vec3f_t edge2 = vec3f_initialize(0.0f - x1, 0.0f - y1, z_upper);

@@ -10,7 +10,7 @@ extern "C" {
 
 #include <stdbool.h>
 
-#include "engine/base/math_types.h"
+#include "engine/base/linmath.h"
 
 #include "engine/light/core/light_types.h"
 

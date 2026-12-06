@@ -91,7 +91,7 @@ extern "C" {
 #include <stdint.h>
 #include <stddef.h>
 
-#include "engine/base/math_types.h"
+#include "engine/base/linmath.h"
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 

@@ -8,9 +8,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"
@@ -555,12 +554,8 @@ static bool sample_robot_is_valid(const void* scene_concrete_) {
     }
 
     // Matrices.
-    for(size_t i = 0; i != 16; ++i) {
-        if(!isfinite(sample_robot->floor_grid_model_matrix.elem[i]) ||
-           !isfinite(sample_robot->view_matrix.elem[i]) ||
-           !isfinite(sample_robot->projection_matrix.elem[i])) {
-            return false;
-        }
+    if(!mat4f_is_finite(&sample_robot->floor_grid_model_matrix) || !mat4f_is_finite(&sample_robot->view_matrix) || !mat4f_is_finite(&sample_robot->projection_matrix)) {
+        return false;
     }
 
     // Lighting.

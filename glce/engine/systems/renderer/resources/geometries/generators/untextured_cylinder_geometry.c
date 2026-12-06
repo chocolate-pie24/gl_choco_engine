@@ -9,8 +9,9 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -92,10 +93,10 @@ geometry_result_t untextured_cylinder_geometry_vertices_create(const cylinder_t*
         const uint32_t next = (i + 1) % segment_count_;
         const float angle1 = step * (float)i;
         const float angle2 = step * (float)next;
-        const float c1 = cosf(CHOCO_DEG_TO_RAD(angle1));
-        const float s1 = sinf(CHOCO_DEG_TO_RAD(angle1));
-        const float c2 = cosf(CHOCO_DEG_TO_RAD(angle2));
-        const float s2 = sinf(CHOCO_DEG_TO_RAD(angle2));
+        const float c1 = cosf(float_deg_to_rad(angle1));
+        const float s1 = sinf(float_deg_to_rad(angle1));
+        const float c2 = cosf(float_deg_to_rad(angle2));
+        const float s2 = sinf(float_deg_to_rad(angle2));
 
         x1 = cylinder_->radius * c1;
         y1 = cylinder_->radius * s1;

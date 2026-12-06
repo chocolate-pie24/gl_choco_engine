@@ -7,8 +7,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
-#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/geometry_primitive/vertex.h"
 
@@ -64,13 +63,8 @@ geometry_result_t line_grid_geometry_vertices_create(line_grid_plane_t plane_, v
         goto cleanup;
     }
 
-    min.elem[0] = (corner1_.elem[0] > corner2_.elem[0]) ? corner2_.elem[0] : corner1_.elem[0];
-    min.elem[1] = (corner1_.elem[1] > corner2_.elem[1]) ? corner2_.elem[1] : corner1_.elem[1];
-    min.elem[2] = (corner1_.elem[2] > corner2_.elem[2]) ? corner2_.elem[2] : corner1_.elem[2];
-
-    max.elem[0] = (corner1_.elem[0] > corner2_.elem[0]) ? corner1_.elem[0] : corner2_.elem[0];
-    max.elem[1] = (corner1_.elem[1] > corner2_.elem[1]) ? corner1_.elem[1] : corner2_.elem[1];
-    max.elem[2] = (corner1_.elem[2] > corner2_.elem[2]) ? corner1_.elem[2] : corner2_.elem[2];
+    min = vec3f_component_min(corner1_, corner2_);
+    max = vec3f_component_max(corner1_, corner2_);
 
     // point = step * index, 原点基準なのでmin(or max) / stepでindexが求まる
     if(LINE_GRID_PLANE_XY == plane_) {

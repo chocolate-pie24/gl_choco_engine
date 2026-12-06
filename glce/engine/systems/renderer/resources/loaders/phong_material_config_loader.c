@@ -11,9 +11,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/linmath.h"
 
 #include "engine/containers/choco_string.h"
 
@@ -590,7 +589,7 @@ static loader_result_t config_state_parse(const phong_material_config_state_t* s
             goto cleanup;
         }
     } else {
-        tmp_ambient = vec3f_initialize(tmp_diffuse.elem[0] * 0.1f, tmp_diffuse.elem[1] * 0.1f, tmp_diffuse.elem[2] * 0.1f);
+        tmp_ambient = vec3f_scale(tmp_diffuse, 0.1f);
     }
 
     // Specular 設定値がない場合は0を設定する
@@ -603,7 +602,7 @@ static loader_result_t config_state_parse(const phong_material_config_state_t* s
             goto cleanup;
         }
     } else {
-        tmp_specular = vec3f_initialize(0.0f, 0.0f, 0.0f);
+        tmp_specular = vec3f_zero();
     }
 
     // Shininess 設定値がない場合は32を設定する

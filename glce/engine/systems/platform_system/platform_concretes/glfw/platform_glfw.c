@@ -24,6 +24,7 @@
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/choco_math.h"
+#include "engine/base/floatmath.h"
 
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
@@ -726,7 +727,7 @@ static platform_system_result_t mouse_events_generate(const platform_glfw_snapsh
     }
 
     // マウス移動イベント
-    if(!is_equal_double(prev_->cursor_x, current_->cursor_x) || !is_equal_double(prev_->cursor_y, current_->cursor_y)) {
+    if(!double_is_nearly_equal(prev_->cursor_x, current_->cursor_x, DOUBLE_EQUAL_EPS) || !double_is_nearly_equal(prev_->cursor_y, current_->cursor_y, DOUBLE_EQUAL_EPS)) {
         mouse_event_t tmp_event;
         tmp_event.event_code = MOUSE_EVENT_MOVE;
 
@@ -744,7 +745,7 @@ static platform_system_result_t mouse_events_generate(const platform_glfw_snapsh
     }
 
     // マウススクロールイベント
-    if(!is_equal_double(current_->scroll_x_offset, 0.0) || !is_equal_double(current_->scroll_y_offset, 0.0)) {
+    if(!double_is_nearly_equal(current_->scroll_x_offset, 0.0, DOUBLE_EQUAL_EPS) || !double_is_nearly_equal(current_->scroll_y_offset, 0.0, DOUBLE_EQUAL_EPS)) {
         mouse_event_t tmp_event;
         tmp_event.event_code = MOUSE_EVENT_SCROLL;
 

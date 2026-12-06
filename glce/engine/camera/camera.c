@@ -4,11 +4,12 @@
 #include "engine/camera/camera.h"
 
 #include <stdbool.h>
+#include <math.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
 #include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -102,8 +103,8 @@ camera_result_t camera_create(float fovy_, float aspect_, float near_clip_, floa
     tmp_camera->posture_cache_dirty = true;
     tmp_camera->frustum_cache_dirty = true;
 
-    tmp_camera->euler = vec3f_initialize(0.0f, 0.0f, 0.0f);
-    tmp_camera->position = vec3f_initialize(0.0f, 0.0f, 0.0f);
+    tmp_camera->euler = vec3f_zero();
+    tmp_camera->position = vec3f_zero();
 
     tmp_camera->rotation_matrix_build = rotation_matrix_build_;
 
@@ -497,7 +498,7 @@ static void perspective_matrix_update(camera_t* camera_) {
     const float dz = camera_->frustum.far_clip - camera_->frustum.near_clip;
 
     mat4f_identity(&camera_->perspective_matrix);
-    camera_->perspective_matrix.elem[5] = 1.0f / choco_tanf(CHOCO_DEG_TO_RAD(camera_->frustum.fovy) * 0.5f);
+    camera_->perspective_matrix.elem[5] = 1.0f / tanf(float_deg_to_rad(camera_->frustum.fovy) * 0.5f);
     camera_->perspective_matrix.elem[0] = camera_->perspective_matrix.elem[5] / camera_->frustum.aspect;
     camera_->perspective_matrix.elem[10] = -1.0f * (camera_->frustum.far_clip + camera_->frustum.near_clip) / dz;
     camera_->perspective_matrix.elem[11] = -2.0f * camera_->frustum.far_clip * camera_->frustum.near_clip / dz;

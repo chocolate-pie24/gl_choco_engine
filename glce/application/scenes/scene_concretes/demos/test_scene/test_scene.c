@@ -9,8 +9,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
-#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/geometry_primitive/vertex.h"
 
@@ -219,7 +218,6 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
         goto cleanup;
     }
     mat4f_identity(&tmp_test_scene->large_icon_ui_mesh_model_matrix);
-    mat4f_translation(vec3f_initialize(0.0f, 0.0f, 0.0f), &tmp_test_scene->large_icon_ui_mesh_model_matrix);
     large_icon_ui_mesh_imported = true;
 
     ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_file(renderer_frontend_, &s_ui_mesh_configs[1], asset_root_path_, 0, &tmp_test_scene->small_icon_ui_mesh);
