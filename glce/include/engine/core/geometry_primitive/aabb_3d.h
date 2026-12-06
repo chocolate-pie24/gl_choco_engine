@@ -39,9 +39,9 @@ extern "C" {
 #include <stddef.h>
 #include <stdbool.h>
 
-#include "engine/core/geometry_primitive/vertex.h"
+#include "engine/base/linmath.h"
 
-#include "engine/base/math_types.h"
+#include "engine/core/geometry_primitive/vertex.h"
 
 typedef enum {
     AABB_3D_SUCCESS = 0,         /**< 実行結果正常 */

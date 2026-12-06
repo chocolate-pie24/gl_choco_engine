@@ -34,6 +34,47 @@ vec2i16_t vec2i16_add(vec2i16_t a_, vec2i16_t b_) {
     return ret;
 }
 
+vec2i16_t vec2i16_sub(vec2i16_t a_, vec2i16_t b_) {
+    vec2i16_t ret = { 0 };
+
+    ret.elem[0] = (int16_t)((int32_t)a_.elem[0] - (int32_t)b_.elem[0]);
+    ret.elem[1] = (int16_t)((int32_t)a_.elem[1] - (int32_t)b_.elem[1]);
+
+    return ret;
+}
+
+vec2i16_t vec2i16_scale(vec2i16_t vec_, int16_t scale_) {
+    vec2i16_t ret = { 0 };
+
+    ret.elem[0] = (int16_t)((int32_t)vec_.elem[0] * (int32_t)scale_);
+    ret.elem[1] = (int16_t)((int32_t)vec_.elem[1] * (int32_t)scale_);
+
+    return ret;
+}
+
+vec2i16_t vec2i16_component_min(vec2i16_t a_, vec2i16_t b_) {
+    vec2i16_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] > b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] > b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+
+    return ret;
+}
+
+vec2i16_t vec2i16_component_max(vec2i16_t a_, vec2i16_t b_) {
+    vec2i16_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] < b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] < b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+
+    return ret;
+}
+
+bool vec2i16_is_equal(vec2i16_t a_, vec2i16_t b_) {
+    return a_.elem[0] == b_.elem[0] &&
+           a_.elem[1] == b_.elem[1];
+}
+
 vec2u16_t vec2u16_initialize(uint16_t x_, uint16_t y_) {
     vec2u16_t ret = { 0 };
 
@@ -41,6 +82,10 @@ vec2u16_t vec2u16_initialize(uint16_t x_, uint16_t y_) {
     ret.elem[1] = y_;
 
     return ret;
+}
+
+vec2u16_t vec2u16_zero(void) {
+    return (vec2u16_t){ 0 };
 }
 
 vec2u16_t vec2u16_add(vec2u16_t a_, vec2u16_t b_) {
@@ -52,6 +97,47 @@ vec2u16_t vec2u16_add(vec2u16_t a_, vec2u16_t b_) {
     return ret;
 }
 
+vec2u16_t vec2u16_sub(vec2u16_t a_, vec2u16_t b_) {
+    vec2u16_t ret = { 0 };
+
+    ret.elem[0] = (uint16_t)((uint32_t)a_.elem[0] - (uint32_t)b_.elem[0]);
+    ret.elem[1] = (uint16_t)((uint32_t)a_.elem[1] - (uint32_t)b_.elem[1]);
+
+    return ret;
+}
+
+vec2u16_t vec2u16_scale(vec2u16_t vec_, uint16_t scale_) {
+    vec2u16_t ret = { 0 };
+
+    ret.elem[0] = (uint16_t)((uint32_t)vec_.elem[0] * (uint32_t)scale_);
+    ret.elem[1] = (uint16_t)((uint32_t)vec_.elem[1] * (uint32_t)scale_);
+
+    return ret;
+}
+
+vec2u16_t vec2u16_component_min(vec2u16_t a_, vec2u16_t b_) {
+    vec2u16_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] > b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] > b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+
+    return ret;
+}
+
+vec2u16_t vec2u16_component_max(vec2u16_t a_, vec2u16_t b_) {
+    vec2u16_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] < b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] < b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+
+    return ret;
+}
+
+bool vec2u16_is_equal(vec2u16_t a_, vec2u16_t b_) {
+    return a_.elem[0] == b_.elem[0] &&
+           a_.elem[1] == b_.elem[1];
+}
+
 vec2f_t vec2f_initialize(float x_, float y_) {
     vec2f_t ret = { 0 };
 
@@ -59,6 +145,10 @@ vec2f_t vec2f_initialize(float x_, float y_) {
     ret.elem[1] = y_;
 
     return ret;
+}
+
+vec2f_t vec2f_zero(void) {
+    return (vec2f_t){ 0 };
 }
 
 vec2f_t vec2f_add(vec2f_t vec1_, vec2f_t vec2_) {
@@ -70,11 +160,82 @@ vec2f_t vec2f_add(vec2f_t vec1_, vec2f_t vec2_) {
     return ret;
 }
 
+vec2f_t vec2f_sub(vec2f_t a_, vec2f_t b_) {
+    vec2f_t ret = { 0 };
+
+    ret.elem[0] = a_.elem[0] - b_.elem[0];
+    ret.elem[1] = a_.elem[1] - b_.elem[1];
+
+    return ret;
+}
+
+vec2f_t vec2f_scale(vec2f_t vec_, float scale_) {
+    vec2f_t ret = { 0 };
+
+    ret.elem[0] = vec_.elem[0] * scale_;
+    ret.elem[1] = vec_.elem[1] * scale_;
+
+    return ret;
+}
+
+vec2f_t vec2f_component_min(vec2f_t a_, vec2f_t b_) {
+    vec2f_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] > b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] > b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+
+    return ret;
+}
+
+vec2f_t vec2f_component_max(vec2f_t a_, vec2f_t b_) {
+    vec2f_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] < b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] < b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+
+    return ret;
+}
+
+float vec2f_dot(vec2f_t a_, vec2f_t b_) {
+    return (a_.elem[0] * b_.elem[0]) + (a_.elem[1] * b_.elem[1]);
+}
+
+float vec2f_length_squared(vec2f_t vec_) {
+    return (vec_.elem[0] * vec_.elem[0]) + (vec_.elem[1] * vec_.elem[1]);
+}
+
+float vec2f_length(vec2f_t vec_) {
+    return sqrtf(vec2f_length_squared(vec_));
+}
+
+vec2f_t vec2f_normalize(vec2f_t vec_) {
+    vec2f_t ret = vec2f_zero();
+
+    const float length = vec2f_length(vec_);
+    if(float_is_nearly_equal(length, 0.0f, FLOAT_EQUAL_EPS)) {
+        return ret;
+    }
+
+    ret.elem[0] = vec_.elem[0] / length;
+    ret.elem[1] = vec_.elem[1] / length;
+
+    return ret;
+}
+
+bool vec2f_is_normalized(vec2f_t vec_) {
+    return float_is_nearly_equal(vec2f_length(vec_), 1.0f, FLOAT_EQUAL_EPS);
+}
+
 bool vec2f_is_finite(vec2f_t vec_) {
     if(!isfinite(vec_.elem[0]) || !isfinite(vec_.elem[1])) {
         return false;
     }
     return true;
+}
+
+bool vec2f_is_nearly_equal(vec2f_t a_, vec2f_t b_, float tolerance_) {
+    return float_is_nearly_equal(a_.elem[0], b_.elem[0], tolerance_) &&
+           float_is_nearly_equal(a_.elem[1], b_.elem[1], tolerance_);
 }
 
 vec3f_t vec3f_initialize(float x_, float y_, float z_) {
@@ -85,6 +246,10 @@ vec3f_t vec3f_initialize(float x_, float y_, float z_) {
     ret.elem[2] = z_;
 
     return ret;
+}
+
+vec3f_t vec3f_zero(void) {
+    return (vec3f_t){ 0 };
 }
 
 vec3f_t vec3f_add(vec3f_t vec1_, vec3f_t vec2_) {
@@ -117,6 +282,30 @@ vec3f_t vec3f_scale(vec3f_t vec_, float scale_) {
     return ret;
 }
 
+vec3f_t vec3f_component_min(vec3f_t v1_, vec3f_t v2_) {
+    vec3f_t tmp_v = { 0 };
+
+    tmp_v.elem[0] = (v1_.elem[0] > v2_.elem[0]) ? v2_.elem[0] : v1_.elem[0];
+    tmp_v.elem[1] = (v1_.elem[1] > v2_.elem[1]) ? v2_.elem[1] : v1_.elem[1];
+    tmp_v.elem[2] = (v1_.elem[2] > v2_.elem[2]) ? v2_.elem[2] : v1_.elem[2];
+
+    return tmp_v;
+}
+
+vec3f_t vec3f_component_max(vec3f_t v1_, vec3f_t v2_) {
+    vec3f_t tmp_v = { 0 };
+
+    tmp_v.elem[0] = (v1_.elem[0] < v2_.elem[0]) ? v2_.elem[0] : v1_.elem[0];
+    tmp_v.elem[1] = (v1_.elem[1] < v2_.elem[1]) ? v2_.elem[1] : v1_.elem[1];
+    tmp_v.elem[2] = (v1_.elem[2] < v2_.elem[2]) ? v2_.elem[2] : v1_.elem[2];
+
+    return tmp_v;
+}
+
+float vec3f_dot(vec3f_t a_, vec3f_t b_) {
+    return (a_.elem[0] * b_.elem[0]) + (a_.elem[1] * b_.elem[1]) + (a_.elem[2] * b_.elem[2]);
+}
+
 float vec3f_length_squared(vec3f_t vec_) {
     return (vec_.elem[0] * vec_.elem[0]) + (vec_.elem[1] * vec_.elem[1]) + (vec_.elem[2] * vec_.elem[2]);
 }
@@ -126,7 +315,7 @@ float vec3f_length(vec3f_t vec_) {
 }
 
 vec3f_t vec3f_normalize(vec3f_t vec_) {
-    vec3f_t ret = vec3f_initialize(0.0f, 0.0f, 0.0f);
+    vec3f_t ret = vec3f_zero();
 
     const float length = vec3f_length(vec_);
     if(float_is_nearly_equal(length, 0.0f, FLOAT_EQUAL_EPS)) {
@@ -155,24 +344,10 @@ bool vec3f_is_finite(vec3f_t vec_) {
     return true;
 }
 
-vec3f_t vec3f_component_min(vec3f_t v1_, vec3f_t v2_) {
-    vec3f_t tmp_v = { 0 };
-
-    tmp_v.elem[0] = (v1_.elem[0] > v2_.elem[0]) ? v2_.elem[0] : v1_.elem[0];
-    tmp_v.elem[1] = (v1_.elem[1] > v2_.elem[1]) ? v2_.elem[1] : v1_.elem[1];
-    tmp_v.elem[2] = (v1_.elem[2] > v2_.elem[2]) ? v2_.elem[2] : v1_.elem[2];
-
-    return tmp_v;
-}
-
-vec3f_t vec3f_component_max(vec3f_t v1_, vec3f_t v2_) {
-    vec3f_t tmp_v = { 0 };
-
-    tmp_v.elem[0] = (v1_.elem[0] < v2_.elem[0]) ? v2_.elem[0] : v1_.elem[0];
-    tmp_v.elem[1] = (v1_.elem[1] < v2_.elem[1]) ? v2_.elem[1] : v1_.elem[1];
-    tmp_v.elem[2] = (v1_.elem[2] < v2_.elem[2]) ? v2_.elem[2] : v1_.elem[2];
-
-    return tmp_v;
+bool vec3f_is_nearly_equal(vec3f_t a_, vec3f_t b_, float tolerance_) {
+    return float_is_nearly_equal(a_.elem[0], b_.elem[0], tolerance_) &&
+           float_is_nearly_equal(a_.elem[1], b_.elem[1], tolerance_) &&
+           float_is_nearly_equal(a_.elem[2], b_.elem[2], tolerance_);
 }
 
 vec3f_t vec3f_cross(vec3f_t vec1_, vec3f_t vec2_) {
@@ -196,6 +371,10 @@ vec4f_t vec4f_initialize(float x_, float y_, float z_, float w_) {
     return ret;
 }
 
+vec4f_t vec4f_zero(void) {
+    return (vec4f_t){ 0 };
+}
+
 vec4f_t vec4f_add(vec4f_t vec1_, vec4f_t vec2_) {
     vec4f_t ret = { 0 };
 
@@ -205,6 +384,93 @@ vec4f_t vec4f_add(vec4f_t vec1_, vec4f_t vec2_) {
     ret.elem[3] = vec1_.elem[3] + vec2_.elem[3];
 
     return ret;
+}
+
+vec4f_t vec4f_sub(vec4f_t a_, vec4f_t b_) {
+    vec4f_t ret = { 0 };
+
+    ret.elem[0] = a_.elem[0] - b_.elem[0];
+    ret.elem[1] = a_.elem[1] - b_.elem[1];
+    ret.elem[2] = a_.elem[2] - b_.elem[2];
+    ret.elem[3] = a_.elem[3] - b_.elem[3];
+
+    return ret;
+}
+
+vec4f_t vec4f_scale(vec4f_t vec_, float scale_) {
+    vec4f_t ret = { 0 };
+
+    ret.elem[0] = vec_.elem[0] * scale_;
+    ret.elem[1] = vec_.elem[1] * scale_;
+    ret.elem[2] = vec_.elem[2] * scale_;
+    ret.elem[3] = vec_.elem[3] * scale_;
+
+    return ret;
+}
+
+vec4f_t vec4f_component_min(vec4f_t a_, vec4f_t b_) {
+    vec4f_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] > b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] > b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+    ret.elem[2] = (a_.elem[2] > b_.elem[2]) ? b_.elem[2] : a_.elem[2];
+    ret.elem[3] = (a_.elem[3] > b_.elem[3]) ? b_.elem[3] : a_.elem[3];
+
+    return ret;
+}
+
+vec4f_t vec4f_component_max(vec4f_t a_, vec4f_t b_) {
+    vec4f_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] < b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] < b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+    ret.elem[2] = (a_.elem[2] < b_.elem[2]) ? b_.elem[2] : a_.elem[2];
+    ret.elem[3] = (a_.elem[3] < b_.elem[3]) ? b_.elem[3] : a_.elem[3];
+
+    return ret;
+}
+
+float vec4f_dot(vec4f_t a_, vec4f_t b_) {
+    return (a_.elem[0] * b_.elem[0]) + (a_.elem[1] * b_.elem[1]) + (a_.elem[2] * b_.elem[2]) + (a_.elem[3] * b_.elem[3]);
+}
+
+float vec4f_length_squared(vec4f_t vec_) {
+    return (vec_.elem[0] * vec_.elem[0]) + (vec_.elem[1] * vec_.elem[1]) + (vec_.elem[2] * vec_.elem[2]) + (vec_.elem[3] * vec_.elem[3]);
+}
+
+float vec4f_length(vec4f_t vec_) {
+    return sqrtf(vec4f_length_squared(vec_));
+}
+
+vec4f_t vec4f_normalize(vec4f_t vec_) {
+    vec4f_t ret = vec4f_zero();
+
+    const float length = vec4f_length(vec_);
+    if(float_is_nearly_equal(length, 0.0f, FLOAT_EQUAL_EPS)) {
+        return ret;
+    }
+
+    ret.elem[0] = vec_.elem[0] / length;
+    ret.elem[1] = vec_.elem[1] / length;
+    ret.elem[2] = vec_.elem[2] / length;
+    ret.elem[3] = vec_.elem[3] / length;
+
+    return ret;
+}
+
+bool vec4f_is_normalized(vec4f_t vec_) {
+    return float_is_nearly_equal(vec4f_length(vec_), 1.0f, FLOAT_EQUAL_EPS);
+}
+
+bool vec4f_is_finite(vec4f_t vec_) {
+    return isfinite(vec_.elem[0]) && isfinite(vec_.elem[1]) && isfinite(vec_.elem[2]) && isfinite(vec_.elem[3]);
+}
+
+bool vec4f_is_nearly_equal(vec4f_t a_, vec4f_t b_, float tolerance_) {
+    return float_is_nearly_equal(a_.elem[0], b_.elem[0], tolerance_) &&
+           float_is_nearly_equal(a_.elem[1], b_.elem[1], tolerance_) &&
+           float_is_nearly_equal(a_.elem[2], b_.elem[2], tolerance_) &&
+           float_is_nearly_equal(a_.elem[3], b_.elem[3], tolerance_);
 }
 
 vec4u8_t vec4u8_initialize(uint8_t r_, uint8_t g_, uint8_t b_, uint8_t a_) {
@@ -218,6 +484,72 @@ vec4u8_t vec4u8_initialize(uint8_t r_, uint8_t g_, uint8_t b_, uint8_t a_) {
     return ret;
 }
 
+vec4u8_t vec4u8_zero(void) {
+    return (vec4u8_t){ 0 };
+}
+
+vec4u8_t vec4u8_add(vec4u8_t a_, vec4u8_t b_) {
+    vec4u8_t ret = { 0 };
+
+    ret.elem[0] = (uint8_t)((uint32_t)a_.elem[0] + (uint32_t)b_.elem[0]);
+    ret.elem[1] = (uint8_t)((uint32_t)a_.elem[1] + (uint32_t)b_.elem[1]);
+    ret.elem[2] = (uint8_t)((uint32_t)a_.elem[2] + (uint32_t)b_.elem[2]);
+    ret.elem[3] = (uint8_t)((uint32_t)a_.elem[3] + (uint32_t)b_.elem[3]);
+
+    return ret;
+}
+
+vec4u8_t vec4u8_sub(vec4u8_t a_, vec4u8_t b_) {
+    vec4u8_t ret = { 0 };
+
+    ret.elem[0] = (uint8_t)((uint32_t)a_.elem[0] - (uint32_t)b_.elem[0]);
+    ret.elem[1] = (uint8_t)((uint32_t)a_.elem[1] - (uint32_t)b_.elem[1]);
+    ret.elem[2] = (uint8_t)((uint32_t)a_.elem[2] - (uint32_t)b_.elem[2]);
+    ret.elem[3] = (uint8_t)((uint32_t)a_.elem[3] - (uint32_t)b_.elem[3]);
+
+    return ret;
+}
+
+vec4u8_t vec4u8_scale(vec4u8_t vec_, uint8_t scale_) {
+    vec4u8_t ret = { 0 };
+
+    ret.elem[0] = (uint8_t)((uint32_t)vec_.elem[0] * (uint32_t)scale_);
+    ret.elem[1] = (uint8_t)((uint32_t)vec_.elem[1] * (uint32_t)scale_);
+    ret.elem[2] = (uint8_t)((uint32_t)vec_.elem[2] * (uint32_t)scale_);
+    ret.elem[3] = (uint8_t)((uint32_t)vec_.elem[3] * (uint32_t)scale_);
+
+    return ret;
+}
+
+vec4u8_t vec4u8_component_min(vec4u8_t a_, vec4u8_t b_) {
+    vec4u8_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] > b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] > b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+    ret.elem[2] = (a_.elem[2] > b_.elem[2]) ? b_.elem[2] : a_.elem[2];
+    ret.elem[3] = (a_.elem[3] > b_.elem[3]) ? b_.elem[3] : a_.elem[3];
+
+    return ret;
+}
+
+vec4u8_t vec4u8_component_max(vec4u8_t a_, vec4u8_t b_) {
+    vec4u8_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] < b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] < b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+    ret.elem[2] = (a_.elem[2] < b_.elem[2]) ? b_.elem[2] : a_.elem[2];
+    ret.elem[3] = (a_.elem[3] < b_.elem[3]) ? b_.elem[3] : a_.elem[3];
+
+    return ret;
+}
+
+bool vec4u8_is_equal(vec4u8_t a_, vec4u8_t b_) {
+    return a_.elem[0] == b_.elem[0] &&
+           a_.elem[1] == b_.elem[1] &&
+           a_.elem[2] == b_.elem[2] &&
+           a_.elem[3] == b_.elem[3];
+}
+
 vec4i8_t vec4i8_initialize(int8_t x_, int8_t y_, int8_t z_, int8_t w_) {
     vec4i8_t ret = { 0 };
 
@@ -227,6 +559,72 @@ vec4i8_t vec4i8_initialize(int8_t x_, int8_t y_, int8_t z_, int8_t w_) {
     ret.elem[3] = w_;
 
     return ret;
+}
+
+vec4i8_t vec4i8_zero(void) {
+    return (vec4i8_t){ 0 };
+}
+
+vec4i8_t vec4i8_add(vec4i8_t a_, vec4i8_t b_) {
+    vec4i8_t ret = { 0 };
+
+    ret.elem[0] = (int8_t)((int32_t)a_.elem[0] + (int32_t)b_.elem[0]);
+    ret.elem[1] = (int8_t)((int32_t)a_.elem[1] + (int32_t)b_.elem[1]);
+    ret.elem[2] = (int8_t)((int32_t)a_.elem[2] + (int32_t)b_.elem[2]);
+    ret.elem[3] = (int8_t)((int32_t)a_.elem[3] + (int32_t)b_.elem[3]);
+
+    return ret;
+}
+
+vec4i8_t vec4i8_sub(vec4i8_t a_, vec4i8_t b_) {
+    vec4i8_t ret = { 0 };
+
+    ret.elem[0] = (int8_t)((int32_t)a_.elem[0] - (int32_t)b_.elem[0]);
+    ret.elem[1] = (int8_t)((int32_t)a_.elem[1] - (int32_t)b_.elem[1]);
+    ret.elem[2] = (int8_t)((int32_t)a_.elem[2] - (int32_t)b_.elem[2]);
+    ret.elem[3] = (int8_t)((int32_t)a_.elem[3] - (int32_t)b_.elem[3]);
+
+    return ret;
+}
+
+vec4i8_t vec4i8_scale(vec4i8_t vec_, int8_t scale_) {
+    vec4i8_t ret = { 0 };
+
+    ret.elem[0] = (int8_t)((int32_t)vec_.elem[0] * (int32_t)scale_);
+    ret.elem[1] = (int8_t)((int32_t)vec_.elem[1] * (int32_t)scale_);
+    ret.elem[2] = (int8_t)((int32_t)vec_.elem[2] * (int32_t)scale_);
+    ret.elem[3] = (int8_t)((int32_t)vec_.elem[3] * (int32_t)scale_);
+
+    return ret;
+}
+
+vec4i8_t vec4i8_component_min(vec4i8_t a_, vec4i8_t b_) {
+    vec4i8_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] > b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] > b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+    ret.elem[2] = (a_.elem[2] > b_.elem[2]) ? b_.elem[2] : a_.elem[2];
+    ret.elem[3] = (a_.elem[3] > b_.elem[3]) ? b_.elem[3] : a_.elem[3];
+
+    return ret;
+}
+
+vec4i8_t vec4i8_component_max(vec4i8_t a_, vec4i8_t b_) {
+    vec4i8_t ret = { 0 };
+
+    ret.elem[0] = (a_.elem[0] < b_.elem[0]) ? b_.elem[0] : a_.elem[0];
+    ret.elem[1] = (a_.elem[1] < b_.elem[1]) ? b_.elem[1] : a_.elem[1];
+    ret.elem[2] = (a_.elem[2] < b_.elem[2]) ? b_.elem[2] : a_.elem[2];
+    ret.elem[3] = (a_.elem[3] < b_.elem[3]) ? b_.elem[3] : a_.elem[3];
+
+    return ret;
+}
+
+bool vec4i8_is_equal(vec4i8_t a_, vec4i8_t b_) {
+    return a_.elem[0] == b_.elem[0] &&
+           a_.elem[1] == b_.elem[1] &&
+           a_.elem[2] == b_.elem[2] &&
+           a_.elem[3] == b_.elem[3];
 }
 
 void mat4f_zero(mat4x4f_t* out_mat_) {

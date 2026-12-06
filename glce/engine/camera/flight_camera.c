@@ -8,7 +8,7 @@
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/choco_math.h"
-#include "engine/base/math_types.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/event/keyboard_event.h"
 
@@ -582,7 +582,7 @@ static void flight_rotation_matrix_build(vec3f_t euler_, mat4x4f_t* out_rotation
     if(NULL == out_rotation_) {
         return;
     }
-    mat4f_rot_xyz(CHOCO_DEG_TO_RAD(euler_.elem[0]), CHOCO_DEG_TO_RAD(euler_.elem[1]), CHOCO_DEG_TO_RAD(euler_.elem[2]), out_rotation_);
+    mat4f_rot_xyz(float_deg_to_rad(euler_.elem[0]), float_deg_to_rad(euler_.elem[1]), float_deg_to_rad(euler_.elem[2]), out_rotation_);
 }
 
 static bool flight_camera_key_bind_is_valid(flight_camera_key_bind_t key_binds_) {

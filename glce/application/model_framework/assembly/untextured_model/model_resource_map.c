@@ -11,8 +11,9 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/geometry_primitive/aabb_3d.h"
 #include "engine/core/geometry_primitive/cone.h"
@@ -1034,16 +1035,16 @@ static model_framework_result_t debug_axis_meshes_create(
     point_normal_vertex_t* tmp_vertices = NULL;
 
     const char* axis_names[3] = { "x", "y", "z" };
-    const vec3f_t axis_rotations[3] = { vec3f_initialize(0.0f, 90.0f, 0.0f), vec3f_initialize(-90.0f, 0.0f, 0.0f), vec3f_initialize(0.0f, 0.0f, 0.0f) };
+    const vec3f_t axis_rotations[3] = { vec3f_initialize(0.0f, 90.0f, 0.0f), vec3f_initialize(-90.0f, 0.0f, 0.0f), vec3f_zero() };
     const phong_material_t axis_materials[3] = {
         {
-            .diffuse = vec3f_initialize(1.0f, 0.0f, 0.0f), .ambient = vec3f_initialize(0.0f, 0.0f, 0.0f), .shininess = 0.0f, .specular = vec3f_initialize(0.0f, 0.0f, 0.0f)
+            .diffuse = vec3f_initialize(1.0f, 0.0f, 0.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
         },
         {
-            .diffuse = vec3f_initialize(0.0f, 1.0f, 0.0f), .ambient = vec3f_initialize(0.0f, 0.0f, 0.0f), .shininess = 0.0f, .specular = vec3f_initialize(0.0f, 0.0f, 0.0f)
+            .diffuse = vec3f_initialize(0.0f, 1.0f, 0.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
         },
         {
-            .diffuse = vec3f_initialize(0.0f, 0.0f, 1.0f), .ambient = vec3f_initialize(0.0f, 0.0f, 0.0f), .shininess = 0.0f, .specular = vec3f_initialize(0.0f, 0.0f, 0.0f)
+            .diffuse = vec3f_initialize(0.0f, 0.0f, 1.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
         }
     };
     mat4x4f_t model_mat = { 0 };
@@ -1108,7 +1109,7 @@ static model_framework_result_t debug_axis_meshes_create(
             goto cleanup;
         }
 
-        mat4f_rot_xyz(CHOCO_DEG_TO_RAD(axis_rotations[i].elem[0]), CHOCO_DEG_TO_RAD(axis_rotations[i].elem[1]), CHOCO_DEG_TO_RAD(axis_rotations[i].elem[2]), &model_mat);
+        mat4f_rot_xyz(float_deg_to_rad(axis_rotations[i].elem[0]), float_deg_to_rad(axis_rotations[i].elem[1]), float_deg_to_rad(axis_rotations[i].elem[2]), &model_mat);
         if(!point_normal_vertices_transform(tmp_vertices, tmp_vertex_count, &model_mat)) {
             ret = MODEL_FRAMEWORK_RUNTIME_ERROR;
             ERROR_MESSAGE("debug_axis_meshes_create(%s) - point_normal_vertices_transform failed.", model_framework_result_to_str(ret));

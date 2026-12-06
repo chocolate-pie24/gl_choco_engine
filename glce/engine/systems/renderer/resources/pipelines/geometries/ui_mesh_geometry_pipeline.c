@@ -9,8 +9,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/geometry_primitive/vertex.h"
 
@@ -165,7 +165,7 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
             goto cleanup;
         }
 
-        ui_vertex[0].position = vec2f_initialize(0.0f, 0.0f);
+        ui_vertex[0].position = vec2f_zero();
         ui_vertex[1].position = vec2f_initialize((float)ui_geometry_config.icon_width, 0.0f);
         ui_vertex[2].position = vec2f_initialize((float)ui_geometry_config.icon_width, (float)ui_geometry_config.icon_height);
         ui_vertex[3].position = vec2f_initialize(0.0f, (float)ui_geometry_config.icon_height);
@@ -173,7 +173,7 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
         ui_vertex[0].tex_coord = vec2f_initialize(0.0f, 1.0f);
         ui_vertex[1].tex_coord = vec2f_initialize(1.0f, 1.0f);
         ui_vertex[2].tex_coord = vec2f_initialize(1.0f, 0.0f);
-        ui_vertex[3].tex_coord = vec2f_initialize(0.0f, 0.0f);
+        ui_vertex[3].tex_coord = vec2f_zero();
 
         ret_geometry = ui_mesh_geometry_create_from_indexed_data(vertex_count, ui_vertex, index_count, ui_index, &geometry);
         if(GEOMETRY_SUCCESS != ret_geometry) {

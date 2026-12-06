@@ -8,8 +8,9 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
 #include "engine/base/choco_math.h"
+#include "engine/base/floatmath.h"
+#include "engine/base/linmath.h"
 
 #include "engine/light/core/light_types.h"
 #include "engine/light/core/light_err_utils.h"
@@ -21,7 +22,7 @@ light_result_t directional_light_initialize(vec3f_t direction_, vec3f_t color_, 
     vec3f_t normalized_direction = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(out_light_, ret, LIGHT_INVALID_ARGUMENT);
-    if(is_equal_float(vec3f_length(direction_), 0.0f)) {
+    if(float_is_nearly_equal(vec3f_length(direction_), 0.0f, FLOAT_EQUAL_EPS)) {
         ret = LIGHT_INVALID_ARGUMENT;
         ERROR_MESSAGE("directional_light_initialize(%s) - Provided direction_ is not valid.", light_result_to_str(ret));
         goto cleanup;

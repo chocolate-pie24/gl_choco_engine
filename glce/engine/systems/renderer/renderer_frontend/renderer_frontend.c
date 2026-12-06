@@ -8,8 +8,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math.h"
 #include "engine/base/intmath.h"
+#include "engine/base/linmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
@@ -614,9 +614,7 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(rende
 
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
 
-    vec4f_t world_light_direction = { 0 };
-    vec4f_t view_light_direction4 = { 0 };
-    vec3f_t view_light_direction3 = { 0 };
+    vec3f_t view_light_direction = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(view_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -645,10 +643,8 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(rende
         goto cleanup;
     }
 
-    world_light_direction = vec4f_initialize(directional_light_->direction.elem[0], directional_light_->direction.elem[1], directional_light_->direction.elem[2], 0.0f);
-    view_light_direction4 = mat4f_vec4f_mul(view_matrix_, world_light_direction);
-    view_light_direction3 = vec3f_initialize(view_light_direction4.elem[0], view_light_direction4.elem[1], view_light_direction4.elem[2]);
-    ret_shader = untextured_mesh_shader_directional_light_direction_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, view_light_direction3);
+    view_light_direction = mat4f_transform_direction(view_matrix_, directional_light_->direction);
+    ret_shader = untextured_mesh_shader_directional_light_direction_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, view_light_direction);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
         ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_directional_light_direction_set failed.", renderer_frontend_result_to_str(ret));

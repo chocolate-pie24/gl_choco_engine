@@ -10,7 +10,7 @@ extern "C" {
 
 #include <stdbool.h>
 
-#include "engine/base/math_types.h"
+#include "engine/base/linmath.h"
 
 #include "engine/camera/core/camera_types.h"
 

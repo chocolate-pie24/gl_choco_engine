@@ -8,8 +8,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
 #include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"
@@ -547,13 +547,8 @@ static bool stl_viewer_is_valid(const void* scene_concrete_) {
     }
 
     // Matrices.
-    for(size_t i = 0; i != 16; ++i) {
-        if(!isfinite(stl_viewer->model_matrix.elem[i]) ||
-           !isfinite(stl_viewer->floor_grid_model_matrix.elem[i]) ||
-           !isfinite(stl_viewer->view_matrix.elem[i]) ||
-           !isfinite(stl_viewer->projection_matrix.elem[i])) {
-            return false;
-        }
+    if(!mat4f_is_finite(&stl_viewer->model_matrix) || !mat4f_is_finite(&stl_viewer->floor_grid_model_matrix) || !mat4f_is_finite(&stl_viewer->view_matrix) || !mat4f_is_finite(&stl_viewer->projection_matrix)) {
+        return false;
     }
 
     // Lighting.
@@ -629,16 +624,16 @@ static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_f
 
     untextured_mesh_t tmp_mesh[3];
     const char* axis_names[3] = { "x", "y", "z" };
-    const vec3f_t axis_rotations_degrees[3] = { vec3f_initialize(0.0f, 90.0f, 0.0f), vec3f_initialize(-90.0f, 0.0f, 0.0f), vec3f_initialize(0.0f, 0.0f, 0.0f) };
+    const vec3f_t axis_rotations_degrees[3] = { vec3f_initialize(0.0f, 90.0f, 0.0f), vec3f_initialize(-90.0f, 0.0f, 0.0f), vec3f_zero() };
     const phong_material_t axis_materials[3] = {
         {
-            .diffuse = vec3f_initialize(1.0f, 0.0f, 0.0f), .ambient = vec3f_initialize(0.0f, 0.0f, 0.0f), .shininess = 0.0f, .specular = vec3f_initialize(0.0f, 0.0f, 0.0f)
+            .diffuse = vec3f_initialize(1.0f, 0.0f, 0.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
         },
         {
-            .diffuse = vec3f_initialize(0.0f, 1.0f, 0.0f), .ambient = vec3f_initialize(0.0f, 0.0f, 0.0f), .shininess = 0.0f, .specular = vec3f_initialize(0.0f, 0.0f, 0.0f)
+            .diffuse = vec3f_initialize(0.0f, 1.0f, 0.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
         },
         {
-            .diffuse = vec3f_initialize(0.0f, 0.0f, 1.0f), .ambient = vec3f_initialize(0.0f, 0.0f, 0.0f), .shininess = 0.0f, .specular = vec3f_initialize(0.0f, 0.0f, 0.0f)
+            .diffuse = vec3f_initialize(0.0f, 0.0f, 1.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
         }
     };
     size_t tmp_vertex_count = 0;
@@ -662,8 +657,8 @@ static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
+    aabb_length = vec3f_sub(aabb_->max, aabb_->min);
     for(size_t i = 0; i != 3; ++i) {
-        aabb_length.elem[i] = aabb_->max.elem[i] - aabb_->min.elem[i];
         max_aabb_extent = (max_aabb_extent < aabb_length.elem[i]) ? aabb_length.elem[i] : max_aabb_extent;
     }
     if(!(max_aabb_extent > 0.0f)) {
@@ -701,7 +696,7 @@ static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_f
             goto cleanup;
         }
 
-        mat4f_rot_xyz(CHOCO_DEG_TO_RAD(axis_rotations_degrees[i].elem[0]), CHOCO_DEG_TO_RAD(axis_rotations_degrees[i].elem[1]), CHOCO_DEG_TO_RAD(axis_rotations_degrees[i].elem[2]), &axis_rotation_matrix);
+        mat4f_rot_xyz(float_deg_to_rad(axis_rotations_degrees[i].elem[0]), float_deg_to_rad(axis_rotations_degrees[i].elem[1]), float_deg_to_rad(axis_rotations_degrees[i].elem[2]), &axis_rotation_matrix);
         if(!point_normal_vertices_transform(tmp_vertices, tmp_vertex_count, &axis_rotation_matrix)) {
             ret = SCENE_RUNTIME_ERROR;
             ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - point_normal_vertices_transform failed.", scene_result_to_str(ret));
@@ -1039,14 +1034,12 @@ static scene_result_t initial_camera_parameters_calculate(const aabb_3d_t* aabb_
     IF_ARG_NULL_GOTO_CLEANUP(out_far_clip_, ret, SCENE_INVALID_ARGUMENT);
 
     // AABBを包含するbounding sphereの半径を求める
-    for(size_t i = 0; i != 3; ++i) {
-        tmp_target.elem[i] = aabb_->min.elem[i] + (aabb_->max.elem[i] - aabb_->min.elem[i]) * 0.5f;
-        aabb_extent.elem[i] = aabb_->max.elem[i] - aabb_->min.elem[i];
-    }
+    aabb_extent = vec3f_sub(aabb_->max, aabb_->min);
+    tmp_target = vec3f_add(aabb_->min, vec3f_scale(aabb_extent, 0.5f));
     radius = vec3f_length(aabb_extent) * 0.5f;
 
     // NOTE: 視点, 中視点, 視点からbounding sphereへの接線によりできる直角三角形の斜辺がdistance
-    tmp_distance = 1.2f * radius / (sinf(CHOCO_DEG_TO_RAD(fovy_degrees_ / 2.0f))); // 1.2fは固定の余白係数
+    tmp_distance = 1.2f * radius / (sinf(float_deg_to_rad(fovy_degrees_ / 2.0f))); // 1.2fは固定の余白係数
 
     // NOTE: Bounding Sphere全体が描画範囲に収まるようにNear/Far Clipを設定する。
     // - Sphereの手前端はdistance - radius、奥端はdistance + radius。

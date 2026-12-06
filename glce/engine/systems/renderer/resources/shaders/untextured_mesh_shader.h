@@ -97,14 +97,13 @@ extern "C" {
 
 #include <stdbool.h>
 
-#include "engine/base/math_types.h"
+#include "engine/base/linmath.h"
 
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 
 typedef struct untextured_mesh_shader untextured_mesh_shader_t;                   /**< 単色ライティング描画用シェーダーリソースのopaque型 */
 
 typedef struct renderer_backend_context renderer_backend_context_t; /**< Renderer Backend Contextのopaque型 */
-typedef struct mat4x4f mat4x4f_t;
 typedef struct phong_material phong_material_t;
 
 shader_result_t untextured_mesh_shader_create(const char* vertex_shader_fullpath_, const char* fragment_shader_fullpath_, renderer_backend_context_t* backend_context_, untextured_mesh_shader_t** out_shader_);

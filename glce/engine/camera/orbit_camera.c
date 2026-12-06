@@ -8,8 +8,9 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
+#include "engine/base/floatmath.h"
+#include "engine/base/linmath.h"
 #include "engine/base/choco_math.h"
-#include "engine/base/math_types.h"
 
 #include "engine/core/event/mouse_event.h"
 
@@ -168,15 +169,15 @@ camera_result_t orbit_camera_command_execute(orbit_camera_t* camera_, bool* out_
         goto cleanup;
     }
 
-    if(!is_equal_double(camera_->commands.rotate_x_offset, 0.0)) {
+    if(!double_is_nearly_equal(camera_->commands.rotate_x_offset, 0.0, DOUBLE_EQUAL_EPS)) {
         current_euler.elem[1] += (float)(camera_->commands.rotate_x_offset * rot_sensitivity);  // Yaw
         view_dirty = true;
     }
-    if(!is_equal_double(camera_->commands.rotate_y_offset, 0.0)) {
+    if(!double_is_nearly_equal(camera_->commands.rotate_y_offset, 0.0, DOUBLE_EQUAL_EPS)) {
         current_euler.elem[0] -= (float)(camera_->commands.rotate_y_offset * rot_sensitivity);  // Pitch
         view_dirty = true;
     }
-    if(!is_equal_double(camera_->commands.zoom_offset, 0.0)) {
+    if(!double_is_nearly_equal(camera_->commands.zoom_offset, 0.0, DOUBLE_EQUAL_EPS)) {
         new_distance -= (float)(camera_->commands.zoom_offset * zoom_sensitivity);
         if(new_distance < min_distance) {
             new_distance = min_distance;
@@ -268,9 +269,7 @@ static camera_result_t orbit_camera_update(orbit_camera_t* camera_, float new_di
         goto cleanup;
     }
 
-    target.elem[0] = current_camera_pos.elem[0] - camera_->distance * backward_vec.elem[0];
-    target.elem[1] = current_camera_pos.elem[1] - camera_->distance * backward_vec.elem[1];
-    target.elem[2] = current_camera_pos.elem[2] - camera_->distance * backward_vec.elem[2];
+    target = vec3f_sub(current_camera_pos, vec3f_scale(backward_vec, camera_->distance));
 
     ret = camera_euler_update(camera_->camera, new_euler_);
     if(CAMERA_SUCCESS != ret) {
@@ -327,7 +326,7 @@ static void orbit_rotation_matrix_build(vec3f_t euler_, mat4x4f_t* out_rotation_
     mat4x4f_t rot_y;    // yaw
     mat4x4f_t rot_x;    // pitch
 
-    mat4f_rot_y(CHOCO_DEG_TO_RAD(euler_.elem[1]), &rot_y);
-    mat4f_rot_x(CHOCO_DEG_TO_RAD(euler_.elem[0]), &rot_x);
+    mat4f_rot_y(float_deg_to_rad(euler_.elem[1]), &rot_y);
+    mat4f_rot_x(float_deg_to_rad(euler_.elem[0]), &rot_x);
     mat4f_mul(&rot_y, &rot_x, out_rotation_);
 }

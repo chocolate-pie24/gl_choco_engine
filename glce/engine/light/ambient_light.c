@@ -8,8 +8,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
-#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/light/core/light_types.h"
 #include "engine/light/core/light_err_utils.h"

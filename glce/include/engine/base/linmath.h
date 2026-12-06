@@ -287,15 +287,6 @@ vec2f_t vec2f_component_min(vec2f_t a_, vec2f_t b_);
 vec2f_t vec2f_component_max(vec2f_t a_, vec2f_t b_);
 
 /**
- * @brief 全成分の完全一致を判定する。
- * @param[in] a_ 第1ベクトル。
- * @param[in] b_ 第2ベクトル。
- * @return 全成分が一致する場合はtrue、それ以外はfalse。
- * @note floatの==による比較を行う。NaNは一致しない。+0と-0は一致する。
- */
-bool vec2f_is_equal(vec2f_t a_, vec2f_t b_);
-
-/**
  * @brief 内積を計算する。
  * @param[in] a_ 第1ベクトル。
  * @param[in] b_ 第2ベクトル。
@@ -416,15 +407,6 @@ vec3f_t vec3f_component_min(vec3f_t v1_, vec3f_t v2_);
  * @return vec3f_t v1_, v2_の各要素の大きい方を格納したvec3f_t
  */
 vec3f_t vec3f_component_max(vec3f_t v1_, vec3f_t v2_);
-
-/**
- * @brief 全成分の完全一致を判定する。
- * @param[in] a_ 第1ベクトル。
- * @param[in] b_ 第2ベクトル。
- * @return 全成分が一致する場合はtrue、それ以外はfalse。
- * @note floatの==による比較を行う。NaNは一致しない。+0と-0は一致する。
- */
-bool vec3f_is_equal(vec3f_t a_, vec3f_t b_);
 
 /**
  * @brief 内積を計算する。
@@ -566,15 +548,6 @@ vec4f_t vec4f_component_min(vec4f_t a_, vec4f_t b_);
  * @note NaNを含む場合の最小値・最大値は保証しない。
  */
 vec4f_t vec4f_component_max(vec4f_t a_, vec4f_t b_);
-
-/**
- * @brief 全成分の完全一致を判定する。
- * @param[in] a_ 第1ベクトル。
- * @param[in] b_ 第2ベクトル。
- * @return 全成分が一致する場合はtrue、それ以外はfalse。
- * @note floatの==による比較を行う。NaNは一致しない。+0と-0は一致する。
- */
-bool vec4f_is_equal(vec4f_t a_, vec4f_t b_);
 
 /**
  * @brief 内積を計算する。

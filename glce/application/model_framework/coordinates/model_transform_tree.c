@@ -11,8 +11,8 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/math_types.h"
 #include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -117,8 +117,8 @@ model_framework_result_t model_transform_tree_create(uint16_t coordinate_id_, mo
     tmp_root_node->parent = NULL;
 
     tmp_root_node->coordinate_id = coordinate_id_;
-    tmp_root_node->rotation = vec3f_initialize(0.0f, 0.0f, 0.0f);
-    tmp_root_node->translate = vec3f_initialize(0.0f, 0.0f, 0.0f);
+    tmp_root_node->rotation = vec3f_zero();
+    tmp_root_node->translate = vec3f_zero();
 
     tmp_tree->root = tmp_root_node;
 
@@ -529,7 +529,7 @@ model_framework_result_t model_transform_tree_world_matrix_get(const model_trans
 
     mat4f_identity(&mat);
     while(NULL != node) {
-        mat4f_rot_xyz(CHOCO_DEG_TO_RAD(node->rotation.elem[0]), CHOCO_DEG_TO_RAD(node->rotation.elem[1]), CHOCO_DEG_TO_RAD(node->rotation.elem[2]), &rotation);
+        mat4f_rot_xyz(float_deg_to_rad(node->rotation.elem[0]), float_deg_to_rad(node->rotation.elem[1]), float_deg_to_rad(node->rotation.elem[2]), &rotation);
         mat4f_translation(node->translate, &translation);
         mat4f_mul(&translation, &rotation, &local);
         mat4f_mul(&local, &mat, &tmp);

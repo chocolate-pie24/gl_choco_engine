@@ -8,7 +8,7 @@
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
-#include "engine/base/choco_math.h"
+#include "engine/base/linmath.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 #include "application/model_framework/core/model_framework_err_utils.h"
@@ -46,8 +46,8 @@ void model_coordinate_config_deinitialize(model_coordinate_config_t* config_) {
     }
     config_->coordinate_id = 0;
     config_->parent_coordinate_id = 0;
-    config_->rotation = vec3f_initialize(0.0f, 0.0f, 0.0f);
-    config_->translate = vec3f_initialize(0.0f, 0.0f, 0.0f);
+    config_->rotation = vec3f_zero();
+    config_->translate = vec3f_zero();
 }
 
 bool model_coordinate_config_is_valid(const model_coordinate_config_t* config_) {

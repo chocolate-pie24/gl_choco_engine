@@ -46,7 +46,7 @@ extern "C" {
 #include <stdint.h>
 #include <stdbool.h>
 
-#include "engine/base/math_types.h"
+#include "engine/base/linmath.h"
 
  /**
   * @brief Phong系Materialの基本反射特性。
