@@ -6,6 +6,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>  // TODO: remove this.
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -33,6 +34,9 @@
 #include "application/scenes/core/scene_err_utils.h"
 
 typedef struct {
+    float delta_time;
+
+    // UI Mesh.
     ui_mesh_t large_icon_ui_mesh;
     ui_mesh_t small_icon_ui_mesh;
     ui_mesh_t solid_color_ui_mesh_large;
@@ -42,6 +46,13 @@ typedef struct {
     mat4x4f_t small_icon_ui_mesh_model_matrix;
     mat4x4f_t solid_color_ui_mesh_large_model_matrix;
     mat4x4f_t solid_color_ui_mesh_small_model_matrix;
+
+    // UI Text Mesh.
+    static_ui_text_mesh_t text_8x16_mesh;
+    uint16_t font_id_8x16;
+    uint16_t font_id_12x24;
+    mat4x4f_t text_view_matrix;
+    mat4x4f_t text_projection_matrix;
 
     // Point Mesh.
     point_mesh_t point_mesh;
@@ -55,12 +66,6 @@ typedef struct {
 
     // Rendering.
     render_packet_t* render_packet;
-
-    // UI Text Mesh.
-    uint16_t font_id_8x16;
-    uint16_t font_id_12x24;
-    mat4x4f_t text_view_matrix;
-    mat4x4f_t text_projection_matrix;
 } test_scene_t;
 
 static const float s_default_fovy_degrees = 45.0f;
@@ -160,6 +165,10 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     bool solid_color_ui_mesh_small_imported = false;
     bool font_8x16_imported = false;
     bool font_12x24_imported = false;
+    bool mesh_8x16_imported = false;
+
+    const char* const text = "Hello GLCE(Static)";
+    vec2f_t positions_8x16[1];
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(scene_config_, ret, SCENE_INVALID_ARGUMENT);
@@ -267,6 +276,15 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     }
     font_12x24_imported = true;
 
+    positions_8x16[0] = vec2f_initialize(20.0f, 20.0f);
+    ret_renderer_frontend = renderer_frontend_static_ui_text_mesh_import(renderer_frontend_, tmp_test_scene->font_id_8x16, 1, &text, positions_8x16, vec4u8_initialize(0, 255, 0, 255), &tmp_test_scene->text_8x16_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_static_ui_text_mesh_import failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+    mesh_8x16_imported = true;
+
     mat4f_identity(&tmp_test_scene->text_view_matrix);
     mat4f_identity(&tmp_test_scene->text_projection_matrix);
 
@@ -278,6 +296,8 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     tmp_test_scene->flight_camera = tmp_flight_camera;
     tmp_test_scene->camera_speed = 10.0f;
     tmp_test_scene->render_packet = tmp_render_packet;
+
+    tmp_test_scene->delta_time = 0.0f;
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -301,6 +321,13 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
 cleanup:
     if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
         return ret;
+    }
+    if(mesh_8x16_imported) {
+        if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_static_ui_text_mesh_release(renderer_frontend_, &tmp_test_scene->text_8x16_mesh)) {
+            ret = SCENE_DATA_CORRUPTED;
+            ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_static_ui_text_mesh_release failed.", scene_result_to_str(ret));
+            return ret;
+        }
     }
     if(font_12x24_imported) {
         if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_font_release(renderer_frontend_, tmp_test_scene->font_id_12x24)) {
@@ -382,6 +409,13 @@ static void test_scene_destroy(renderer_frontend_t* renderer_frontend_, void** s
     }
 #endif
     test_scene_t* test_scene = (test_scene_t*)(*scene_concrete_);
+
+    ret_renderer_frontend = renderer_frontend_static_ui_text_mesh_release(renderer_frontend_, &test_scene->text_8x16_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = SCENE_DATA_CORRUPTED;
+        ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_static_ui_text_mesh_release failed.", scene_result_to_str(ret));
+        return;
+    }
 
     ret_renderer_frontend = renderer_frontend_font_release(renderer_frontend_, test_scene->font_id_12x24);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
@@ -502,6 +536,8 @@ static scene_result_t test_scene_update(void* scene_concrete_, const platform_ev
         }
     }
 
+    test_scene->delta_time = delta_time_;
+
     ret = SCENE_SUCCESS;
 
 cleanup:
@@ -578,13 +614,13 @@ static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_fro
 
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    ui_text_mesh_t tmp_12x24_mesh = { 0 };
-    ui_text_mesh_t tmp_8x16_mesh = { 0 };
+    dynamic_ui_text_mesh_t tmp_12x24_mesh = { 0 };
 
-    const char* texts[1];
+    char frame_time_text[64];
+    int written = 0;
     vec2f_t positions_12x24[1];
-    vec2f_t positions_8x16[1];
     mat4x4f_t model_matrix = { 0 };
+    const char* texts[1];
 
     IF_ARG_NULL_GOTO_CLEANUP(test_scene_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
@@ -598,20 +634,22 @@ static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_fro
         goto cleanup;
     }
 
-    texts[0] = "Hello GLCE";
-    positions_12x24[0] = vec2f_initialize(20.0f, 60.0f);
-    ret_renderer_frontend = renderer_frontend_ui_text_mesh_import(renderer_frontend_, test_scene_->font_id_12x24, 1, texts, positions_12x24, vec4u8_initialize(255, 0, 0, 255), &tmp_12x24_mesh);
-    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_ui_text_mesh_import failed.", scene_result_to_str(ret));
+    if(0.0f < test_scene_->delta_time) {
+        written = snprintf(frame_time_text, sizeof(frame_time_text), "Frame: %.2f ms (%.1f FPS)", (double)test_scene_->delta_time * 1000.0, 1.0 / (double)test_scene_->delta_time);
+    } else {
+        written = snprintf(frame_time_text, sizeof(frame_time_text), "Frame: -- ms (-- FPS)");
+    }
+    if(written < 0 || (size_t)written >= sizeof(frame_time_text)) {
+        ret = SCENE_RUNTIME_ERROR;
+        ERROR_MESSAGE("ui_text_draw(%s) - Failed to format frame time.", scene_result_to_str(ret));
         goto cleanup;
     }
-
-    positions_8x16[0] = vec2f_initialize(20.0f, 20.0f);
-    ret_renderer_frontend = renderer_frontend_ui_text_mesh_import(renderer_frontend_, test_scene_->font_id_8x16, 1, texts, positions_8x16, vec4u8_initialize(0, 255, 0, 255), &tmp_8x16_mesh);
+    texts[0] = frame_time_text;
+    positions_12x24[0] = vec2f_initialize(20.0f, 60.0f);
+    ret_renderer_frontend = renderer_frontend_dynamic_ui_text_mesh_import(renderer_frontend_, test_scene_->font_id_12x24, 1, texts, positions_12x24, vec4u8_initialize(255, 0, 0, 255), &tmp_12x24_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_ui_text_mesh_import failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_dynamic_ui_text_mesh_import failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
@@ -623,17 +661,17 @@ static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_fro
     }
 
     mat4f_identity(&model_matrix);
-    ret_renderer_frontend = renderer_frontend_ui_text_mesh_draw(renderer_frontend_, &tmp_12x24_mesh, &model_matrix);
+    ret_renderer_frontend = renderer_frontend_dynamic_ui_text_mesh_draw(renderer_frontend_, &tmp_12x24_mesh, &model_matrix);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_ui_text_mesh_draw failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_dynamic_ui_text_mesh_draw failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_ui_text_mesh_draw(renderer_frontend_, &tmp_8x16_mesh, &model_matrix);
+    ret_renderer_frontend = renderer_frontend_static_ui_text_mesh_draw(renderer_frontend_, &test_scene_->text_8x16_mesh, &model_matrix);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_ui_text_mesh_draw failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_static_ui_text_mesh_draw failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 

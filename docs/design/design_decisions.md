@@ -10285,3 +10285,96 @@ TODO-002のIndexed Drawing実装はここで一区切りとする。文書更新
 - Doxygen等の整備はTODO-067に残す。
 
 関連: TODO-002、TODO-003、TODO-025〜028、TODO-067、TODO-076、`glce_mesh_architecture_refactoring_workplan.md`、`validation_policy.md`。
+
+
+---
+
+## Decision: UI Text Renderingは初期化時に生成した共通U16 Index Patternを再利用する
+
+**Status:** Accepted / Not Implemented  
+**Date:** 2026-12-07  
+**Scope:** TODO-076 / UI Text Rendering / Indexed Drawing / GPU Resource容量・Ownership
+
+### Decision
+
+- UI Textの1 Glyphを4 Vertex（BL / TL / TR / BR）と6個のU16 Local Indexで表現する。色は引き続きMesh単位のUniformで扱う。
+- Text専用EBOはRender Resourceの初期化時に最大Glyph容量分の連続したQuad Index Patternを生成し、一度だけUploadする。Glyph番号 `g`（0始まり）に対するIndex列は `4*g + {0, 1, 2, 0, 2, 3}` とする。Mesh境界を初期化時に知る必要はない。
+- Static / Dynamic Textは独立したVAO / VBOを保持し、同一のEBOを共有する。EBOそのものではなくEBO ManagerをUI Text Render Resourceが所有し、ManagerがGPU Bufferを所有する。双方のVAOに初期化時に関連付け、DrawごとにEBOをBindし直さない。
+- 各MeshのDrawは共通Index Patternの先頭を使用する。 `index_range.first = 0`、`index_range.count = (vertex_range.count / 4) * 6` とし、`vertex_range.first` をBase Vertexとして既存のIndexed Drawを使用する。Vertex Countは正の4の倍数で、参照範囲は割当済みVertex範囲と共通EBO容量内に収まることを保証する。Index RangeはMeshに独立したMemberとして保持しない。既存Backendへは導出したRangeを渡す。
+- EBOは初期化完了後に変更せず、MeshごとのIndex生成・Upload・Range Allocation / Release、Frame Reset時のEBO Resetを行わない。Render ResourceのLifetimeに従って解放する。Static VBOの個別Releaseに必要なAllocation情報の保持場所は別途決める。
+
+### Capacity / Config
+
+Application向けText VBO容量はByte SizeではなくGlyph Capacityで指定する方向を採用する。Staticは個別Releaseまで同時に生存する総Glyph数、DynamicはFrame Resetまでに蓄積する総Glyph数の容量であり、1 Drawあたりの最大Glyph数ではない。内部でVertex / Byte容量へ変換する。
+
+最終構成の共通EBOのGlyph CapacityはStatic / DynamicのGlyph Capacityの最大値とし、独立したEBO容量やper-draw容量を追加指定させない。U16固定のため双方のGlyph Capacityの上限は16,384（65,536 Vertex、98,304 Index）とする。これは全U16値をIndexとして用いる固定Triangle Listの上限であり、Backend固有の追加制約は別途確認する。VBO容量は `glyph_capacity * 4 * sizeof(ui_text_vertex_t)`、EBO容量は `max(static_glyph_capacity, dynamic_glyph_capacity) * 6 * sizeof(uint16_t)` としてchecked arithmeticで導出する。
+
+Static側のGPU Buffer Managerが要求する最大同時Allocation数の指定方法、Configの具体的なMember名、Buffer Usage指定、ゼロ容量の扱いは実装対象の契約として決める。EBO Managerの具体型も未確定であり、既存Linear GPU Buffer Managerを初期化時の一括Writeに再利用する案を候補とする。
+
+### Rationale / Alternatives
+
+Non-indexedの6 Vertex方式に対し、4 Vertex方式はGlyphごとのVertex Data量を削減する。個別にIndexを生成・格納する方式は通常のIndexed Geometryとの形式的統一に利点があるが、固定Quad TopologyのTextでは同じIndex列を重複して保存・転送し、二つのRangeを管理することになる。
+
+VBO全体の絶対Vertex位置をIndex値に対応させてEBO内の読み出し位置を切り替える方式も成立するが、既存のGeometry-local Index / Base Vertex契約に従うことで、すべてのMeshがEBOの先頭部分を再利用できる。EBOはStatic / Dynamicの合計容量を必要としない。U32固定や容量に応じた型選択、別のper-draw上限を用いたEBO縮小は現時点の要件では採用しない。EBO共有はUI Text Slice固有であり、通常UI MeshのGeometry / Index管理を変更しない。
+
+### Implementation / Remaining Design
+
+Static側のConfig変更から着手し、Static描画経路を先に整備する。Dynamic側の既存Config / Non-indexed経路はその段階では維持し、Static側成立後に移行する。最終的な共通EBO容量契約は両経路の移行完了時に成立させる。
+
+D-02〜D-05の具体設計は全項目を先行確定するのではなく、対象Moduleの実装に合わせて議論・決定する。D-06は設計判断と実装・検証の整合を段階的に整理する。Static Mesh / Registry、CPU Allocator / Geometry / Generator / Pipeline、Frontend API、GPU同期、Font Atlas、Render Packet等は未決定のままとする。
+
+初期化時の部分失敗、EBOとVAOの解放順序、Static / DynamicのVBO Range / Font利用権のRollback、Fail-stop、Count / Capacity境界の具体的な検査は関連実装で確認する。本Decisionは設計合意の記録であり、Source変更、Build、描画、Failure Injectionの完了を意味しない。
+
+関連: TODO-076、`font_text_rendering_spec.md`、`glce_text_rendering_refactoring_workplan.md`、2026-12-01 Static / Dynamic Rendering Decision、2026-12-06 Indexed Drawing / EBOとVAOの関連付けDecision。
+
+
+---
+
+## Decision: Text共通EBOをLinear GPU Buffer Managerで初期化し、Dynamic Indexed Drawingを先行する
+
+**Status:** Accepted / Common GPU Resources and Dynamic Indexed Drawing Implemented  
+**Date:** 2026-12-07  
+**Scope:** TODO-076 / UI Text Rendering / GPU Resource Initialization
+
+### Decision / Supersession
+
+直前の共通U16 Index Pattern DecisionのTopology、Glyph Capacity、Base Vertex、Ownership、EBO共有と初期化後不変の契約は維持する。一括UploadとStatic先行の実装順のみを変更し、過去Decisionを履歴として残す。
+
+- 既存Linear GPU Buffer Managerを共通EBOのOwnerとして使用し、Glyphごとに6個のU16 Index（12 Byte）のStack配列を生成、順次Writeする。初期化完了後にWrite / Resetしない制約はText Render Resourceが担い、汎用Linear ManagerのContractは変更しない。
+- Static VBOは通常GPU Buffer Manager / BUFFER_USAGE_STATIC、Dynamic VBOはLinear GPU Buffer Manager / BUFFER_USAGE_DYNAMIC、共通EBOはBUFFER_USAGE_STATIC。両VAOへ同じEBOを初期化時に関連付け、破棄時はVAOをManagerより先に破棄する。
+- Application Configは`static_glyph_capacity = 1024`、`dynamic_glyph_capacity = 1024`、`static_max_allocation_count = 512`、`max_font_count = 8`。公開`ui_text_mesh_resource_config_is_valid()`は非NULL、両Glyph Capacityが1〜16,384、Static最大同時Allocation数が正、Font数が1〜UINT16_MAXであることを検査する。ゼロ容量（経路の無効化）は現行契約では認めない。
+- 共通基盤を先に作成し、既存Dynamic描画の4 Vertex生成、U16 Indexed Drawへ移行する。その後、Static Meshの型・Allocation情報・Font利用権・Import / Release / Drawを整備する。現行test_sceneの描画はまだDynamicである。
+
+### Rationale / Alternatives
+
+全EBO容量分のIndex列をGeneral Allocatorから一時確保する方式は、最大Glyph容量に応じてCPU一時Memoryが増える。Linear ManagerとGlyph単位の逐次Writeにより一時Memoryを固定化でき、個別Range管理のNode Poolも不要となる。初期化時のWrite呼出回数は増えるため、必要性が計測で確認されれば固定サイズChunk方式を再評価する。EBOそのものは描画間・Frame間で更新しない。
+
+共通Resourceを先に作り、現在動いているDynamic描画からIndexed Drawingを適用することで、Static MeshのLifetime・Registry等の未決定事項とIndex方式の実装を分離できる。Static先行を維持するためだけに暫定Resource契約を作らない。
+
+### Consequences / Remaining Work
+
+Static GPU Resourceは基盤のみ実装済み。Static Meshの個別Release・Font利用権・Registry、CPU Geometry / Allocatorの分離、明示的なDynamic経路とFrontend APIの整理、GPU同期、Font Atlas、Render Packetは後続設計とする。
+
+---
+
+## Decision: GPU Buffer ManagerはLogical Byte Rangeの包含判定APIを提供する
+
+**Status:** Accepted / Implemented  
+**Date:** 2026-12-07  
+**Scope:** GPU Buffer Manager / Linear GPU Buffer Manager / Text Draw Validation
+
+### Decision
+
+両GPU Buffer Managerの`*_is_in_range(manager, offset, size)`はByte単位のLogical Capacityに対する包含判定であり、NULL・size=0・容量外をfalseとする。加算Overflowを避けるためOffsetを先に検査し、残容量との比較で判定する。Allocation済み領域・Alignment・Lifetime・Reset後の有効性・GPU実体照会・Canonical Validationを保証するAPIではない。
+
+Text DrawはVertex Countが正の4の倍数であること、Vertex RangeのByte変換・Index Count導出がchecked arithmeticで成立すること、Dynamic VBOのLogical Rangeに収まることを検査する。共通EBOは両VBOのGlyph Capacityの最大値に基づく完全なIndex Patternとして初期化されるため、上記の範囲契約を満たすDrawではEBOの先頭から必要なIndex Countが収まる。EBO容量の独立照会は要求しない。実際のVertex Dataが利用可能かどうかはAllocation / Lifetime契約の責務として区別する。
+
+### Rationale / Consequences
+
+CallerにManager内部CapacityやGPU Bufferを公開してByte Range判定を重複実装させない。Storageを所有するManagerが自身のLogical Capacityを用いて判定し、Vertex / Glyph / Indexなどの描画固有の意味はFrontend側に残す。is_in_rangeをAllocation ValidityやModule全体のValidatorの代替としない。
+
+### Verification Status
+
+2026-12-07の最新Source（`glce_source_context(20261207-002934).txt`）を照合。変更対象CファイルのC11構文検査はDEBUG / TEST / RELEASE × ENABLE_VALID_DEEP 0 / 1で成功し、両GPU Buffer Managerのis_in_rangeはUBSan付きの境界テスト（各291,785組の小容量・Offset・Sizeの組合せ、NULL・SIZE_MAX境界も確認）で成功した。全体Clean Build / Link、実機描画・通常Mesh回帰、Failure Injection、Commit / Merge結果は未確認。
+
+関連: TODO-076、`font_text_rendering_spec.md`、`glce_text_rendering_refactoring_workplan.md`、直前の共通U16 Index Pattern Decision、GPU Buffer Manager内部Resource非公開Decision。

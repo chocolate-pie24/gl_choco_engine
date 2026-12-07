@@ -302,8 +302,19 @@ application_result_t application_run(void) {
     scene_result_t ret_scene = SCENE_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    struct timespec  req = {0, 1000000};
-    const float demo_delta_time = 1.0f / 60.0f; // 暫定固定値
+    struct timespec frame_start_prev = { 0 };
+    struct timespec frame_start_current = { 0 };
+
+    bool frame_start_prev_valid = false;
+    float delta_time = 0.0f;
+
+    const int64_t target_frame_time_ns = 1000000000LL / 60;
+
+    struct timespec frame_end = { 0 };
+    struct timespec sleep_time = { 0 };
+
+    int64_t elapsed_time_ns = 0;
+    int64_t remaining_time_ns = 0;
 
     if(NULL == s_application_state) {
         ret = APPLICATION_RUNTIME_ERROR;
@@ -316,6 +327,17 @@ application_result_t application_run(void) {
 
     // TODO: window NULLチェック
     while(!s_application_state->window_should_close) {
+        if(0 != clock_gettime(CLOCK_MONOTONIC, &frame_start_current)) {
+            ret = APPLICATION_RUNTIME_ERROR;
+            ERROR_MESSAGE("application_run(%s) - clock_gettime failed.", application_result_to_str(ret));
+            goto cleanup;
+        }
+        if(frame_start_prev_valid) {
+            delta_time = (float)((double)(frame_start_current.tv_sec - frame_start_prev.tv_sec) + (double)(frame_start_current.tv_nsec - frame_start_prev.tv_nsec) / 1000000000.0);
+        }
+        frame_start_prev = frame_start_current;
+        frame_start_prev_valid = true;
+
         application_frame_state_begin_frame(&s_application_state->frame_state);
 
         // Application State Update.
@@ -351,7 +373,7 @@ application_result_t application_run(void) {
         }
 
         // Scene Update.
-        ret_scene = scene_context_update(s_application_state->scene_context, s_application_state->platform_event_view, demo_delta_time, s_application_state->frame_state.window_resized, s_application_state->frame_state.framebuffer_width, s_application_state->frame_state.framebuffer_height);
+        ret_scene = scene_context_update(s_application_state->scene_context, s_application_state->platform_event_view, delta_time, s_application_state->frame_state.window_resized, s_application_state->frame_state.framebuffer_width, s_application_state->frame_state.framebuffer_height);
         if(SCENE_SUCCESS != ret_scene) {
             ret = application_result_convert_scene(ret_scene);
             ERROR_MESSAGE("application_run(%s) - scene_context_update failed.", application_result_to_str(ret));
@@ -382,7 +404,19 @@ application_result_t application_run(void) {
 
         platform_system_swap_buffers(s_application_state->platform_system);
 
-        nanosleep(&req, NULL);
+        if(0 != clock_gettime(CLOCK_MONOTONIC, &frame_end)) {
+            ret = APPLICATION_RUNTIME_ERROR;
+            ERROR_MESSAGE("application_run(%s) - clock_gettime failed.", application_result_to_str(ret));
+            goto cleanup;
+        }
+        elapsed_time_ns = (int64_t)(frame_end.tv_sec - frame_start_current.tv_sec) * 1000000000LL + (int64_t)(frame_end.tv_nsec - frame_start_current.tv_nsec);
+        remaining_time_ns = target_frame_time_ns - elapsed_time_ns;
+        if(0 < remaining_time_ns) {
+            sleep_time.tv_sec = 0;
+            sleep_time.tv_nsec = (long)remaining_time_ns;
+
+            nanosleep(&sleep_time, NULL);
+        }
     }
 cleanup:
     return ret;
@@ -573,8 +607,9 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
 
     // UI Text Mesh
     config_->ui_text_mesh_resource_config.max_font_count = 8;
-    config_->ui_text_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
-    config_->ui_text_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->ui_text_mesh_resource_config.static_glyph_capacity = 1024;
+    config_->ui_text_mesh_resource_config.dynamic_glyph_capacity = 1024;
+    config_->ui_text_mesh_resource_config.static_max_allocation_count = 512;
 }
 
 static application_result_t keybinds_initialize(application_state_t* state_) {

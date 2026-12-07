@@ -13,12 +13,19 @@ extern "C" {
 #include "engine/base/linmath.h"
 
 #include "engine/systems/renderer/core/renderer_types.h"
+#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 
-typedef struct ui_text_mesh {
+typedef struct dynamic_ui_text_mesh {
     draw_range_t range;
     uint16_t font_id;
     vec4u8_t color;
-} ui_text_mesh_t;
+} dynamic_ui_text_mesh_t;
+
+typedef struct static_ui_text_mesh {
+    gpu_buffer_range_t range;
+    uint16_t font_id;
+    vec4u8_t color;
+} static_ui_text_mesh_t;
 
 #ifdef __cplusplus
 }

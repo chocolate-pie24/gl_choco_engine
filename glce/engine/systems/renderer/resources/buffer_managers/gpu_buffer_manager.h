@@ -48,6 +48,8 @@ void gpu_buffer_manager_status_print(const gpu_buffer_manager_t* buffer_manager_
 
 void gpu_buffer_manager_debug_print(const gpu_buffer_manager_t* buffer_manager_);
 
+bool gpu_buffer_manager_is_in_range(const gpu_buffer_manager_t* buffer_manager_, size_t offset_, size_t size_);
+
 #ifdef __cplusplus
 }
 #endif
