@@ -1490,7 +1490,7 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
+renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const dynamic_ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
@@ -1507,74 +1507,174 @@ renderer_frontend_result_t renderer_frontend_ui_text_mesh_draw(renderer_frontend
     IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     if(0 != mesh_->range.count % 4 || 0 == mesh_->range.count) {
         ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - Provided mesh_->range.count is not valid.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - Provided mesh_->range.count is not valid.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     if(!size_mul_checked(mesh_->range.first, sizeof(ui_text_vertex_t), &byte_offset)) {
         ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     if(!size_mul_checked(mesh_->range.count, sizeof(ui_text_vertex_t), &byte_size)) {
         ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     if(!linear_gpu_buffer_manager_is_in_range(renderer_frontend_->ui_text_mesh_render_resource->dynamic_text_vbo_manager, byte_offset, byte_size)) {
         ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - GPU Buffer Range is not valid.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_shader = ui_text_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->shader);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - ui_text_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - ui_text_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_shader = ui_text_mesh_shader_text_color_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->shader, &mesh_->color);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - ui_text_mesh_shader_text_color_set failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - ui_text_mesh_shader_text_color_set failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_shader = ui_text_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->shader, model_matrix_, true);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - ui_text_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - ui_text_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->dynamic_vao);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     gpu_resource = font_registry_gpu_resource_get(renderer_frontend_->ui_text_mesh_render_resource->font_registry, mesh_->font_id);
     if(NULL == gpu_resource) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - font_registry_gpu_resource_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - font_registry_gpu_resource_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_texture = texture_gpu_resource_bind(gpu_resource);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     index_range.first = 0;
     if(!size_mul_checked(mesh_->range.count / 4, 6, &index_range.count)) {
         ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - Index count overflow.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - Index count overflow.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     ret_renderer_backend = renderer_backend_draw_elements(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_TRIANGLES, INDEX_TYPE_U16, &mesh_->range, &index_range);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_draw(%s) - renderer_backend_draw_elements failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - renderer_backend_draw_elements failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const static_ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
+    texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
+    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+
+    const texture_gpu_resource_t* gpu_resource = NULL;
+    draw_range_t index_range = { 0 };
+    size_t byte_offset = 0;
+    size_t byte_size = 0;
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    if(0 != mesh_->range.draw_range.count % 4 || 0 == mesh_->range.draw_range.count) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - Provided mesh_->range.draw_range.count is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!size_mul_checked(mesh_->range.draw_range.first, sizeof(ui_text_vertex_t), &byte_offset)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!size_mul_checked(mesh_->range.draw_range.count, sizeof(ui_text_vertex_t), &byte_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!gpu_buffer_manager_is_in_range(renderer_frontend_->ui_text_mesh_render_resource->static_text_vbo_manager, byte_offset, byte_size)) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - GPU Buffer Range is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_shader = ui_text_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->shader);
+    if(SHADER_SUCCESS != ret_shader) {
+        ret = renderer_frontend_result_convert_shader(ret_shader);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - ui_text_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_shader = ui_text_mesh_shader_text_color_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->shader, &mesh_->color);
+    if(SHADER_SUCCESS != ret_shader) {
+        ret = renderer_frontend_result_convert_shader(ret_shader);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - ui_text_mesh_shader_text_color_set failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_shader = ui_text_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->shader, model_matrix_, true);
+    if(SHADER_SUCCESS != ret_shader) {
+        ret = renderer_frontend_result_convert_shader(ret_shader);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - ui_text_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_text_mesh_render_resource->static_vao);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    gpu_resource = font_registry_gpu_resource_get(renderer_frontend_->ui_text_mesh_render_resource->font_registry, mesh_->font_id);
+    if(NULL == gpu_resource) {
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - font_registry_gpu_resource_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_texture = texture_gpu_resource_bind(gpu_resource);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = renderer_frontend_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    index_range.first = 0;
+    if(!size_mul_checked(mesh_->range.draw_range.count / 4, 6, &index_range.count)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - Index count overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_renderer_backend = renderer_backend_draw_elements(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_TRIANGLES, INDEX_TYPE_U16, &mesh_->range.draw_range, &index_range);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - renderer_backend_draw_elements failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1695,7 +1795,7 @@ cleanup:
 }
 
 // TODO: ui_text_mesh_geometry pipelineの新設を検討する
-renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, ui_text_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, dynamic_ui_text_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -1703,7 +1803,7 @@ renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_fronte
 
     const font_atlas_asset_t* font_asset = NULL;
     ui_text_mesh_geometry_t* tmp_geometry = NULL;
-    ui_text_mesh_t tmp_mesh = { 0 };
+    dynamic_ui_text_mesh_t tmp_mesh = { 0 };
     const ui_text_vertex_t* tmp_vertices = NULL;
     size_t tmp_vertex_count = 0;
     size_t offset = 0;
@@ -1717,33 +1817,33 @@ renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_fronte
     font_asset = font_registry_atlas_asset_get(renderer_frontend_->ui_text_mesh_render_resource->font_registry, font_id_);
     if(NULL == font_asset) {
         ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - Provided font_id_ is not valid.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_import(%s) - Provided font_id_ is not valid.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_geometry = ui_text_mesh_geometry_create(text_count_, texts_, positions_, font_asset, &tmp_geometry);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = renderer_frontend_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - ui_text_mesh_geometry_create failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_import(%s) - ui_text_mesh_geometry_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     ret_geometry = ui_text_mesh_geometry_vertices_get(tmp_geometry, &tmp_vertices, &tmp_vertex_count);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = renderer_frontend_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - ui_text_mesh_geometry_vertices_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_import(%s) - ui_text_mesh_geometry_vertices_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
     if(!size_mul_checked(sizeof(ui_text_vertex_t), tmp_vertex_count, &write_size)) {
         ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - VBO write size overflow.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_import(%s) - VBO write size overflow.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     ret_buffer_manager = linear_gpu_buffer_manager_write(renderer_frontend_->ui_text_mesh_render_resource->dynamic_text_vbo_manager, write_size, (const void*)tmp_vertices, &offset);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-        ERROR_MESSAGE("renderer_frontend_ui_text_mesh_import(%s) - linear_gpu_buffer_manager_write failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_import(%s) - linear_gpu_buffer_manager_write failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1768,6 +1868,102 @@ cleanup:
     if(NULL != tmp_geometry) {
         ui_text_mesh_geometry_destroy(&tmp_geometry);
     }
+    return ret;
+}
+
+renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, static_ui_text_mesh_t* out_mesh_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+
+    const font_atlas_asset_t* font_asset = NULL;
+    ui_text_mesh_geometry_t* tmp_geometry = NULL;
+    static_ui_text_mesh_t tmp_mesh = { 0 };
+    const ui_text_vertex_t* tmp_vertices = NULL;
+    size_t tmp_vertex_count = 0;
+    size_t write_size = 0;
+    range_allocation_t tmp_gpu_allocation = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(texts_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(positions_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    font_asset = font_registry_atlas_asset_get(renderer_frontend_->ui_text_mesh_render_resource->font_registry, font_id_);
+    if(NULL == font_asset) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_import(%s) - Provided font_id_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_geometry = ui_text_mesh_geometry_create(text_count_, texts_, positions_, font_asset, &tmp_geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_import(%s) - ui_text_mesh_geometry_create failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_geometry = ui_text_mesh_geometry_vertices_get(tmp_geometry, &tmp_vertices, &tmp_vertex_count);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_import(%s) - ui_text_mesh_geometry_vertices_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    if(!size_mul_checked(sizeof(ui_text_vertex_t), tmp_vertex_count, &write_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_import(%s) - VBO write size overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_buffer_manager = gpu_buffer_manager_write(renderer_frontend_->ui_text_mesh_render_resource->static_text_vbo_manager, write_size, (const void*)tmp_vertices, &tmp_gpu_allocation);
+    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_import(%s) - gpu_buffer_manager_write failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ui_text_mesh_geometry_destroy(&tmp_geometry);
+
+    tmp_mesh.color = color_;
+    tmp_mesh.font_id = font_id_;
+
+    tmp_mesh.range.draw_range.first = tmp_gpu_allocation.offset / sizeof(ui_text_vertex_t);
+    tmp_mesh.range.draw_range.count = tmp_vertex_count;
+    tmp_mesh.range.allocation_info = tmp_gpu_allocation;
+
+    *out_mesh_ = tmp_mesh;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != tmp_geometry) {
+        ui_text_mesh_geometry_destroy(&tmp_geometry);
+    }
+    return ret;
+}
+
+renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_release(renderer_frontend_t* renderer_frontend_, const static_ui_text_mesh_t* mesh_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    ret_buffer_manager = gpu_buffer_manager_free(renderer_frontend_->ui_text_mesh_render_resource->static_text_vbo_manager, &mesh_->range.allocation_info);
+    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_release(%s) - gpu_buffer_manager_free failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
     return ret;
 }
 

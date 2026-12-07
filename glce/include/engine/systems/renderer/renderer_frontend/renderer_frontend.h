@@ -36,7 +36,8 @@ typedef struct line_mesh line_mesh_t;
 typedef struct point_mesh point_mesh_t;
 typedef struct ui_mesh ui_mesh_t;
 typedef struct untextured_mesh untextured_mesh_t;
-typedef struct ui_text_mesh ui_text_mesh_t;
+typedef struct dynamic_ui_text_mesh dynamic_ui_text_mesh_t;
+typedef struct static_ui_text_mesh static_ui_text_mesh_t;
 
 typedef struct phong_material phong_material_t;
 
@@ -216,7 +217,9 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t
 //////////////////////////////////////////////////////////////////////////////////////////
 // for UI Text Mesh
 //////////////////////////////////////////////////////////////////////////////////////////
-renderer_frontend_result_t renderer_frontend_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
+renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const dynamic_ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
+
+renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_draw(renderer_frontend_t* renderer_frontend_, const static_ui_text_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
 
 renderer_frontend_result_t renderer_frontend_ui_text_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
 
@@ -226,7 +229,11 @@ renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* re
 
 renderer_frontend_result_t renderer_frontend_font_release(renderer_frontend_t* renderer_frontend_, uint16_t font_id_);
 
-renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, ui_text_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, dynamic_ui_text_mesh_t* out_mesh_);
+
+renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_import(renderer_frontend_t* renderer_frontend_, uint16_t font_id_, size_t text_count_, const char* const* texts_, const vec2f_t* positions_, vec4u8_t color_, static_ui_text_mesh_t* out_mesh_);
+
+renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_release(renderer_frontend_t* renderer_frontend_, const static_ui_text_mesh_t* mesh_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // Validator
