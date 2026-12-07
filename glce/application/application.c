@@ -573,8 +573,9 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
 
     // UI Text Mesh
     config_->ui_text_mesh_resource_config.max_font_count = 8;
-    config_->ui_text_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
-    config_->ui_text_mesh_resource_config.vbo_config.vbo_size = 1 * MIB;
+    config_->ui_text_mesh_resource_config.static_glyph_capacity = 1024;
+    config_->ui_text_mesh_resource_config.dynamic_glyph_capacity = 1024;
+    config_->ui_text_mesh_resource_config.static_max_allocation_count = 512;
 }
 
 static application_result_t keybinds_initialize(application_state_t* state_) {

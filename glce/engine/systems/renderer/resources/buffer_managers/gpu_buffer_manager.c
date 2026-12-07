@@ -476,3 +476,20 @@ void gpu_buffer_manager_debug_print(const gpu_buffer_manager_t* buffer_manager_)
         range_allocator_debug_print(buffer_manager_->range_allocator);
     }
 }
+
+bool gpu_buffer_manager_is_in_range(const gpu_buffer_manager_t* buffer_manager_, size_t offset_, size_t size_) {
+    if(NULL == buffer_manager_) {
+        return false;
+    }
+    if(0 == size_) {
+        return false;
+    }
+    if(buffer_manager_->config.gpu_buffer_size < offset_) {
+        return false;
+    }
+    if(buffer_manager_->config.gpu_buffer_size - offset_ < size_) {
+        return false;
+    }
+
+    return true;
+}

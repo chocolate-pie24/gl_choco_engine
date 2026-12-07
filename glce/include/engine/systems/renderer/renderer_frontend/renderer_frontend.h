@@ -54,6 +54,7 @@ typedef struct {
     buffer_usage_t buffer_usage;
 } linear_vbo_config_t;
 
+// TODO: Render Resourceごとにモジュール分割(renderer_frontend.hをinternal headerにして内部構造を.hに入れる)
 typedef struct {
     gpu_buffer_config_t vbo_config;
     size_t max_geometry_count;
@@ -78,7 +79,13 @@ typedef struct {
 } untextured_mesh_resource_config_t;
 
 typedef struct {
-    linear_vbo_config_t vbo_config;
+    // Static Text
+    size_t static_glyph_capacity;           /**< Static VBOに同時に保持可能な総Glyph数(16384 = 65536 / 4) */
+    size_t static_max_allocation_count;     /**< Static VBOで同時に生存可能なAllocation数の上限 */
+
+    // Dynamic Text
+    size_t dynamic_glyph_capacity;  /**< Dynamic VBOに同時に保持可能な総Glyph数(16384 = 65536 / 4) */
+
     size_t max_font_count;
 } ui_text_mesh_resource_config_t;
 
@@ -225,6 +232,8 @@ renderer_frontend_result_t renderer_frontend_ui_text_mesh_import(renderer_fronte
 // Validator
 //////////////////////////////////////////////////////////////////////////////////////////
 bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_);
+
+bool ui_text_mesh_resource_config_is_valid(const ui_text_mesh_resource_config_t* config_);
 
 #ifdef __cplusplus
 }

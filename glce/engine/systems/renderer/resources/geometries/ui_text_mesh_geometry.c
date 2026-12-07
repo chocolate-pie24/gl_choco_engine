@@ -22,14 +22,17 @@
 #include "engine/systems/renderer/resources/fonts/font_atlas_asset.h"
 
 struct ui_text_mesh_geometry {
-    size_t vertex_count;        /**< ui_text_mesh_geometryが所有する頂点数(頂点数は6の倍数) TODO: EBO導入で6の倍数の制約がなくなる */
-    ui_text_vertex_t* vertices;      /**< ui_text_mesh_geometryが所有する頂点配列(三角形1 p1, p2, p3, 三角形2 p1, p2, p3) */
+    size_t vertex_count;            /**< 所有する頂点数(4の倍数) */
+    ui_text_vertex_t* vertices;     /**< ui_text_mesh_geometryが所有する頂点配列(三角形1 p1, p2, p3, 三角形2 p1, p2, p3) */
+
+    // Index情報はUI Textは固定であるためgeometryで保持する必要はない(既にEBOに転送済み)
 };
 
 // NOTE: texts_[i]は空文字列を許可
 // NOTE: positions_[i]は文字列先頭文字のGlyph Cellの左下を指定する
 // TODO: 各種構造体データ型を整理してキャストをなくす
 // TODO: font_atlas_のcanonical validatorを追加
+// TODO: dynamic textはframe allocatorを使用する
 geometry_result_t ui_text_mesh_geometry_create(size_t text_count_, const char* const* texts_, const vec2f_t* positions_, const font_atlas_asset_t* font_atlas_asset_, ui_text_mesh_geometry_t** out_geometry_) {
     geometry_result_t ret = GEOMETRY_INVALID_ARGUMENT;
 
@@ -81,7 +84,7 @@ geometry_result_t ui_text_mesh_geometry_create(size_t text_count_, const char* c
             goto cleanup;
         }
         len = strlen(texts_[i]);
-        if(!size_mul_checked(len, 6, &tmp)) {
+        if(!size_mul_checked(len, 4, &tmp)) {
             ret = GEOMETRY_OVERFLOW;
             ERROR_MESSAGE("ui_text_mesh_geometry_create(%s) - Provided string[%zu] is not valid.", geometry_result_to_str(ret), i);
             goto cleanup;
@@ -143,16 +146,10 @@ geometry_result_t ui_text_mesh_geometry_create(size_t text_count_, const char* c
             tmp_vertices[index + 2].position = vec2f_initialize(base_pos_x + (float)font_atlas_asset_->cell_width, base_pos_y + (float)font_atlas_asset_->cell_height);
             tmp_vertices[index + 2].tex_coord = vec2u16_initialize((uint16_t)right, (uint16_t)top);
 
-            tmp_vertices[index + 3].position = vec2f_initialize(base_pos_x, base_pos_y);
-            tmp_vertices[index + 3].tex_coord = vec2u16_initialize((uint16_t)left, (uint16_t)bottom);
+            tmp_vertices[index + 3].position = vec2f_initialize(base_pos_x + (float)font_atlas_asset_->cell_width, base_pos_y);
+            tmp_vertices[index + 3].tex_coord = vec2u16_initialize((uint16_t)right, (uint16_t)bottom);
 
-            tmp_vertices[index + 4].position = vec2f_initialize(base_pos_x + (float)font_atlas_asset_->cell_width, base_pos_y + (float)font_atlas_asset_->cell_height);
-            tmp_vertices[index + 4].tex_coord = vec2u16_initialize((uint16_t)right, (uint16_t)top);
-
-            tmp_vertices[index + 5].position = vec2f_initialize(base_pos_x + (float)font_atlas_asset_->cell_width, base_pos_y);
-            tmp_vertices[index + 5].tex_coord = vec2u16_initialize((uint16_t)right, (uint16_t)bottom);
-
-            index += 6;
+            index += 4;
             base_pos_x += (float)font_atlas_asset_->advance_x;
         }
     }
@@ -234,7 +231,7 @@ bool ui_text_mesh_geometry_is_valid(const ui_text_mesh_geometry_t* geometry_) {
     if(!general_allocator_ptr_is_allocated(geometry_)) {
         return false;
     }
-    if(0 == geometry_->vertex_count || 0 != (geometry_->vertex_count % 6)) {
+    if(0 == geometry_->vertex_count || 0 != (geometry_->vertex_count % 4)) {
         return false;
     }
     if(!size_mul_checked(geometry_->vertex_count, sizeof(ui_text_vertex_t), &allocation_size)) {

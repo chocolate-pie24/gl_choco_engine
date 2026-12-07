@@ -42,6 +42,8 @@ bool linear_gpu_buffer_manager_config_is_valid(const linear_gpu_buffer_manager_c
 
 bool linear_gpu_buffer_manager_is_valid(const linear_gpu_buffer_manager_t* buffer_manager_);
 
+bool linear_gpu_buffer_manager_is_in_range(const linear_gpu_buffer_manager_t* buffer_manager_, size_t offset_, size_t size_);
+
 #ifdef __cplusplus
 }
 #endif

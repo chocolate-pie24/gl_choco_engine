@@ -10285,3 +10285,44 @@ TODO-002のIndexed Drawing実装はここで一区切りとする。文書更新
 - Doxygen等の整備はTODO-067に残す。
 
 関連: TODO-002、TODO-003、TODO-025〜028、TODO-067、TODO-076、`glce_mesh_architecture_refactoring_workplan.md`、`validation_policy.md`。
+
+
+---
+
+## Decision: UI Text Renderingは初期化時に生成した共通U16 Index Patternを再利用する
+
+**Status:** Accepted / Not Implemented  
+**Date:** 2026-12-07  
+**Scope:** TODO-076 / UI Text Rendering / Indexed Drawing / GPU Resource容量・Ownership
+
+### Decision
+
+- UI Textの1 Glyphを4 Vertex（BL / TL / TR / BR）と6個のU16 Local Indexで表現する。色は引き続きMesh単位のUniformで扱う。
+- Text専用EBOはRender Resourceの初期化時に最大Glyph容量分の連続したQuad Index Patternを生成し、一度だけUploadする。Glyph番号 `g`（0始まり）に対するIndex列は `4*g + {0, 1, 2, 0, 2, 3}` とする。Mesh境界を初期化時に知る必要はない。
+- Static / Dynamic Textは独立したVAO / VBOを保持し、同一のEBOを共有する。EBOそのものではなくEBO ManagerをUI Text Render Resourceが所有し、ManagerがGPU Bufferを所有する。双方のVAOに初期化時に関連付け、DrawごとにEBOをBindし直さない。
+- 各MeshのDrawは共通Index Patternの先頭を使用する。 `index_range.first = 0`、`index_range.count = (vertex_range.count / 4) * 6` とし、`vertex_range.first` をBase Vertexとして既存のIndexed Drawを使用する。Vertex Countは正の4の倍数で、参照範囲は割当済みVertex範囲と共通EBO容量内に収まることを保証する。Index RangeはMeshに独立したMemberとして保持しない。既存Backendへは導出したRangeを渡す。
+- EBOは初期化完了後に変更せず、MeshごとのIndex生成・Upload・Range Allocation / Release、Frame Reset時のEBO Resetを行わない。Render ResourceのLifetimeに従って解放する。Static VBOの個別Releaseに必要なAllocation情報の保持場所は別途決める。
+
+### Capacity / Config
+
+Application向けText VBO容量はByte SizeではなくGlyph Capacityで指定する方向を採用する。Staticは個別Releaseまで同時に生存する総Glyph数、DynamicはFrame Resetまでに蓄積する総Glyph数の容量であり、1 Drawあたりの最大Glyph数ではない。内部でVertex / Byte容量へ変換する。
+
+最終構成の共通EBOのGlyph CapacityはStatic / DynamicのGlyph Capacityの最大値とし、独立したEBO容量やper-draw容量を追加指定させない。U16固定のため双方のGlyph Capacityの上限は16,384（65,536 Vertex、98,304 Index）とする。これは全U16値をIndexとして用いる固定Triangle Listの上限であり、Backend固有の追加制約は別途確認する。VBO容量は `glyph_capacity * 4 * sizeof(ui_text_vertex_t)`、EBO容量は `max(static_glyph_capacity, dynamic_glyph_capacity) * 6 * sizeof(uint16_t)` としてchecked arithmeticで導出する。
+
+Static側のGPU Buffer Managerが要求する最大同時Allocation数の指定方法、Configの具体的なMember名、Buffer Usage指定、ゼロ容量の扱いは実装対象の契約として決める。EBO Managerの具体型も未確定であり、既存Linear GPU Buffer Managerを初期化時の一括Writeに再利用する案を候補とする。
+
+### Rationale / Alternatives
+
+Non-indexedの6 Vertex方式に対し、4 Vertex方式はGlyphごとのVertex Data量を削減する。個別にIndexを生成・格納する方式は通常のIndexed Geometryとの形式的統一に利点があるが、固定Quad TopologyのTextでは同じIndex列を重複して保存・転送し、二つのRangeを管理することになる。
+
+VBO全体の絶対Vertex位置をIndex値に対応させてEBO内の読み出し位置を切り替える方式も成立するが、既存のGeometry-local Index / Base Vertex契約に従うことで、すべてのMeshがEBOの先頭部分を再利用できる。EBOはStatic / Dynamicの合計容量を必要としない。U32固定や容量に応じた型選択、別のper-draw上限を用いたEBO縮小は現時点の要件では採用しない。EBO共有はUI Text Slice固有であり、通常UI MeshのGeometry / Index管理を変更しない。
+
+### Implementation / Remaining Design
+
+Static側のConfig変更から着手し、Static描画経路を先に整備する。Dynamic側の既存Config / Non-indexed経路はその段階では維持し、Static側成立後に移行する。最終的な共通EBO容量契約は両経路の移行完了時に成立させる。
+
+D-02〜D-05の具体設計は全項目を先行確定するのではなく、対象Moduleの実装に合わせて議論・決定する。D-06は設計判断と実装・検証の整合を段階的に整理する。Static Mesh / Registry、CPU Allocator / Geometry / Generator / Pipeline、Frontend API、GPU同期、Font Atlas、Render Packet等は未決定のままとする。
+
+初期化時の部分失敗、EBOとVAOの解放順序、Static / DynamicのVBO Range / Font利用権のRollback、Fail-stop、Count / Capacity境界の具体的な検査は関連実装で確認する。本Decisionは設計合意の記録であり、Source変更、Build、描画、Failure Injectionの完了を意味しない。
+
+関連: TODO-076、`font_text_rendering_spec.md`、`glce_text_rendering_refactoring_workplan.md`、2026-12-01 Static / Dynamic Rendering Decision、2026-12-06 Indexed Drawing / EBOとVAOの関連付けDecision。
