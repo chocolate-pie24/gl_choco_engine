@@ -33,7 +33,8 @@ typedef struct ui_vertex ui_vertex_t;
 typedef struct point_normal_vertex point_normal_vertex_t;
 
 typedef struct line_mesh line_mesh_t;
-typedef struct point_mesh point_mesh_t;
+typedef struct static_point_mesh static_point_mesh_t;
+typedef struct dynamic_point_mesh dynamic_point_mesh_t;
 typedef struct ui_mesh ui_mesh_t;
 typedef struct untextured_mesh untextured_mesh_t;
 typedef struct dynamic_ui_text_mesh dynamic_ui_text_mesh_t;
@@ -62,8 +63,13 @@ typedef struct {
 } line_mesh_resource_config_t;
 
 typedef struct {
-    gpu_buffer_config_t vbo_config;
+    // Static Point
+    size_t static_point_capacity;           // Static VBOに保持可能な点の数
+    size_t static_max_allocation_count;
     size_t max_geometry_count;
+
+    // Dynamic Point
+    size_t dynamic_point_capacity;
 } point_mesh_resource_config_t;
 
 typedef struct {
@@ -192,13 +198,19 @@ renderer_frontend_result_t renderer_frontend_line_mesh_release(renderer_frontend
 // for Point Mesh
 //////////////////////////////////////////////////////////////////////////////////////////
 // TODO: private helper化
-renderer_frontend_result_t renderer_frontend_point_mesh_draw(renderer_frontend_t* renderer_frontend_, const point_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
+renderer_frontend_result_t renderer_frontend_static_point_mesh_draw(renderer_frontend_t* renderer_frontend_, const static_point_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
+
+renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_draw(renderer_frontend_t* renderer_frontend_, const dynamic_point_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
 
 renderer_frontend_result_t renderer_frontend_point_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
 
-renderer_frontend_result_t renderer_frontend_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, point_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_static_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, static_point_mesh_t* out_mesh_);
 
-renderer_frontend_result_t renderer_frontend_point_mesh_release(renderer_frontend_t* renderer_frontend_, const point_mesh_t* mesh_);
+renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const point_vertex_t* vertices_, size_t vertex_count_, dynamic_point_mesh_t* out_mesh_);
+
+renderer_frontend_result_t renderer_frontend_static_point_mesh_release(renderer_frontend_t* renderer_frontend_, const static_point_mesh_t* mesh_);
+
+renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // for UI Mesh
@@ -223,7 +235,7 @@ renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_draw(renderer_f
 
 renderer_frontend_result_t renderer_frontend_ui_text_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
 
-renderer_frontend_result_t renderer_frontend_ui_text_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_);
+renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_);
 
 renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* renderer_frontend_, const char* font_name_, int32_t cell_width_, int32_t cell_height_, uint16_t* out_font_id_);
 

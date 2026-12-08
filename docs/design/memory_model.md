@@ -174,7 +174,7 @@ Frame Allocatorはglobal singletonではない。これを利用するownerがob
 
 Frame Allocatorは自身のmemory tag domainを持ち、callerが要求したlogical allocation sizeを集計する。現行のallocate処理は要求されたpayloadをzero-clearする。従って、下位Linear Allocatorのbump allocation自体の計算量と、Frame Allocatorのallocate全体の計算量は区別する。
 
-現行Text Renderingでは一時Geometry ObjectとVertex ArrayをGeneral Allocatorから取得し、Upload完了後にDestroyする。CPU一時StorageのLifetimeはGPU RangeのLifetimeと異なる。Frame Allocator等への変更は後続Refactoringで再評価し、Frame Allocatorが存在することだけを理由に利用を確定しない。
+現行Static / Dynamic Text Renderingはともに一時Geometry ObjectとVertex ArrayをGeneral Allocatorから取得し、Upload完了後にDestroyする。CPU一時StorageのLifetimeはGPU RangeのLifetimeと異なる。Dynamic TextのFrame Allocator導入はGeometry Generator / Storage Ownership / Validatorの再編と併せて後続Refactoringで再評価する。Frame Allocatorの契約・Ownerを現時点で変更しない。
 
 ---
 
@@ -308,7 +308,7 @@ Rollback Pointの取得元AllocatorとGenerationは保持しない。Callerは�
 
 Linear GPU Buffer Managerの`write()`はRollback Point取得、論理Range確保、TRANSFERへのBind、Data Subload、同じTargetからのUnbindを組み合わせる。成功時のみByte OffsetをOutputする。Allocation後のRecoverable Failureでは、Manager内部で論理Allocation状態をRollbackし、必要に応じてTRANSFER Bindingを解除する。以前のBindingを取得・復元するものではない。途中状態や後始末をCallerへ公開・委譲しない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は`validation_policy.md`のFail-stopに従う。
 
-両ManagerはVBO / EBO共通のStorage管理を提供する。VBO / EBOは別InstanceとしてGPU Buffer・Allocator・Capacity・Alignment・Lifetimeを独立させる。現行UI MeshではVBO用およびEBO用にそれぞれGPU Buffer Manager / Range Allocatorを使用する。その他の既存Non-indexed描画経路は従来通りVBOのみを利用する。TextへのIndexed Drawingの適用は後続Work（TODO-076）で扱う。
+両ManagerはVBO / EBO共通のStorage管理を提供する。VBO / EBOは別InstanceとしてGPU Buffer・Allocator・Capacity・Alignment・Lifetimeを独立させる。現行UI MeshではVBO用およびEBO用にそれぞれGPU Buffer Manager / Range Allocatorを使用する。その他の既存Non-indexed描画経路は従来通りVBOのみを利用する。TextのStatic / Dynamic Indexed Drawingでは共通の不変EBOを再利用する（TODO-076の基本実装済み）。
 
 Storage操作ではGL33の`GL_COPY_WRITE_BUFFER`を用い、VAO Stateや描画用Bindingを変更しない。描画用TargetとBindingのタイミングはRenderer Frontendが決め、Managerの`bind()` / `unbind()`を通じて実行する。内部GPU Bufferを公開するGetterは設けない。
 
@@ -316,9 +316,9 @@ UI MeshではRender Resource初期化時にVAOをBindした状態でEBOをINDEX 
 
 Rollbackは論理Allocation状態の復元であり、転送済みGPU Dataの復元ではない。Resetも論理Rangeの一括解放であり、GPU Bufferの消去、再生成、実Storage解放、GPU Command完了を意味しない。
 
-Text RenderingではFrame単位のGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
+Dynamic Text RenderingではFrame単位、Static Text Renderingでは個別ReleaseまでのGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
 
-Linear Range AllocatorとLinear GPU Buffer ManagerはText Renderingへ統合済みで、初回描画に成功した。現行test_sceneは各FrameのText Import前にFrontend経由で一度Resetし、複数MeshをUpload・Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。Static TextにはGPU Buffer Manager / Range Allocator、Dynamic TextにはLinear GPU Buffer Manager / Linear Range Allocatorを利用する方向を合意したが、具体的なOwner・APIは未実装・未確定である。
+Static TextにはGPU Buffer Manager / Range Allocator、Dynamic TextにはLinear GPU Buffer Manager / Linear Range Allocatorを使用する。現行test_sceneではStatic TextをScene Create時にImportし、Scene Destroy時にReleaseする。各FrameのDynamic Text Import前にFrontend経由でDynamic VBOを一度Resetし、双方をIndexed Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。
 
 
 ### 7.5 GPU Range AllocationとDraw Range
@@ -343,7 +343,7 @@ typedef struct gpu_buffer_range {
 | `draw_range_t` | VertexまたはIndexの要素数（first / count） | 描画対象の指定 |
 | `gpu_buffer_range_t` | 上記2つの対応 | GeometryのGPU Range管理 |
 
-GPU Buffer ManagerのAllocation / WriteはByte単位で行う。要素LayoutとAlignmentを知る上位Pipelineが、成功時のAllocation Offsetを要素Sizeで除算して`draw_range.first`を求め、実際の要素数を`draw_range.count`に設定する。Allocationの解放には`allocation_info`を使用し、Draw RangeからAllocation Descriptorを復元しない。
+GPU Buffer ManagerのAllocation / WriteはByte単位で行う。要素LayoutとAlignmentを知る上位Pipelineが、成功時のAllocation Offsetを要素Sizeで除算して`draw_range.first`を求め、実際の要素数を`draw_range.count`に設定する。Allocationの解放には`allocation_info`を使用し、Draw RangeからAllocation Descriptorを復元しない。現行Static UI Text Meshは`gpu_buffer_range_t`を直接保持し、Dynamic UI Text Meshは`draw_range_t`だけを保持する。GPU Rangeの利用権は上位Ownerが管理する。両Meshは個別のEBO Allocationを保持しない。
 
 現行UI Mesh Geometry（固定Quad）では次の2つのRangeを独立したManagerから取得する。
 
@@ -541,6 +541,17 @@ CPU Geometry ObjectとそのVertex Array / Index ArrayはGeneral Allocatorから
 
 上記は現行の正常経路とRollbackの設計を示す。全Failure Pathの検証完了やValidation Policyへの全面適合を意味しない。
 
-現行Text Rendering用Linear GPU Buffer ManagerはRenderer Frontend内のUI Text Mesh Render Resourceが所有する。ResetはSceneからFrontend APIを経由してText生成前に実行する。次期Static / Dynamic分離時のReset AuthorityおよびGPU Synchronizationの詳細は再評価する。
+現行UI Text Mesh Render ResourceはRenderer Frontendに属し、次のResourceを所有する。
+
+```text
+UI Text Mesh Render Resource
+    ├─ GPU Buffer Manager (Static VBO / Range Allocator)
+    ├─ Linear GPU Buffer Manager (Dynamic VBO / Linear Range Allocator)
+    ├─ Linear GPU Buffer Manager (Shared EBO / 初期化後不変)
+    ├─ Static VAO / Dynamic VAO（共通EBOを関連付け）
+    └─ Shader Program / Font Registry（共有）
+```
+
+Static MeshのAllocation DescriptorとDraw RangeはMesh Valueにあり、Scene等が個別Releaseまでの利用Lifetimeを管理する。Dynamic MeshはDraw Rangeだけを保持し、SceneからFrontend APIを経由してDynamic VBOだけをText生成前にResetする。Release / Reset後もValueは残るが使用しない。Font利用権は別途上位が保持し、Mesh Release後にFont Releaseする。CPU一時Geometryは両経路ともGeneral Allocatorで取得・Upload後Destroyする。Shared EBOのResetやMesh単位のEBO Allocationは行わない。GPU Rangeの論理LifetimeとGPU Command完了は別であり、Reset Authorityの全体設計・GPU同期の詳細は後続で再評価する。
 
 ---

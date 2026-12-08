@@ -582,9 +582,10 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
 
     // Point Mesh
     config_->point_mesh_resource_config.max_geometry_count = 1024;
-    config_->point_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
-    config_->point_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->point_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
+    config_->point_mesh_resource_config.static_max_allocation_count = 512;
+    config_->point_mesh_resource_config.static_point_capacity = 1024;
+
+    config_->point_mesh_resource_config.dynamic_point_capacity = 1024;
 
     // UI Mesh
     config_->ui_mesh_resource_config.max_geometry_count = 16;

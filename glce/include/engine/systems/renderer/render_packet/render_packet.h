@@ -26,7 +26,7 @@ typedef struct render_packet render_packet_t;
 
 typedef struct mat4x4f mat4x4f_t;
 typedef struct line_mesh line_mesh_t;
-typedef struct point_mesh point_mesh_t;
+typedef struct static_point_mesh static_point_mesh_t;
 typedef struct ui_mesh ui_mesh_t;
 typedef struct untextured_mesh untextured_mesh_t;
 typedef struct frame_allocator frame_allocator_t;
@@ -51,7 +51,7 @@ render_packet_result_t render_packet_untextured_mesh_read_state_completed(const 
 
 render_packet_result_t render_packet_line_mesh_push(const line_mesh_t* mesh_, const mat4x4f_t* model_matrix_, render_packet_t* render_packet_);
 
-render_packet_result_t render_packet_point_mesh_push(const point_mesh_t* mesh_, const mat4x4f_t* model_matrix_, render_packet_t* render_packet_);
+render_packet_result_t render_packet_point_mesh_push(const static_point_mesh_t* mesh_, const mat4x4f_t* model_matrix_, render_packet_t* render_packet_);
 
 render_packet_result_t render_packet_ui_mesh_push(const ui_mesh_t* mesh_, const mat4x4f_t* model_matrix_, render_packet_t* render_packet_);
 
@@ -59,7 +59,7 @@ render_packet_result_t render_packet_untextured_mesh_push(const untextured_mesh_
 
 bool render_packet_line_mesh_read_next(render_packet_t* render_packet_, line_mesh_t* out_mesh_, mat4x4f_t* out_model_matrix_);
 
-bool render_packet_point_mesh_read_next(render_packet_t* render_packet_, point_mesh_t* out_mesh_, mat4x4f_t* out_model_matrix_);
+bool render_packet_point_mesh_read_next(render_packet_t* render_packet_, static_point_mesh_t* out_mesh_, mat4x4f_t* out_model_matrix_);
 
 bool render_packet_ui_mesh_read_next(render_packet_t* render_packet_, ui_mesh_t* out_mesh_, mat4x4f_t* out_model_matrix_);
 

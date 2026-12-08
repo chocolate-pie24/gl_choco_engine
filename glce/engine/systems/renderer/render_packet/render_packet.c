@@ -34,7 +34,7 @@ typedef struct {
     size_t max_mesh_count;
     size_t mesh_count;
     size_t read_index;
-    point_mesh_t* meshes;
+    static_point_mesh_t* meshes;
     mat4x4f_t* model_matrices;
 } point_mesh_render_packet_t;
 
@@ -156,7 +156,7 @@ render_packet_result_t render_packet_initialize(size_t max_line_mesh_count_, siz
     frame_allocator_result_t ret_frame_allocator = FRAME_ALLOCATOR_INVALID_ARGUMENT;
 
     line_mesh_t* tmp_line_meshes = NULL;
-    point_mesh_t* tmp_point_meshes = NULL;
+    static_point_mesh_t* tmp_point_meshes = NULL;
     ui_mesh_t* tmp_ui_meshes = NULL;
     untextured_mesh_t* tmp_untextured_meshes = NULL;
 
@@ -215,7 +215,7 @@ render_packet_result_t render_packet_initialize(size_t max_line_mesh_count_, siz
 
     // Point mesh.
     if(0 != max_point_mesh_count_) {
-        if(!size_mul_checked(sizeof(point_mesh_t), max_point_mesh_count_, &allocation_size)) {
+        if(!size_mul_checked(sizeof(static_point_mesh_t), max_point_mesh_count_, &allocation_size)) {
             ret = RENDER_PACKET_OVERFLOW;
             ERROR_MESSAGE("render_packet_initialize(%s) - render packet allocation overflow.", render_packet_result_to_str(ret));
             goto cleanup;
@@ -521,7 +521,7 @@ cleanup:
     return ret;
 }
 
-render_packet_result_t render_packet_point_mesh_push(const point_mesh_t* mesh_, const mat4x4f_t* model_matrix_, render_packet_t* render_packet_) {
+render_packet_result_t render_packet_point_mesh_push(const static_point_mesh_t* mesh_, const mat4x4f_t* model_matrix_, render_packet_t* render_packet_) {
     render_packet_result_t ret = RENDER_PACKET_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDER_PACKET_INVALID_ARGUMENT);
@@ -630,7 +630,7 @@ bool render_packet_line_mesh_read_next(render_packet_t* render_packet_, line_mes
     return true;
 }
 
-bool render_packet_point_mesh_read_next(render_packet_t* render_packet_, point_mesh_t* out_mesh_, mat4x4f_t* out_model_matrix_) {
+bool render_packet_point_mesh_read_next(render_packet_t* render_packet_, static_point_mesh_t* out_mesh_, mat4x4f_t* out_model_matrix_) {
     if(NULL == render_packet_ || NULL == out_mesh_ || NULL == out_model_matrix_) {
         return false;
     }
@@ -723,7 +723,7 @@ bool render_packet_is_valid(const render_packet_t* render_packet_) {
         render_packet_->point_mesh_packet.read_index,
         render_packet_->point_mesh_packet.meshes,
         render_packet_->point_mesh_packet.model_matrices,
-        sizeof(point_mesh_t))) {
+        sizeof(static_point_mesh_t))) {
         return false;
     }
 

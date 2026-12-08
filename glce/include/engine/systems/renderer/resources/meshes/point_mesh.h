@@ -10,6 +10,8 @@ extern "C" {
 
 #include <stdint.h>
 
+#include "engine/systems/renderer/core/renderer_types.h"
+
 /*
  * point_mesh_config_t
  *
@@ -25,9 +27,13 @@ typedef struct point_mesh_config {
     const char* geometry_extension;
 } point_mesh_config_t;
 
-typedef struct point_mesh {
+typedef struct static_point_mesh {
     uint16_t geometry_id;
-} point_mesh_t;
+} static_point_mesh_t;
+
+typedef struct dynamic_point_mesh {
+    draw_range_t range;
+} dynamic_point_mesh_t;
 
 #ifdef __cplusplus
 }

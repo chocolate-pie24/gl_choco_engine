@@ -7,6 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>  // TODO: remove this.
+#include <math.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -33,6 +34,19 @@
 #include "application/scenes/core/scene_types.h"
 #include "application/scenes/core/scene_err_utils.h"
 
+/**
+ * @brief 模擬LiDAR点群の生成および保持容量に関する定数。
+ * @note AI(ChatGPT) Generated
+ */
+enum {
+    DYNAMIC_POINT_MESH_COUNT = 2,                                                       /**< 同時に描画するDynamic Point Mesh数 */
+    DYNAMIC_POINT_COLUMNS = 32,                                                         /**< 水平方向の候補Beam数 */
+    DYNAMIC_POINT_ROWS = 16,                                                            /**< 垂直方向の候補Beam数 */
+    DYNAMIC_POINT_CAPACITY = DYNAMIC_POINT_COLUMNS * DYNAMIC_POINT_ROWS,                /**< 1 Meshあたりの最大保持点数 */
+    DYNAMIC_POINT_MIN_COUNT = 64,                                                       /**< 1 Meshあたりの最小生成点数 */
+    DYNAMIC_POINT_COUNT_PERIOD = DYNAMIC_POINT_CAPACITY - DYNAMIC_POINT_MIN_COUNT + 1,  /**< 点数の変動に使用するFrame Indexの周期 */
+};
+
 typedef struct {
     float delta_time;
 
@@ -55,8 +69,14 @@ typedef struct {
     mat4x4f_t text_projection_matrix;
 
     // Point Mesh.
-    point_mesh_t point_mesh;
+    static_point_mesh_t point_mesh;
     mat4x4f_t point_mesh_model_matrix;
+
+    // Dynamic Point Mesh.
+    float dynamic_point_phase;
+    size_t dynamic_point_frame_index;
+    size_t dynamic_point_counts[DYNAMIC_POINT_MESH_COUNT];
+    point_vertex_t dynamic_point_vertices[DYNAMIC_POINT_MESH_COUNT][DYNAMIC_POINT_CAPACITY];
 
     // Camera.
     flight_camera_t* flight_camera;
@@ -118,6 +138,10 @@ static void test_scene_destroy(renderer_frontend_t* renderer_frontend_, void** s
 static scene_result_t test_scene_update(void* scene_concrete_, const platform_event_view_t* event_view_, float delta_time_, bool window_resized_, int framebuffer_width_, int framebuffer_height_);
 static scene_result_t test_scene_draw(void* scene_concrete_, renderer_frontend_t* renderer_frontend_);
 static bool test_scene_is_valid(const void* scene_concrete_);
+
+// Dynamic Point Rendering(Temporary)
+static scene_result_t dynamic_point_draw(const test_scene_t* test_scene_, renderer_frontend_t* renderer_frontend_);
+static void dynamic_point_vertices_update(test_scene_t* test_scene_);
 
 // Text Rendering(Temporary).
 static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_frontend_t* renderer_frontend_);
@@ -210,10 +234,10 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
         goto cleanup;
     }
     mat4f_identity(&tmp_test_scene->point_mesh_model_matrix);
-    ret_renderer_frontend = renderer_frontend_point_mesh_import_from_vertices(renderer_frontend_, "test_points", tmp_test_vertices, tmp_vertex_count, &tmp_test_scene->point_mesh);
+    ret_renderer_frontend = renderer_frontend_static_point_mesh_import_from_vertices(renderer_frontend_, "test_points", tmp_test_vertices, tmp_vertex_count, &tmp_test_scene->point_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_point_mesh_import_from_vertices failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_static_point_mesh_import_from_vertices failed.", scene_result_to_str(ret));
         goto cleanup;
     }
     point_vertices_destroy(&tmp_test_vertices);
@@ -298,6 +322,10 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     tmp_test_scene->render_packet = tmp_render_packet;
 
     tmp_test_scene->delta_time = 0.0f;
+    tmp_test_scene->dynamic_point_phase = 0.0f;
+    tmp_test_scene->dynamic_point_frame_index = 0;
+
+    dynamic_point_vertices_update(tmp_test_scene);
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -372,9 +400,9 @@ cleanup:
         }
     }
     if(point_mesh_imported) {
-        if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_point_mesh_release(renderer_frontend_, &tmp_test_scene->point_mesh)) {
+        if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_static_point_mesh_release(renderer_frontend_, &tmp_test_scene->point_mesh)) {
             ret = SCENE_DATA_CORRUPTED;
-            ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_point_mesh_release failed.", scene_result_to_str(ret));
+            ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_static_point_mesh_release failed.", scene_result_to_str(ret));
             return ret;
         }
     }
@@ -430,10 +458,10 @@ static void test_scene_destroy(renderer_frontend_t* renderer_frontend_, void** s
         return;
     }
 
-    ret_renderer_frontend = renderer_frontend_point_mesh_release(renderer_frontend_, &test_scene->point_mesh);
+    ret_renderer_frontend = renderer_frontend_static_point_mesh_release(renderer_frontend_, &test_scene->point_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = SCENE_DATA_CORRUPTED;
-        ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_point_mesh_release failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_static_point_mesh_release failed.", scene_result_to_str(ret));
         return;
     }
 
@@ -536,6 +564,16 @@ static scene_result_t test_scene_update(void* scene_concrete_, const platform_ev
         }
     }
 
+    // 波の位相角を角速度2 rad/sで更新する。
+    // 位相角の増大による浮動小数点精度の低下を防ぐため、
+    // 2πを周期として位相角を循環させる。
+    test_scene->dynamic_point_phase = fmodf(test_scene->dynamic_point_phase + 2.0f * delta_time_, 6.2831853f);
+
+    // 点数・反射強度を毎Frame変化させるためのIndexを更新する。
+    test_scene->dynamic_point_frame_index = (test_scene->dynamic_point_frame_index + 1) % DYNAMIC_POINT_COUNT_PERIOD;
+
+    dynamic_point_vertices_update(test_scene);
+
     test_scene->delta_time = delta_time_;
 
     ret = SCENE_SUCCESS;
@@ -590,6 +628,12 @@ static scene_result_t test_scene_draw(void* scene_concrete_, renderer_frontend_t
         goto cleanup;
     }
 
+    ret = dynamic_point_draw(test_scene, renderer_frontend_);
+    if(SCENE_SUCCESS != ret) {
+        ERROR_MESSAGE("test_scene_draw(%s) - dynamic_point_draw failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
     ret = ui_text_draw(test_scene, renderer_frontend_);
     if(SCENE_SUCCESS != ret) {
         ERROR_MESSAGE("test_scene_draw(%s) - ui_text_draw failed.", scene_result_to_str(ret));
@@ -607,6 +651,125 @@ static bool test_scene_is_valid(const void* scene_concrete_) {
         return false;
     }
     return true;
+}
+
+// AI(ChatGPT) Generated
+// Sceneが保持する可変長点群を毎Frame Dynamic VBOへ転送する。
+// 2つのMeshをImportしてからDrawすることで、
+// 可変Vertex Countと非ゼロのDraw Range Firstを確認する。
+static scene_result_t dynamic_point_draw(const test_scene_t* test_scene_, renderer_frontend_t* renderer_frontend_) {
+    // AI(ChatGPT) Generated
+    scene_result_t ret = SCENE_INVALID_ARGUMENT;
+
+    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    dynamic_point_mesh_t meshes[DYNAMIC_POINT_MESH_COUNT] = { 0 };
+    mat4x4f_t model_matrix = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(test_scene_, ret, SCENE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
+
+    // Dynamic VBO Reset.
+    ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_vbo_reset(renderer_frontend_);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point VBO reset failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Import.
+    for(size_t mesh_index = 0; mesh_index < DYNAMIC_POINT_MESH_COUNT; ++mesh_index) {
+        ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_import_from_vertices(
+            renderer_frontend_,
+            test_scene_->dynamic_point_vertices[mesh_index],
+            test_scene_->dynamic_point_counts[mesh_index],
+            &meshes[mesh_index]);
+
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point Mesh import failed.", scene_result_to_str(ret));
+            goto cleanup;
+        }
+    }
+
+    // Draw.
+    mat4f_identity(&model_matrix);
+
+    for(size_t i = 0; i < DYNAMIC_POINT_MESH_COUNT; ++i) {
+        ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_draw(
+            renderer_frontend_,
+            &meshes[i],
+            &model_matrix);
+
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point Mesh draw failed.", scene_result_to_str(ret));
+            goto cleanup;
+        }
+    }
+
+    ret = SCENE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+// AI(ChatGPT) Generated
+// 模擬LiDARの点群をScene所有の固定長配列に生成する。
+// 水平角・垂直角・距離から3次元座標を算出し、
+// Frameごとに点数と模擬反射強度（色）を変化させる。
+// 実際に使用するVertex数だけを更新し、残りの領域は使用しない。
+static void dynamic_point_vertices_update(test_scene_t* test_scene_) {
+    // AI(ChatGPT) Generated
+    const size_t frame = test_scene_->dynamic_point_frame_index;
+
+    for(size_t mesh_index = 0; mesh_index < DYNAMIC_POINT_MESH_COUNT; ++mesh_index) {
+        const size_t point_count = DYNAMIC_POINT_MIN_COUNT
+            + (frame * 17 + mesh_index * 211) % DYNAMIC_POINT_COUNT_PERIOD;
+
+        const float azimuth_center = (0 == mesh_index) ? -0.23f : 0.23f;
+
+        for(size_t i = 0; i < point_count; ++i) {
+            // 点数に応じて512本の候補Beamから均等にサンプリングする。
+            const size_t beam = i * DYNAMIC_POINT_CAPACITY / point_count;
+            const size_t column = beam % DYNAMIC_POINT_COLUMNS;
+            const size_t row = beam / DYNAMIC_POINT_COLUMNS;
+
+            // 水平角・垂直角。
+            const float azimuth = azimuth_center
+                + ((float)column / (float)(DYNAMIC_POINT_COLUMNS - 1) - 0.5f) * 0.36f;
+
+            const float elevation =
+                ((float)row / (float)(DYNAMIC_POINT_ROWS - 1) - 0.5f) * 0.24f;
+
+            // 模擬計測距離。
+            const float distance = 6.0f + 0.5f * sinf(
+                test_scene_->dynamic_point_phase
+                + azimuth * 8.0f
+                + elevation * 4.0f);
+
+            const float horizontal_distance = distance * cosf(elevation);
+
+            // 模擬反射強度。
+            const uint8_t intensity = (uint8_t)(
+                64 + (frame + beam * 13 + mesh_index * 53) % 192);
+
+            point_vertex_t* vertex =
+                &test_scene_->dynamic_point_vertices[mesh_index][i];
+
+            // 球面座標から直交座標へ変換する。
+            vertex->position = vec3f_initialize(
+                horizontal_distance * sinf(azimuth),
+                distance * sinf(elevation),
+                -horizontal_distance * cosf(azimuth));
+
+            vertex->color = (0 == mesh_index)
+                ? vec4u8_initialize(intensity, (uint8_t)(intensity / 2), 0, 255)
+                : vec4u8_initialize(0, (uint8_t)(intensity / 2), intensity, 255);
+        }
+
+        test_scene_->dynamic_point_counts[mesh_index] = point_count;
+    }
 }
 
 static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_frontend_t* renderer_frontend_) {
@@ -627,10 +790,10 @@ static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_fro
 
     renderer_frontend_blend_set(renderer_frontend_, true);
 
-    ret_renderer_frontend = renderer_frontend_ui_text_mesh_vbo_reset(renderer_frontend_);
+    ret_renderer_frontend = renderer_frontend_dynamic_ui_text_mesh_vbo_reset(renderer_frontend_);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_ui_text_mesh_vbo_reset failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("ui_text_draw(%s) - renderer_frontend_dynamic_ui_text_mesh_vbo_reset failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 

@@ -9506,6 +9506,8 @@ Rollbackは論理Allocation状態の復元であり、GPU Bufferへ転送済み�
 
 ## Decision: Text Geometryと描画用Text MeshのLifetimeを分離する
 
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
+
 **Status:** Partially Superseded（CPU Geometry表現を2026-11-30 Decisionで変更。CPU / GPU Lifetime分離とMesh Valueの原則は維持）  
 **Update (2026-12-01):** Geometry Registryを設けない判断およびDraw Rangeを直接保持するMesh案はFrame-localな経路に関する当時の判断である。Static側のRegistry・Mesh表現は改めて検討する。CPU / GPU Lifetime分離は維持する。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」を参照。  
 **Update (2026-11-30):** 下記の文字列を保持するOpaque Object案は実装時に変更した。現行ui_text_mesh_geometry_tはVertex Arrayを所有し、入力文字列を生成処理中のみBorrowする。Meshの実Field名はrange。Render Packetへの統合は未実施。2026-11-30「Text Geometryは一時Vertex Resourceとし、複数文字列を一括生成する」を参照する。  
@@ -9618,6 +9620,8 @@ Text専用Geometry Registryは設けない。Frame単位で生成するVertex Ra
 
 ## Decision: Text Geometryは一時Vertex Resourceとし、複数文字列を一括生成する
 
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
+
 **Status:** Accepted / Implemented（初回描画成功。Geometryの最終構造は後続Refactoringで再評価）  
 **Update (2026-12-01):** 初回実装記録は維持する。Static / DynamicのCPU Allocation経路を分離する方向は確定したが、具体的Allocator・CPU Geometry Objectの要否は未確定。GeneratorとGeometry Objectの責務分離案はEBO導入後に再評価する。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」および`glce_text_rendering_refactoring_candidates.md`を参照。  
 **Date:** 2026-11-30  
@@ -9656,6 +9660,8 @@ CPU側のAllocatorやGeometry Object / Pipelineを先に再設計すると、未
 ---
 
 ## Decision: Static TextとDynamic TextのGPU AllocationおよびFrontend APIを分離する
+
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
 
 **Status:** Accepted Direction / Implementation Pending  
 **Update (2026-12-01):** GPU Allocationと公開APIの分離方針を維持し、CPU Allocation経路の分離、同一Slice、Shader Program / Font Registry共有、VAO分離を追加で確定した。2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」および2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」を参照。以下の未確定事項のうち今回決まった部分は新Decisionを優先する。  
@@ -9718,6 +9724,8 @@ Text Fragment ShaderはMask 0でもRGBに文字色を出力する。Blending無�
 ---
 
 ## Decision: Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する
+
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
 
 **Status:** Accepted / Implementation Pending  
 **Date:** 2026-12-01  
@@ -10291,6 +10299,8 @@ TODO-002のIndexed Drawing実装はここで一区切りとする。文書更新
 
 ## Decision: UI Text Renderingは初期化時に生成した共通U16 Index Patternを再利用する
 
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
+
 **Status:** Accepted / Not Implemented  
 **Date:** 2026-12-07  
 **Scope:** TODO-076 / UI Text Rendering / Indexed Drawing / GPU Resource容量・Ownership
@@ -10332,6 +10342,8 @@ D-02〜D-05の具体設計は全項目を先行確定するのではなく、対
 
 ## Decision: Text共通EBOをLinear GPU Buffer Managerで初期化し、Dynamic Indexed Drawingを先行する
 
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
+
 **Status:** Accepted / Common GPU Resources and Dynamic Indexed Drawing Implemented  
 **Date:** 2026-12-07  
 **Scope:** TODO-076 / UI Text Rendering / GPU Resource Initialization
@@ -10359,6 +10371,8 @@ Static GPU Resourceは基盤のみ実装済み。Static Meshの個別Release・F
 
 ## Decision: GPU Buffer ManagerはLogical Byte Rangeの包含判定APIを提供する
 
+**Update (2026-12-08):** 当時の設計・実装記録を維持する。現行Static / Dynamicの実装状況、CPU Allocationの保留、所有権・API契約は本書末尾の2026-12-08 Decisionsを優先する。
+
 **Status:** Accepted / Implemented  
 **Date:** 2026-12-07  
 **Scope:** GPU Buffer Manager / Linear GPU Buffer Manager / Text Draw Validation
@@ -10378,3 +10392,63 @@ CallerにManager内部CapacityやGPU Bufferを公開してByte Range判定を重
 2026-12-07の最新Source（`glce_source_context(20261207-002934).txt`）を照合。変更対象CファイルのC11構文検査はDEBUG / TEST / RELEASE × ENABLE_VALID_DEEP 0 / 1で成功し、両GPU Buffer Managerのis_in_rangeはUBSan付きの境界テスト（各291,785組の小容量・Offset・Sizeの組合せ、NULL・SIZE_MAX境界も確認）で成功した。全体Clean Build / Link、実機描画・通常Mesh回帰、Failure Injection、Commit / Merge結果は未確認。
 
 関連: TODO-076、`font_text_rendering_spec.md`、`glce_text_rendering_refactoring_workplan.md`、直前の共通U16 Index Pattern Decision、GPU Buffer Manager内部Resource非公開Decision。
+
+---
+
+## Decision: UI Textの基本描画経路を先行実装し、最終Mesh Architectureは上位の利用要求に基づいて決定する
+
+**Status:** Accepted / Basic Rendering Implemented / Remaining Architecture Deferred  
+**Date:** 2026-12-08  
+**Scope:** TODO-076 / TODO-003 / TODO-084
+
+### Decision / Rationale
+
+- 現段階ではStatic / Dynamic Textの基本描画を成立させる。Scene / Panel等の実際の利用要求が具体化する前にGeometry / Mesh / Registry / Pipelineの最終構造を固定しない。
+- Textでは重複Resourceの排除によるGeometry Registryのメリットは比較的小さいと考えられる。一方IDの発行・再利用、参照サイズ等のメリットは残る。これはRegistry全体の廃止を決定するものではない。
+- 固定ラベル・選択変更時の説明文等はScene / Panelの管理、FPS・Object情報等はScene State / Eventに基づく生成を候補とする。GeometryへのPointer参照、共通Mesh型、PanelからRender PacketへのPushは将来の候補であり採用済み仕様ではない。
+- 全基本Mesh種別を揃えるため次はTextured Mesh（TODO-003）を優先する。専用UI Text Scene（TODO-077）、旧test_sceneの暫定処理削除（TODO-078）、残Refactoringは後続に残す。Textured Mesh以降の順序は別途決定する。
+
+基本実装前の過度な設計による手戻りを避け、上位の実需要で下位の契約を洗練する。下位レイヤーの全仕様・検証が終了したという意味ではない。
+
+---
+
+## Decision: Static / Dynamic UI Text Meshの暫定公開型とGPU Range・Font利用権の管理
+
+**Status:** Accepted / Implemented（暫定構造）  
+**Date:** 2026-12-08  
+**Scope:** UI Text Mesh / Frontend / Resource Lifetime
+
+- 既存 `ui_text_mesh.h` に公開 `static_ui_text_mesh_t`（`gpu_buffer_range_t range` / Font ID / Color）と `dynamic_ui_text_mesh_t`（`draw_range_t range` / Font ID / Color）を定義する。現段階ではGeometry Registryを導入せず、CPU Geometry・文字列・独立Index RangeをMeshに保持しない。
+- Static ImportはGPU Buffer ManagerのWrite成功時に返るAllocation Descriptorを保持し、Offset / Vertex StrideからDraw Rangeを導出する。Static ReleaseはDescriptorを用いて個別freeする。Dynamic ImportはLinear GPU Buffer ManagerのOffsetからDraw Rangeを導出し、Frame境界のResetで無効化する。
+- Static / Dynamic専用Import / Draw、Static専用Release、共通Font Import / Release・Render Update、Dynamic VBOのみをResetする既存 `renderer_frontend_dynamic_ui_text_mesh_vbo_reset()` を利用する。Shared EBOは初期化後不変。
+- Scene等の上位OwnerがStatic Rangeの利用Lifetimeを管理し、Release済みMeshをDraw / Releaseしない。Release APIはconstのまま維持しMeshを初期化しない。生存中MeshをImport出力先として上書きしない。Valueのコピーは新たな利用権を発行しない。
+- Font利用権はMesh Import / Releaseとは独立し、上位OwnerがFont Importから最後のDrawまで保持し、Mesh Release後にFont Releaseする。
+- Drawは正の4の倍数のVertex Count、checked Byte変換、対応VBO ManagerのLogical Capacity内のRange、checked Index Countを検査する。共通EBOの容量契約を利用し独立照会しない。包含判定はAllocationの生存性・Ownerを証明しない。
+
+Mesh Validatorは他Meshと一体で後続整備する（TODO-025、Text WorkPlan）。StaticのDraw RangeとAllocation InfoのByte Offset / Sizeの一致はMesh単体の検査候補。Font ID、VBO Capacity、Allocationの利用権等は関連Resource Owner側の検査と区別する。
+
+### Verification Status
+
+最新Source `glce_source_context(20261207-215655).txt` を照合。直前の `glce_source_context(20261207-213215).txt` の変更対象2 Cファイル（renderer_frontend.c / test_scene.c）は GCC C11構文・型検査で DEBUG / TEST / RELEASE × ENABLE_VALID_DEEP 0 / 1 の全6組合せに成功。最新SnapshotではApplicationの実測Delta Time・Frame Rate Limitとtest_sceneのFPS表示が追加された。開発者からStatic / Dynamic混在描画とFPS表示の正常動作報告（56.5 FPS）がある。最新Snapshot全体のClean Build / Link、全Mode実機、複数Static Allocationの非ゼロBase Vertex描画・領域再利用、Scene切替、Failure Injection、Commit / Merge結果は未確認。
+
+---
+
+## Decision: TextのCPU一時GeometryはGeneral Allocatorを維持し、Dynamic TextへのFrame Allocator導入を延期する
+
+**Status:** Accepted / Current Implementation Maintained / Optimization Deferred  
+**Date:** 2026-12-08  
+**Scope:** CPU temporary Storage / TODO-076
+
+両経路は共通の `ui_text_mesh_geometry_t` とVertex ArrayをGeneral Allocatorから取得し、同期的Upload完了後にDestroyする。CPU一時StorageとGPU RangeのLifetimeは独立する。
+
+Frame Allocatorは既にRender Packetで使用されているが、現行GeometryのDestroy / ValidatorはGeneral Allocatorの個別Allocationを前提とする。単純なAllocator置換では契約が成立しない。GeneratorとStorage Ownershipの分離、caller-owned Vertex Array、専用AllocatorまたはScratch再利用を候補とし、具体Owner / Capacity / Reset Timing / Failure Recovery / Validatorは後続Workで決定する。既存Allocatorの仕様変更やCPU Allocation経路の分離は今回行わない。
+
+---
+
+## Decision: 実測Delta Timeと60 FPS目標の暫定Frame Rate LimitをApplicationに置く
+
+**Status:** Implemented / Temporary  
+**Date:** 2026-12-08  
+**Scope:** Application / test_scene / TODO-035 / TODO-085
+
+`application_run()` がPOSIX CLOCK_MONOTONICでFrame開始間隔を計測し、初回は0、以後実測秒をScene Updateに渡す。Buffer Swap後の経過時間との差分が正ならnanosleepする（目標60 FPS）。OS scheduling・描画時間により厳密な60 FPSは保証しない。test_sceneは8x16の固定Static Textと12x24のDynamic Frame Time / FPS表示を共存させる。標準C snprintfで文字列化し、0秒時は未計測表示とする。時刻APIのPlatform移管、VSync、Frame Pacing、平均値・表示更新頻度等は独立した後続Taskとする。
