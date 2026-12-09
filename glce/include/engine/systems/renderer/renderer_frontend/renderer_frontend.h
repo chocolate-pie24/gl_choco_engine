@@ -45,20 +45,26 @@ typedef struct phong_material phong_material_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
 
-// TODO: Render Resourceごとにモジュール分割(renderer_frontend.hをinternal headerにして内部構造を.hに入れる)
+typedef struct {
+    size_t max_line_mesh_geometry_count;        // Line Mesh Geometry Registryに登録可能な最大line_mesh_geometryの数
+    size_t max_point_mesh_geometry_count;       // Point Mesh Geometry Registryに登録可能な最大point_mesh_geometryの数
+    size_t max_ui_mesh_geometry_count;          // UI Mesh Geometry Registryに登録可能な最大ui_mesh_geometryの数
+    size_t max_texture_count;                   // Texture Registryに登録可能な最大texture数
+    size_t max_untextured_mesh_geometry_count;  // Untextured Mesh Geometry Registryに登録可能な最大untextured_mesh_geometryの数
+    size_t max_phong_material_count;            // Phong Material Registryに登録可能な最大phong_materialの数
+    size_t max_font_count;                      // Font Registryに登録可能なfont_atlas_asset_tの数
+} renderer_registry_config_t;
+
+// TODO: Render Resourceごとにモジュール分割(renderer_frontend_tの内部構造をinternal headerに含める)
 typedef struct {
     size_t line_capacity;       // VBOに保持可能な線分の数(頂点数はline_capacity x 2となる)
     size_t max_allocation_count;
-
-    // TODO: 次のリファクタリングで以下は削除する
-    size_t max_geometry_count;  // Registryに登録可能な最大line_mesh_geometryの数
 } line_mesh_resource_config_t;
 
 typedef struct {
     // Static Point
     size_t static_point_capacity;           // Static VBOに保持可能な点の数
     size_t static_max_allocation_count;
-    size_t max_geometry_count;
 
     // Dynamic Point
     size_t dynamic_point_capacity;
@@ -67,19 +73,11 @@ typedef struct {
 typedef struct {
     size_t ui_capacity; // VBOに保持可能なUI Geometryの数(頂点数はui_capacity x 4となる)
     size_t max_allocation_count;
-
-    // TODO: 次のリファクタリングで以下は削除する
-    size_t max_geometry_count;
-    size_t max_texture_count;
 } ui_mesh_resource_config_t;
 
 typedef struct {
     size_t vertex_capacity; // VBOに保持可能なpoint_normal_vertex_tの頂点数
     size_t max_allocation_count;
-
-    // TODO: 次のリファクタリングで以下は削除する
-    size_t max_geometry_count;
-    size_t max_material_count;
 } untextured_mesh_resource_config_t;
 
 typedef struct {
@@ -89,11 +87,11 @@ typedef struct {
 
     // Dynamic Text
     size_t dynamic_glyph_capacity;  /**< Dynamic VBOに同時に保持可能な総Glyph数(16384 = 65536 / 4) */
-
-    size_t max_font_count;
 } ui_text_mesh_resource_config_t;
 
 typedef struct {
+    renderer_registry_config_t registry_config;
+
     line_mesh_resource_config_t line_mesh_resource_config;
     point_mesh_resource_config_t point_mesh_resource_config;
     ui_mesh_resource_config_t ui_mesh_resource_config;

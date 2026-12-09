@@ -574,13 +574,20 @@ static void platform_system_config_initialize(platform_system_config_t* config_)
 }
 
 static void renderer_frontend_config_initialize(renderer_frontend_config_t* config_) {
+    // Resource Registry
+    config_->registry_config.max_line_mesh_geometry_count = 128;
+    config_->registry_config.max_point_mesh_geometry_count = 1024;
+    config_->registry_config.max_ui_mesh_geometry_count = 16;
+    config_->registry_config.max_untextured_mesh_geometry_count = 128;
+    config_->registry_config.max_texture_count = 16;
+    config_->registry_config.max_phong_material_count = 128;
+    config_->registry_config.max_font_count = 8;
+
     // Line Mesh
     // デバッグ用の座標軸、境界線、ワイヤーフレーム等の描画に使用する。
     // line_capacityはVBOに同時に保持可能な総線分数を指定する。1線分につき2頂点を使用する。
     // VBO Size = line_capacity * 2 * sizeof(line_vertex_t)
     // max_allocation_countは同時に生存可能なGPU Allocation数の上限を指定する。
-    // max_geometry_countはRegistryに同時に登録可能なGeometry数の上限を指定する。
-    config_->line_mesh_resource_config.max_geometry_count = 128;
     config_->line_mesh_resource_config.max_allocation_count = 512;
     config_->line_mesh_resource_config.line_capacity = 1024;
 
@@ -591,7 +598,6 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // Static Geometryは個別に解放されるまでVBO上に保持される。
     // Dynamic Geometryはフレーム単位でGPU Allocationが一括解放される。
     // 複数の点群を描画する場合は、各点群の点数の合計を考慮して設定する。
-    config_->point_mesh_resource_config.max_geometry_count = 1024;
     config_->point_mesh_resource_config.static_max_allocation_count = 512;
     config_->point_mesh_resource_config.static_point_capacity = 1024;
 
@@ -605,9 +611,6 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // EBO Size = ui_capacity * 6 * sizeof(uint16_t)
     // max_allocation_countはVBO/EBOそれぞれの最大同時Allocation数を指定する。
     // Textureを共有する場合、UI Geometry数とTexture数は一致する必要はない。
-    config_->ui_mesh_resource_config.max_geometry_count = 16;
-    config_->ui_mesh_resource_config.max_texture_count = 16;
-
     config_->ui_mesh_resource_config.ui_capacity = 128;
     config_->ui_mesh_resource_config.max_allocation_count = 32;
 
@@ -619,8 +622,6 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // 複数のModelを同時に保持する場合は、各Modelの頂点数の合計を考慮する。
     // VBO Size = vertex_capacity * sizeof(point_normal_vertex_t)
     // Geometry数やMaterial数とは独立してGPU Buffer容量を設定する。
-    config_->untextured_mesh_resource_config.max_geometry_count = 128;
-    config_->untextured_mesh_resource_config.max_material_count = 128;
     config_->untextured_mesh_resource_config.max_allocation_count = 512;
     config_->untextured_mesh_resource_config.vertex_capacity = 32 * 1024 * 1024;
 
@@ -632,8 +633,6 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // Static/Dynamic VBOは独立し、EBOは両者で共用する。
     // EBOの容量はStatic/Dynamic Glyph Capacityの大きい方から決定される。
     // U16 Indexを使用するため、各Glyph Capacityの上限は16384となる。
-    // max_font_countはRegistryに同時に登録可能なFont数の上限を指定する。
-    config_->ui_text_mesh_resource_config.max_font_count = 8;
     config_->ui_text_mesh_resource_config.static_glyph_capacity = 1024;
     config_->ui_text_mesh_resource_config.dynamic_glyph_capacity = 1024;
     config_->ui_text_mesh_resource_config.static_max_allocation_count = 512;
