@@ -55,48 +55,45 @@ typedef struct {
     size_t max_font_count;                      // Font Registryに登録可能なfont_atlas_asset_tの数
 } renderer_registry_config_t;
 
+/**
+ * @brief Renderer FrontendのGPU Buffer容量設定
+ *
+ * @details
+ * GPU Bufferの容量をGeometryのSemanticに基づく論理Capacityで指定する。
+ * GPU BufferのByte Size、Buffer UsageおよびVertex Format等は
+ * Renderer Frontend内部で決定する。
+ *
+ * max_allocation_countは、対応するGPU Buffer上で同時に
+ * 生存可能なAllocation数の上限を指定する。
+ */
+typedef struct {
+    // Line Mesh
+    size_t line_capacity;                       /**< 同時に保持可能な総線分数（1線分につき2頂点） */
+    size_t line_max_allocation_count;           /**< Line Mesh VBOの最大同時Allocation数 */
+
+    // Point Mesh
+    size_t static_point_capacity;               /**< Static VBOに同時に保持可能な総点数（1点につき1頂点） */
+    size_t static_point_max_allocation_count;   /**< Static Point Mesh VBOの最大同時Allocation数 */
+    size_t dynamic_point_capacity;              /**< Dynamic VBOに1フレーム内で保持可能な総点数 */
+
+    // UI Mesh
+    size_t ui_capacity;                         /**< 同時に保持可能な総UI Geometry数（1 Geometryにつき4頂点、6 Index） */
+    size_t ui_max_allocation_count;             /**< UI Mesh VBOおよびEBOそれぞれの最大同時Allocation数 */
+
+    // Untextured Mesh
+    size_t untextured_vertex_capacity;          /**< VBOに同時に保持可能なpoint_normal_vertex_tの総頂点数 */
+    size_t untextured_max_allocation_count;      /**< Untextured Mesh VBOの最大同時Allocation数 */
+
+    // UI Text Mesh
+    size_t static_glyph_capacity;               /**< Static VBOに同時に保持可能な総Glyph数（上限16384） */
+    size_t static_glyph_max_allocation_count;    /**< Static UI Text Mesh VBOの最大同時Allocation数 */
+    size_t dynamic_glyph_capacity;              /**< Dynamic VBOに1フレーム内で保持可能な総Glyph数（上限16384） */
+} renderer_gpu_buffer_config_t;
+
 // TODO: Render Resourceごとにモジュール分割(renderer_frontend_tの内部構造をinternal headerに含める)
 typedef struct {
-    size_t line_capacity;       // VBOに保持可能な線分の数(頂点数はline_capacity x 2となる)
-    size_t max_allocation_count;
-} line_mesh_resource_config_t;
-
-typedef struct {
-    // Static Point
-    size_t static_point_capacity;           // Static VBOに保持可能な点の数
-    size_t static_max_allocation_count;
-
-    // Dynamic Point
-    size_t dynamic_point_capacity;
-} point_mesh_resource_config_t;
-
-typedef struct {
-    size_t ui_capacity; // VBOに保持可能なUI Geometryの数(頂点数はui_capacity x 4となる)
-    size_t max_allocation_count;
-} ui_mesh_resource_config_t;
-
-typedef struct {
-    size_t vertex_capacity; // VBOに保持可能なpoint_normal_vertex_tの頂点数
-    size_t max_allocation_count;
-} untextured_mesh_resource_config_t;
-
-typedef struct {
-    // Static Text
-    size_t static_glyph_capacity;           /**< Static VBOに同時に保持可能な総Glyph数(16384 = 65536 / 4) */
-    size_t static_max_allocation_count;     /**< Static VBOで同時に生存可能なAllocation数の上限 */
-
-    // Dynamic Text
-    size_t dynamic_glyph_capacity;  /**< Dynamic VBOに同時に保持可能な総Glyph数(16384 = 65536 / 4) */
-} ui_text_mesh_resource_config_t;
-
-typedef struct {
     renderer_registry_config_t registry_config;
-
-    line_mesh_resource_config_t line_mesh_resource_config;
-    point_mesh_resource_config_t point_mesh_resource_config;
-    ui_mesh_resource_config_t ui_mesh_resource_config;
-    untextured_mesh_resource_config_t untextured_mesh_resource_config;
-    ui_text_mesh_resource_config_t ui_text_mesh_resource_config;
+    renderer_gpu_buffer_config_t gpu_buffer_config;
 } renderer_frontend_config_t;
 
 renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_config_t* config_, subsystem_allocator_t* allocator_, const char* executable_directory_, const char* shader_dir_, renderer_frontend_t** out_renderer_frontend_);
@@ -246,8 +243,6 @@ renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_release(rendere
 // Validator
 //////////////////////////////////////////////////////////////////////////////////////////
 bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_);
-
-bool ui_text_mesh_resource_config_is_valid(const ui_text_mesh_resource_config_t* config_);
 
 #ifdef __cplusplus
 }

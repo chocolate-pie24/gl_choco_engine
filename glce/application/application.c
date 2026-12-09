@@ -588,8 +588,8 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // line_capacityはVBOに同時に保持可能な総線分数を指定する。1線分につき2頂点を使用する。
     // VBO Size = line_capacity * 2 * sizeof(line_vertex_t)
     // max_allocation_countは同時に生存可能なGPU Allocation数の上限を指定する。
-    config_->line_mesh_resource_config.max_allocation_count = 512;
-    config_->line_mesh_resource_config.line_capacity = 1024;
+    config_->gpu_buffer_config.line_max_allocation_count = 512;
+    config_->gpu_buffer_config.line_capacity = 1024;
 
     // Point Mesh
     // 点群、LiDARデータ、デバッグ用の点等の描画に使用する。
@@ -598,10 +598,9 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // Static Geometryは個別に解放されるまでVBO上に保持される。
     // Dynamic Geometryはフレーム単位でGPU Allocationが一括解放される。
     // 複数の点群を描画する場合は、各点群の点数の合計を考慮して設定する。
-    config_->point_mesh_resource_config.static_max_allocation_count = 512;
-    config_->point_mesh_resource_config.static_point_capacity = 1024;
-
-    config_->point_mesh_resource_config.dynamic_point_capacity = 1024;
+    config_->gpu_buffer_config.static_point_max_allocation_count = 512;
+    config_->gpu_buffer_config.static_point_capacity = 1024;
+    config_->gpu_buffer_config.dynamic_point_capacity = 1024;
 
     // UI Mesh
     // アイコン、背景画像、UI Panel等の描画に使用する。
@@ -611,8 +610,8 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // EBO Size = ui_capacity * 6 * sizeof(uint16_t)
     // max_allocation_countはVBO/EBOそれぞれの最大同時Allocation数を指定する。
     // Textureを共有する場合、UI Geometry数とTexture数は一致する必要はない。
-    config_->ui_mesh_resource_config.ui_capacity = 128;
-    config_->ui_mesh_resource_config.max_allocation_count = 32;
+    config_->gpu_buffer_config.ui_capacity = 128;
+    config_->gpu_buffer_config.ui_max_allocation_count = 32;
 
     // Untextured Mesh
     // STL Model等のTextureを使用しない3D Geometryの描画に使用する。
@@ -622,8 +621,8 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // 複数のModelを同時に保持する場合は、各Modelの頂点数の合計を考慮する。
     // VBO Size = vertex_capacity * sizeof(point_normal_vertex_t)
     // Geometry数やMaterial数とは独立してGPU Buffer容量を設定する。
-    config_->untextured_mesh_resource_config.max_allocation_count = 512;
-    config_->untextured_mesh_resource_config.vertex_capacity = 32 * 1024 * 1024;
+    config_->gpu_buffer_config.untextured_max_allocation_count = 512;
+    config_->gpu_buffer_config.untextured_vertex_capacity = 32 * 1024 * 1024;
 
     // UI Text Mesh
     // 固定文字列、FPS表示、センサー値等の文字描画に使用する。
@@ -633,9 +632,9 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // Static/Dynamic VBOは独立し、EBOは両者で共用する。
     // EBOの容量はStatic/Dynamic Glyph Capacityの大きい方から決定される。
     // U16 Indexを使用するため、各Glyph Capacityの上限は16384となる。
-    config_->ui_text_mesh_resource_config.static_glyph_capacity = 1024;
-    config_->ui_text_mesh_resource_config.dynamic_glyph_capacity = 1024;
-    config_->ui_text_mesh_resource_config.static_max_allocation_count = 512;
+    config_->gpu_buffer_config.static_glyph_capacity = 1024;
+    config_->gpu_buffer_config.dynamic_glyph_capacity = 1024;
+    config_->gpu_buffer_config.static_glyph_max_allocation_count = 512;
 }
 
 static application_result_t keybinds_initialize(application_state_t* state_) {
