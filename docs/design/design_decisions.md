@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-05
+最終更新: 2026-12-09
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -8307,6 +8307,8 @@ Material ValueはCPU側の反射係数を保持する。描画時に各Shaderが
 
 ## Decision: Renderer Resource Ownershipの再構成は描画Resource群の実装後に再評価する
 
+**Update (2026-12-09):** Textured MeshのDefault Texture導入を契機に、Registry / GPU Buffer ManagerのFrontend直接所有と対応Config再構成に関する保留を部分解除した。本書末尾の2026-12-09 Decisionsを優先する。Registryの存廃・型統合、GPU Buffer Instanceの新規共有、Resource Domain独立化は引き続き別の検討事項とする。
+
 **Status:** Accepted（再構成の保留を決定。共有Registry構成そのものは未確定）  
 **Update (2026-12-01):** VAOのShaderからの分離だけを独立した先行Refactoring（TODO-080）として実施し、その後EBO（TODO-002）、Text Refactoring（TODO-076）へ進む。Registry共有、Resource Domain再編、Config全面再構成の保留は維持する。2026-12-01「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」および2026-12-01「Static / Dynamic Renderingを同一Vertical Slice内の独立したResource管理経路として構成する」を参照。  
 **Update (2026-11-26):** Resource DomainをSystemsから独立させる方向は決定した。実装はText Rendering完了後とする。ただしDirectory配置とRegistryインスタンスの共有・長寿命Ownerの再構成は別判断であり、後者の具体構造は引き続き未確定。2026-11-26「Resource DomainをSystemsから独立させる」を参照する。  
@@ -10452,3 +10454,157 @@ Frame Allocatorは既にRender Packetで使用されているが、現行Geometr
 **Scope:** Application / test_scene / TODO-035 / TODO-085
 
 `application_run()` がPOSIX CLOCK_MONOTONICでFrame開始間隔を計測し、初回は0、以後実測秒をScene Updateに渡す。Buffer Swap後の経過時間との差分が正ならnanosleepする（目標60 FPS）。OS scheduling・描画時間により厳密な60 FPSは保証しない。test_sceneは8x16の固定Static Textと12x24のDynamic Frame Time / FPS表示を共存させる。標準C snprintfで文字列化し、0秒時は未計測表示とする。時刻APIのPlatform移管、VSync、Frame Pacing、平均値・表示更新頻度等は独立した後続Taskとする。
+
+---
+
+## Decision: RegistryのOwnershipをRender ResourceからRenderer Frontend直下へ移す
+
+**Status:** Accepted / Implementation in Progress（全Registryの移行完了・検証完了は未確認）  
+**Date:** 2026-12-09  
+**Scope:** Renderer Frontend / Registry / TODO-003 / TODO-005
+
+### Context
+
+Textured Meshの導入に際し、Default Textureの生成と登録を検討した。Texture RegistryをUI Mesh固有のRender Resourceが所有する従来構造では、Textured Meshから同じRegistryを利用するためにUI Mesh側の所有構造へ依存することになる。
+
+この具体的な要求を契機に、2026-11-24に保留したRenderer Resource Ownershipの再構成のうち、Renderer Frontend内部の直接Ownerの変更を先行することとした。
+
+### Decision
+
+全RegistryをRenderer Frontendの直接Owned Resourceとする。複数Render Resourceから利用するRegistryだけでなく、現時点で特定Meshの描画経路からのみ利用するRegistryも対象とする。
+
+現行の対象はLine / Point / UI / Untextured Mesh Geometry Registry、Texture Registry、Phong Material Registry、Font Registryの7種である。今後追加するTextured Mesh Geometry Registryも同じ原則に従う。
+
+Registryの生成・終了処理を個々のRender ResourceのLifecycleから分離し、Renderer FrontendのCreate / Deinitializeおよび部分構築時のRollbackで管理する。必要に応じてprivate helperへ処理を分割してよいが、個々のRender ResourceをRegistryのOwnerとしない。
+
+### Rationale
+
+Registryの責務は登録ResourceのIdentity、Lifetime、Reference Right等の管理であり、特定Shaderによる描画ではない。現在のConsumer数によって直接Ownerを決めると、利用範囲が変化するたびにOwnershipを再構成する必要が生じる。
+
+RegistryをFrontend直下へ配置することで、Texture / Phong Material等を複数描画経路から利用可能にしつつ、Geometry Registryの型や既存Vertical SliceのSemantic Boundaryを維持できる。登録ResourceそのもののOwnerは引き続き各Registryであり、Frontendが個々の登録Resourceを直接所有することを意味しない。
+
+### Consequences / Supersession
+
+- Registryの直接OwnerとRegistry InstanceのSharing Policyを別々に決定する。Texture / Phong MaterialはTextured Meshとの共用を想定するが、全Geometry Registryを統合することは要求しない。
+- Registryの存廃、型・実装の統合、Resource DomainのSystemsからの独立化は後続Workで検討する。
+- 2026-11-24のOwnership再構成保留Decisionのうち、Frontend内部のRegistry直接Owner変更に関する保留を解除する。それ以外の再評価条件は維持する。
+
+---
+
+## Decision: GPU Buffer ManagerのOwnershipをRender ResourceからRenderer Frontend直下へ移す
+
+**Status:** Accepted / Implementation Pending（完了未確認）  
+**Date:** 2026-12-09  
+**Scope:** Renderer Frontend / GPU Buffer Manager / Render Resource / TODO-005
+
+### Decision
+
+通常GPU Buffer ManagerとLinear GPU Buffer Managerを含む全GPU Buffer ManagerをRenderer Frontendの直接Owned Resourceとする。現行の対象はLine VBO、Static / Dynamic Point VBO、UI VBO / EBO、Untextured VBO、Static / Dynamic UI Text VBO、UI Text共通EBOの9 Instanceである。
+
+Render ResourceはShaderとVAOを直接所有し、描画構成を管理する。GPU Buffer Managerが所有するGPU Bufferを描画構成から利用するが、Render ResourceはManagerを所有しない。Shader ProgramのOwnerは引き続きShader Moduleである。
+
+### Rationale
+
+GPU BufferはVertex / Index DataのStorageであり、特定ShaderやVAOに固有のResourceではない。OpenGLではVAOとVBOの一対一対応は要求されず、複数VAOが同じVBOを参照することも、単一VAOのAttributeが複数VBOを参照することも可能である。
+
+Static / DynamicでAllocation PolicyやReset Timingが異なることも、直接Ownerを変える理由にはならない。Dynamic PointやDynamic TextだけをRender Resource所有に残す構造は採用しない。
+
+### Consequences
+
+- 今回は既存Manager Instance、Capacity、Allocation Policy、Buffer Usage、Reset Timing、Draw Range契約を維持する。Buffer Instanceの統合は行わない。
+- VAOの構築に必要なBufferを先に利用可能にし、破棄・Rollbackでは依存ResourceのLifetimeを維持する。VAOを対応するManagerより先に破棄する。RegistryがGPU Rangeを管理する場合もManagerのLifetimeとの整合を確保する。具体的な処理順は実装時に確認する。
+- UI Text共通EBOは従来通りStatic / Dynamic双方で利用し、初期化後にWrite / Resetしない。過去のDecisionにおけるRender ResourceのEBO Manager直接所有という記述のみを更新し、Index Pattern等の契約は維持する。
+- 2026-12-01のShader / VAO Ownership分離Decisionを維持する。
+
+---
+
+## Decision: GPU StorageのSharing PolicyをOwnershipおよびAllocation Policyから独立させる
+
+**Status:** Accepted / Architectural Principle（新規Buffer共有の実装は対象外）  
+**Date:** 2026-12-09  
+**Scope:** GPU Storage / VBO / EBO / Mesh Architecture
+
+### Decision / Rationale
+
+GPU StorageのOwnership、Sharing Policy、Allocation Policy、格納DataのLifetime、Vertex Format、Geometry Semanticを独立した設計軸として扱う。
+
+Dedicated / SharedはStorage固有の性質ではなく、具体的な利用要求に基づく利用形態である。Static / Dynamicの違いやVertex Formatの違いだけで、Architecture上のSharingを禁止しない。
+
+例えば、単一VBOにStatic領域とDynamic領域を設け、前者をFree List、後者をLinear Allocationで管理する構成は概念上成立する。異なるVertex Formatを同一Storageに格納する構成も、Byte Offset、Stride、Alignment、VAO設定、Draw契約が成立するなら候補となる。
+
+ただし、これは現行Manager APIでそのまま実現できるという意味ではない。実際のSharingはStorage Layout、領域管理、Capacity、Lifetime、GPU同期、更新コスト、性能等を具体的な要求に照らして決定する。
+
+### Consequences
+
+今回の直接Owner変更と、将来のGPU Buffer Instance統合を区別する。具体的な利用要求がない段階で共用Buffer用のAllocatorや汎用Storage管理機構を追加しない。既存Static / Dynamic描画の独立したAllocation経路は維持する。
+
+---
+
+## Decision: Default Textureの生成統括と登録ResourceのOwnershipを分離する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-09  
+**Scope:** TODO-003 / Texture Registry / Texture Pipeline / Renderer Frontend
+
+### Context / Considered Alternatives
+
+当初はTexture RegistryのCreate時にDefault Textureを自動生成する方式を検討した。この方式ではRegistryの初期化完了時にDefault Textureの存在を保証できる。一方、GPU Textureの生成にはRenderer Backend Contextが必要であり、Registryに生成処理のためのBackend依存を追加する必要が生じる。
+
+### Decision / Rationale
+
+Texture Registry自身はDefault Textureを生成しない。Renderer FrontendがResource生成を統括し、生成したCPU / GPU ResourceをTexture Registryへ登録する。具体的な生成処理は既存Pipeline等の再利用可能性を確認して決定する。
+
+Registryは登録されたResourceの管理を担う。生成とOwnership Commitを分離することで、Registry CreateにGPU Resource生成用のBackend Context依存を持ち込まない。登録後のDefault TextureのLifetimeはTexture Registryが管理する。
+
+### Consequences
+
+- Default Textureの存在保証はTexture Registry単体のCreate完了時ではなく、必要なDefault Textureを登録したRenderer Frontendの初期化完了時に確立する。
+- Defaultは1×1 RGB8とし、Diffuse / Specularは白（255,255,255）、Normalは（128,128,255）とする。用途別の予約Resource Name、Registry発行ID、通常Reference Countの対象外とする方針を維持する。未指定MapとImport失敗を区別し、失敗時の暗黙Fallbackは行わない。
+- 予約名称の具体契約、Slot / Capacity、取得API、登録・解放時の識別、生成失敗時のRollback、既存Solid Color Pipelineの利用可否は実装前に確認する。
+- Texture ObjectとTexture Unit Bindingの全面分離は今回のOwner変更とは別の課題とする。
+
+---
+
+## Decision: Renderer Frontend ConfigをResource管理の責務に基づいて再構成する
+
+**Status:** Accepted / Implementation Pending（具体型・名称は実装時に確定）  
+**Date:** 2026-12-09  
+**Scope:** Renderer Frontend Config / Registry / GPU Buffer Manager / TODO-005
+
+### Decision / Rationale
+
+Registry CapacityとGPU BufferのCapacity / Allocation関連Configを、個々のMeshのRender Resource Configから分離し、Renderer Frontendが管理するResourceのConfigとして扱う。
+
+対象はVBOだけでなくEBO、Static / Dynamic Point Capacity、Static / Dynamic Glyph Capacity、最大同時Allocation数等を含む。Applicationが指定するResource Budgetと、Engineが構成するShader / VAOを区別する。
+
+従来のMesh別Render Resource Configに設定項目が残らない場合は、空のConfig型を維持する必要はない。Configの具体的な型分割、Member名、ValidatorおよびApplication側の初期化方法は実装時に確定する。既存Capacityの意味や制約をOwnership変更だけを理由に変更しない。
+
+### Consequences
+
+Config、Create / Deinitialize、Rollback、Validator、Import / Release / Drawで参照するOwnerを整合させる。既存のResource管理に必要な設定を失わないようにする。Shader / VAO固有の新しい設定が必要になった場合は、その要求に応じて検討する。
+
+---
+
+## Decision: Renderer Frontendのモジュール分割ではDomain Internal Headerを使用する
+
+**Status:** Accepted / Module Split Deferred  
+**Date:** 2026-12-09  
+**Scope:** Renderer Frontend / Module Boundary / Encapsulation
+
+### Context / Alternatives
+
+肥大化したRenderer FrontendをMeshごとの実装Moduleへ分割する予定がある。RegistryとGPU Buffer ManagerをFrontend直下へ移すと、各Render Resourceだけを移動しても必要なResource参照が完結しない。
+
+必要Resourceを個別の引数で渡す方式やMesh固有の非所有Context構造体を導入する方式も検討した。後者ではPointerの重複保持やContextのLifetime・Validation管理が必要になる可能性がある。
+
+### Decision / Rationale
+
+Renderer Frontend Domain全体を内部実装のEncapsulation単位とする。将来のモジュール分割時にはFrontendの内部構造をInternal Headerに定義し、そのIncludeをRenderer Frontend Domain内のModuleに限定する。
+
+公開Headerでは引き続き`renderer_frontend_t`をOpaque Typeとし、Application / SceneおよびDomain外部のModuleへ内部構造を公開しない。Mesh固有Context構造体は導入しない。
+
+今回の分割の目的はFrontendの肥大化解消であり、各Meshの描画実装を独立した再利用可能Subsystemにすることではない。Domain内部で共通の内部構造を参照できることを許容し、不要な中間構造や引数の受け渡しを増やさない。
+
+### Consequences
+
+Internal HeaderのInclude範囲はArchitecture上の規約とする。CのHeader自体がDomain外からのIncludeを自動的に禁止するわけではない。具体的なファイル名・Directory構成・共通Helperの公開範囲はモジュール分割時に決定する。今回のOwnership移行にモジュール分割そのものは含めない。

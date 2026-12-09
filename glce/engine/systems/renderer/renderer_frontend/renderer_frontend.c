@@ -2172,6 +2172,7 @@ static renderer_frontend_result_t line_mesh_render_resource_create(subsystem_all
     renderer_backend_vao_t* tmp_vao = NULL;
 
     gpu_buffer_manager_config_t vbo_manager_config = { 0 };
+    size_t vbo_size = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -2190,10 +2191,15 @@ static renderer_frontend_result_t line_mesh_render_resource_create(subsystem_all
     }
 
     // GPU Buffer Manager.
+    if(!size_mul_checked(config_->line_capacity, sizeof(line_vertex_t) * 2, &vbo_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("line_mesh_render_resource_create(%s) - Line Mesh vbo overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
     vbo_manager_config.base_align = sizeof(line_vertex_t);
-    vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
-    vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
-    vbo_manager_config.gpu_buffer_size = config_->vbo_config.gpu_buffer_size;
+    vbo_manager_config.buffer_usage = BUFFER_USAGE_STATIC;
+    vbo_manager_config.max_allocation_count = config_->max_allocation_count;
+    vbo_manager_config.gpu_buffer_size = vbo_size;
     ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &vbo_manager_config, &tmp_vbo_manager);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
@@ -2812,6 +2818,8 @@ static renderer_frontend_result_t ui_mesh_render_resource_create(subsystem_alloc
 
     gpu_buffer_manager_config_t vbo_manager_config = { 0 };
     gpu_buffer_manager_config_t ebo_manager_config = { 0 };
+    size_t vbo_size = 0;
+    size_t ebo_size = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -2830,10 +2838,15 @@ static renderer_frontend_result_t ui_mesh_render_resource_create(subsystem_alloc
     }
 
     // GPU Buffer Manager.
+    if(!size_mul_checked(config_->ui_capacity, sizeof(ui_vertex_t) * 4, &vbo_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("ui_mesh_render_resource_create(%s) - UI Mesh vbo overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
     vbo_manager_config.base_align = sizeof(ui_vertex_t);
-    vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
-    vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
-    vbo_manager_config.gpu_buffer_size = config_->vbo_config.gpu_buffer_size;
+    vbo_manager_config.buffer_usage = BUFFER_USAGE_STATIC;
+    vbo_manager_config.max_allocation_count = config_->max_allocation_count;
+    vbo_manager_config.gpu_buffer_size = vbo_size;
     ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &vbo_manager_config, &tmp_vbo_manager);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
@@ -2841,10 +2854,15 @@ static renderer_frontend_result_t ui_mesh_render_resource_create(subsystem_alloc
         goto cleanup;
     }
 
+    if(!size_mul_checked(config_->ui_capacity, sizeof(uint16_t) * 6, &ebo_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("ui_mesh_render_resource_create(%s) - UI Mesh ebo overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
     ebo_manager_config.base_align = sizeof(uint16_t);
-    ebo_manager_config.buffer_usage = config_->ebo_config.buffer_usage;
-    ebo_manager_config.max_allocation_count = config_->ebo_config.max_allocation_count;
-    ebo_manager_config.gpu_buffer_size = config_->ebo_config.gpu_buffer_size;
+    ebo_manager_config.buffer_usage = BUFFER_USAGE_STATIC;
+    ebo_manager_config.max_allocation_count = config_->max_allocation_count;
+    ebo_manager_config.gpu_buffer_size = ebo_size;
     ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &ebo_manager_config, &tmp_ebo_manager);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
@@ -3103,6 +3121,7 @@ static renderer_frontend_result_t untextured_mesh_render_resource_create(subsyst
     renderer_backend_vao_t* tmp_vao = NULL;
 
     gpu_buffer_manager_config_t vbo_manager_config = { 0 };
+    size_t vbo_size = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -3121,10 +3140,15 @@ static renderer_frontend_result_t untextured_mesh_render_resource_create(subsyst
     }
 
     // GPU Buffer Manager.
+    if(!size_mul_checked(config_->vertex_capacity, sizeof(point_normal_vertex_t), &vbo_size)) {
+        ret = RENDERER_FRONTEND_OVERFLOW;
+        ERROR_MESSAGE("untextured_mesh_render_resource_create(%s) - Untextured Mesh vbo overflow.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
     vbo_manager_config.base_align = sizeof(point_normal_vertex_t);
-    vbo_manager_config.buffer_usage = config_->vbo_config.buffer_usage;
-    vbo_manager_config.max_allocation_count = config_->vbo_config.max_allocation_count;
-    vbo_manager_config.gpu_buffer_size = config_->vbo_config.gpu_buffer_size;
+    vbo_manager_config.buffer_usage = BUFFER_USAGE_STATIC;
+    vbo_manager_config.max_allocation_count = config_->max_allocation_count;
+    vbo_manager_config.gpu_buffer_size = vbo_size;
     ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &vbo_manager_config, &tmp_vbo_manager);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);

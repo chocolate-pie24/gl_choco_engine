@@ -45,21 +45,13 @@ typedef struct phong_material phong_material_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
 
-typedef struct {
-    size_t gpu_buffer_size;
-    size_t max_allocation_count;
-    buffer_usage_t buffer_usage;
-} gpu_buffer_config_t;
-
-typedef struct {
-    size_t vbo_size;
-    buffer_usage_t buffer_usage;
-} linear_vbo_config_t;
-
 // TODO: Render Resourceごとにモジュール分割(renderer_frontend.hをinternal headerにして内部構造を.hに入れる)
 typedef struct {
-    gpu_buffer_config_t vbo_config;
-    size_t max_geometry_count;
+    size_t line_capacity;       // VBOに保持可能な線分の数(頂点数はline_capacity x 2となる)
+    size_t max_allocation_count;
+
+    // TODO: 次のリファクタリングで以下は削除する
+    size_t max_geometry_count;  // Registryに登録可能な最大line_mesh_geometryの数
 } line_mesh_resource_config_t;
 
 typedef struct {
@@ -73,14 +65,19 @@ typedef struct {
 } point_mesh_resource_config_t;
 
 typedef struct {
-    gpu_buffer_config_t vbo_config;
-    gpu_buffer_config_t ebo_config;
+    size_t ui_capacity; // VBOに保持可能なUI Geometryの数(頂点数はui_capacity x 4となる)
+    size_t max_allocation_count;
+
+    // TODO: 次のリファクタリングで以下は削除する
     size_t max_geometry_count;
     size_t max_texture_count;
 } ui_mesh_resource_config_t;
 
 typedef struct {
-    gpu_buffer_config_t vbo_config;
+    size_t vertex_capacity; // VBOに保持可能なpoint_normal_vertex_tの頂点数
+    size_t max_allocation_count;
+
+    // TODO: 次のリファクタリングで以下は削除する
     size_t max_geometry_count;
     size_t max_material_count;
 } untextured_mesh_resource_config_t;
