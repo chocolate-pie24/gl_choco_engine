@@ -21,6 +21,14 @@ typedef struct linear_gpu_buffer_manager_config {
     buffer_usage_t buffer_usage;    /**< Renderer Backendへ指定するbuffer usage */
 } linear_gpu_buffer_manager_config_t;
 
+typedef struct linear_gpu_buffer_manager_status {
+    size_t gpu_buffer_size;
+    size_t used_size;
+    size_t free_size;
+    size_t base_align;
+    buffer_usage_t buffer_usage;
+} linear_gpu_buffer_manager_status_t;
+
 typedef struct linear_gpu_buffer_manager linear_gpu_buffer_manager_t;
 
 typedef struct renderer_backend_context renderer_backend_context_t; /**< Renderer Backend Contextのopaque型 */
@@ -43,6 +51,9 @@ bool linear_gpu_buffer_manager_config_is_valid(const linear_gpu_buffer_manager_c
 bool linear_gpu_buffer_manager_is_valid(const linear_gpu_buffer_manager_t* buffer_manager_);
 
 bool linear_gpu_buffer_manager_is_in_range(const linear_gpu_buffer_manager_t* buffer_manager_, size_t offset_, size_t size_);
+
+// 正常なbuffer_manager_に対して実行するAPI
+void linear_gpu_buffer_manager_status_get(const linear_gpu_buffer_manager_t* buffer_manager_, linear_gpu_buffer_manager_status_t* out_status_);
 
 #ifdef __cplusplus
 }

@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-09
+最終更新: 2026-12-10
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -10608,3 +10608,45 @@ Renderer Frontend Domain全体を内部実装のEncapsulation単位とする。�
 ### Consequences
 
 Internal HeaderのInclude範囲はArchitecture上の規約とする。CのHeader自体がDomain外からのIncludeを自動的に禁止するわけではない。具体的なファイル名・Directory構成・共通Helperの公開範囲はモジュール分割時に決定する。今回のOwnership移行にモジュール分割そのものは含めない。
+
+---
+
+## Decision: Renderer FrontendのResource Ownership移管とConfig再構成の実装確定
+
+**Status:** Accepted / Implemented（Ownership / Configの対象Scope）  
+**Date:** 2026-12-10  
+**Scope:** Renderer Frontend / TODO-003 / TODO-005 / TODO-084
+
+### Context
+
+2026-12-09のResource Registry、GPU Buffer ManagerのOwnership移管およびConfig再構成に関するDecisionを実装へ反映した。本Decisionはそれらの設計方針を置き換えるものではなく、実装過程で確定した具体構造と判断理由を補足する。
+
+### Decision / Rationale
+
+Renderer Frontendが`resource_registries_t`と`gpu_buffer_managers_t`を直接所有する。前者はGeometry Registry 4種、Texture / Phong Material / Font Registryの計7種、後者はVBO用7 InstanceとEBO用2 Instanceの計9 Managerを集約する。Mesh別Render ResourceはShaderとVAOを管理し、RegistryやBuffer Managerを所有しない。集約はOwnershipの明確化を目的とし、Manager InstanceやRegistry Instanceの統合を意味しない。
+
+Application向け`renderer_frontend_config_t`は`renderer_registry_config_t registry_config`と`renderer_gpu_buffer_config_t gpu_buffer_config`で構成する。従来のMesh別`xxx_mesh_resource_config_t`は廃止する。Registryの登録CapacityとGPU BufferのStorage Budgetは異なるsemanticを持つため、独立したConfigとして指定する。
+
+GPU Buffer ConfigではByte Sizeではなく、Line数、Point数、UI Geometry数、Untextured Vertex数、Glyph数という利用上の論理Capacityを指定する。Vertex / Index Format、要素数、Alignment、Buffer Usageを知るRenderer Frontendが内部Manager Configを構築する。Byte Sizeの算出にはchecked arithmeticを使用する。UI Geometryは4 Vertex / 6 Index、Text Glyphも4 Vertex / 6 Indexとし、Shared Text EBOはStatic / Dynamic Glyph Capacityの大きい方に対応する。U16 IndexによるGlyph Capacityの上限16384は維持する。
+
+最大同時Allocation数はRegistry Capacityや論理Capacityから自動算出せず、明示的なConfigとして維持する。Registry Entry数、格納可能な要素数、同時に生存するAllocation数は別の制約であり、特定の対応関係をConfigの一般契約に持ち込まない。
+
+### Resource生成とRollback責務
+
+- `resource_registries_create()`は空RegistryのCPU storageをSubsystem Allocatorから取得する。生成途中のRecoverable Failureに対するSubsystem AllocatorのRollbackは上位の`renderer_frontend_create()`に委譲する。
+- `gpu_buffer_managers_create()`はGPU BufferおよびGPU Allocator等を生成するため、Subsystem AllocatorのRollbackだけでは取得済みResourceを解放できない。Recoverable Failureでは同Helperが生成済みManagerを`gpu_buffer_managers_deinitialize()`で破棄する。成功後のLifetime管理と後続初期化失敗時の破棄はRenderer Frontendが担う。
+- Render ResourceのCreateには生成済みManagerを渡し、VAOをそのManagerのBufferに関連付ける。Render Resource内部で別のManagerを生成しない。Geometry Importが書き込むBufferとVAOが参照するBufferを一致させる必要がある。Line Meshの移管途中では両者が別Instanceとなり、API Errorなしに描画されなくなる問題が発生した。この問題を契機に生成責務とVAO関連付けの整合性を確認した。
+- 通常のDeinitializeではRegistryが管理するRangeの解放およびVAOの破棄をManagerの破棄より先に行い、Backend Contextは最後まで維持する。DATA_CORRUPTED確定後の扱いは既存Validation Policyに従う。
+
+### Validation責務
+
+FrontendのCanonical Validatorは集約構造を経由して各Registry / ManagerのValidatorを呼び出す。Child Object自身のAllocation ValidityはそのChildのsemantic ownerへ委譲し、FrontendがChildの内部Allocation方式を前提として直接検査しない。この判断は既存Validation Policyの適用であり、新しいProject-wide Validation規則を追加するものではない。
+
+### Consequences / Remaining Scope
+
+既存のStatic / Dynamic Allocation Policy、Shared Text EBOの初期化後不変契約、Meshの利用Lifetimeを維持する。実際のBuffer共用化、Registryの存廃、Mesh型統合、Frontendのモジュール分割、Default Textureの生成・登録は後続Workとする。GPU Buffer使用量取得APIとApplication Diagnosticsへの表示も別の後続作業として扱う。
+
+### Verification Status
+
+実装差分`diff(1).txt`および`diff(4).txt`に基づく記録。Ownership / Config移管の実装状態と包括的な回帰検証の完了状態は区別する。本Decisionの追記時に新たなBuild / 実機試験 / Failure Injectionは実施していない。
+

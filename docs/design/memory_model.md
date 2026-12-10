@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-06
+最終更新: 2026-12-10
 
 ## 1. Purpose
 
@@ -518,40 +518,60 @@ Managerは対応するGPU AllocatorとRenderer Backend GPU Bufferを所有する
 
 Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
 
-現行UI Mesh Render ResourceはVBO用GPU Buffer Manager、EBO用GPU Buffer Manager、VAO、Geometry Registry等を所有する。VBOとEBOのStorageおよびRange管理のownerはそれぞれのManagerである。Geometry Registryは登録されたCPU Geometryと、そのGeometryに対応するVBO / EBOの両Allocation DescriptorおよびDraw Rangeを保持し、Geometryの利用上のlifetimeをReference Countで管理する。
+現行Renderer FrontendはBackend Context、Resource Registries（`resource_registries_t`）、GPU Buffer Managers（`gpu_buffer_managers_t`）、各Render Resourceを直接所有する。Render Resourceの所有対象はShader ProgramとVAOに限定する。RegistryとManagerはRender Resourceから独立したlifetime管理対象である。
+
+現行UI MeshではVBO用・EBO用GPU Buffer ManagerとGeometry RegistryをFrontendがそれぞれの集約構造を通じて所有する。VBOとEBOのStorageおよびRange管理のownerはそれぞれのManagerである。Geometry Registryは登録されたCPU Geometryと、そのGeometryに対応するVBO / EBOの両Allocation DescriptorおよびDraw Rangeを保持し、Geometryの利用上のlifetimeをReference Countで管理する。
 
 ```text
-UI Mesh Render Resource
-    ├─ GPU Buffer Manager (VBO)
-    │    ├─ Range Allocator
-    │    └─ GPU Buffer
-    ├─ GPU Buffer Manager (EBO)
-    │    ├─ Range Allocator
-    │    └─ GPU Buffer
-    ├─ VAO (VBO attribute / EBO association)
-    └─ Geometry Registry
-         └─ Registry Entry
-              ├─ CPU Geometry (Vertex / Index arrays)
-              ├─ VBO Range (allocation_info / draw_range)
-              ├─ EBO Range (allocation_info / draw_range)
-              └─ Reference Count
+Renderer Frontend (UI Mesh関連のみ抜粋)
+    ├─ GPU Buffer Managers
+    │    ├─ GPU Buffer Manager (VBO)
+    │    │    ├─ Range Allocator
+    │    │    └─ GPU Buffer
+    │    └─ GPU Buffer Manager (EBO)
+    │         ├─ Range Allocator
+    │         └─ GPU Buffer
+    ├─ Resource Registries
+    │    └─ Geometry Registry
+    │         └─ Registry Entry
+    │              ├─ CPU Geometry (Vertex / Index arrays)
+    │              ├─ VBO Range (allocation_info / draw_range)
+    │              ├─ EBO Range (allocation_info / draw_range)
+    │              └─ Reference Count
+    └─ UI Mesh Render Resource
+         ├─ Shader Program
+         └─ VAO (VBO attribute / EBO association)
 ```
 
 CPU Geometry ObjectとそのVertex Array / Index ArrayはGeneral Allocatorから取得し、Geometry Moduleが内部Arrayのlifetimeを管理する。新規ImportではPipelineが両GPU Rangeの確保・Upload後にRegistryへ登録し、成功時にCPU Geometryと両Rangeの管理をRegistryへ引き継ぐ。Recoverable Failureでは取得済みのResourceとRangeをRollbackする。既存Geometryの再取得ではReference Countを増やし、同じ両Rangeを共有する。最終ReferenceのReleaseではRegistryから両Managerへ個別freeを依頼し、CPU GeometryをDestroyする。RangeのfreeはGPU Buffer Objectの破棄とは別である。
 
 上記は現行の正常経路とRollbackの設計を示す。全Failure Pathの検証完了やValidation Policyへの全面適合を意味しない。
 
-現行UI Text Mesh Render ResourceはRenderer Frontendに属し、次のResourceを所有する。
+現行UI Text Meshについても、Font Registryと各GPU Buffer ManagerはRenderer Frontendが所有する。Static / Dynamicの描画経路はShader Program、Font Registryおよび初期化後不変のShared EBOを共用する。VAOはそれぞれ対応するVBOと共通EBOに関連付ける。
 
 ```text
-UI Text Mesh Render Resource
-    ├─ GPU Buffer Manager (Static VBO / Range Allocator)
-    ├─ Linear GPU Buffer Manager (Dynamic VBO / Linear Range Allocator)
-    ├─ Linear GPU Buffer Manager (Shared EBO / 初期化後不変)
-    ├─ Static VAO / Dynamic VAO（共通EBOを関連付け）
-    └─ Shader Program / Font Registry（共有）
+Renderer Frontend (UI Text Mesh関連のみ抜粋)
+    ├─ GPU Buffer Managers
+    │    ├─ GPU Buffer Manager (Static VBO / Range Allocator)
+    │    ├─ Linear GPU Buffer Manager (Dynamic VBO / Linear Range Allocator)
+    │    └─ Linear GPU Buffer Manager (Shared EBO / 初期化後不変)
+    ├─ Resource Registries
+    │    └─ Font Registry
+    └─ UI Text Mesh Render Resource
+         ├─ Static VAO / Dynamic VAO（共通EBOを関連付け）
+         └─ Shader Program（共有）
 ```
 
 Static MeshのAllocation DescriptorとDraw RangeはMesh Valueにあり、Scene等が個別Releaseまでの利用Lifetimeを管理する。Dynamic MeshはDraw Rangeだけを保持し、SceneからFrontend APIを経由してDynamic VBOだけをText生成前にResetする。Release / Reset後もValueは残るが使用しない。Font利用権は別途上位が保持し、Mesh Release後にFont Releaseする。CPU一時Geometryは両経路ともGeneral Allocatorで取得・Upload後Destroyする。Shared EBOのResetやMesh単位のEBO Allocationは行わない。GPU Rangeの論理LifetimeとGPU Command完了は別であり、Reset Authorityの全体設計・GPU同期の詳細は後続で再評価する。
+
+### 12.3 Renderer FrontendのResource LifetimeとConfig
+
+Frontendの生成順序はBackend Context、GPU Buffer Managers、Render Resources、Resource Registriesとし、終了時は逆順とする。Geometry Registryの終了処理は対応するManagerを利用してRangeを解放するため、Managerのlifetime内で行う。VAOも対応するBuffer Objectの破棄前に終了する。ManagerがborrowするBackend ContextはManagerの終了まで生存させる。
+
+Registry生成時のCPU-side subsystem allocationは上位のSubsystem Allocator Rollbackで処理する。一方、GPU Buffer Manager生成途中のRecoverable Failureでは、生成済みManagerを共通のDeinitialize処理で終了する。Subsystem AllocatorのRollbackだけでは独立したGPU ResourceやManager内部のResourceは解放されない。生成完了後の上位処理の失敗はFrontendのRollbackで処理する。DATA_CORRUPTED確定後は通常のRollbackを行わない。
+
+Application向け`renderer_frontend_config_t`は`renderer_registry_config_t`と`renderer_gpu_buffer_config_t`から構成する。GPU Buffer ConfigではLine、Point、UI Quad、Untextured Vertex、Glyph等の論理Capacityと、通常Managerの最大個別Allocation数を明示する。Frontendは要素Layoutに基づきByte Sizeをoverflow検査付きで算出し、AlignmentとBuffer Usageを内部Manager Configに設定する。UI TextのShared EBOはStatic / Dynamic Glyph Capacityの大きい方に対応するIndex容量を持つ。Registry CapacityとGPU Bufferの最大Allocation数は独立した設定値とする。
+
+今回のOwnership移管では既存9 ManagerのInstance構成、Range Allocation方式、容量およびStatic / Dynamicの区分を維持する。既存UI TextのShared EBOを除き、新たなBuffer Instanceの共用化は行っていない。GPU Buffer Status取得APIとApplication Diagnosticsへの表示は後続Workとする。
 
 ---
