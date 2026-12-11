@@ -25,10 +25,10 @@ extern "C" {
 
 typedef struct texture_gpu_config texture_gpu_config_t;
 
-typedef renderer_backend_result_t (*pfn_renderer_texture_create)(int32_t texture_unit_index_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);    /**< renderer_texture_vtableが保持するrenderer_texture_createの前方宣言 */
+typedef renderer_backend_result_t (*pfn_renderer_texture_create)(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);    /**< renderer_texture_vtableが保持するrenderer_texture_createの前方宣言 */
 typedef void (*pfn_renderer_texture_destroy)(renderer_backend_texture_t** texture_handle_); /**< renderer_texture_vtableが保持するrenderer_texture_destroyの前方宣言 */
-typedef renderer_backend_result_t (*pfn_renderer_texture_bind)(const renderer_backend_texture_t* texture_handle_);   /**< renderer_texture_vtableが保持するrenderer_texture_bindの前方宣言 */
-typedef renderer_backend_result_t (*pfn_renderer_texture_unbind)(const renderer_backend_texture_t* texture_handle_);    /**< renderer_texture_vtableが保持するrenderer_texture_unbindの前方宣言 */
+typedef renderer_backend_result_t (*pfn_renderer_texture_bind)(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);   /**< renderer_texture_vtableが保持するrenderer_texture_bindの前方宣言 */
+typedef renderer_backend_result_t (*pfn_renderer_texture_unbind)(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);    /**< renderer_texture_vtableが保持するrenderer_texture_unbindの前方宣言 */
 typedef renderer_backend_result_t (*pfn_renderer_texture_pixel_upload)(const renderer_backend_texture_t* texture_handle_, int32_t width_, int32_t height_, const uint8_t* pixels_);
 typedef bool (*pfn_renderer_texture_is_valid)(const renderer_backend_texture_t* texture_handle_);
 
@@ -65,11 +65,12 @@ typedef struct renderer_texture_vtable {
      * @brief テクスチャをactiveにし、bindする
      *
      * @param[in] texture_handle_ bind対象テクスチャハンドル保有構造体インスタンスへのポインタ
+     * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
      *
-     * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_ == NULL
-     * @retval RENDERER_BACKEND_DATA_CORRUPTED 以下のいずれか
-     * - texture_handle_->handle == 0
-     * - texture_handle_->unit_number < 0
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
+     * - texture_handle_ == NULL
+     * - texture_unit_index_ < 0
+     * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
      * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
      */
     pfn_renderer_texture_bind renderer_texture_bind;
@@ -78,11 +79,12 @@ typedef struct renderer_texture_vtable {
      * @brief テクスチャをactiveにし、unbindする
      *
      * @param[in] texture_handle_ unbind対象テクスチャGPUリソース構造体インスタンスへのポインタ
+     * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
      *
-     * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_ == NULL
-     * @retval RENDERER_BACKEND_DATA_CORRUPTED 以下のいずれか
-     * - texture_handle_->handle == 0
-     * - texture_handle_->unit_number < 0
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
+     * - texture_handle_ == NULL
+     * - texture_unit_index_ < 0
+     * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
      * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
      */
     pfn_renderer_texture_unbind renderer_texture_unbind;

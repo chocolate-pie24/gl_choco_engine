@@ -93,6 +93,12 @@
 
 // 将来的にrenderer_frontend/render_resourcesに移しても良い(ただしapplicationには非公開とし、窓口はあくまでrenderer_frontendにする)
 
+typedef enum {
+    TEXTURE_UNIT_DIFFUSE = 0,
+    TEXTURE_UNIT_NORMAL = 1,
+    TEXTURE_UNIT_SPECULAR = 2,
+} texture_unit_index_t;
+
 typedef struct {
     // Geometry Registries
     line_mesh_geometry_registry_t* line_mesh_geometry_registry;
@@ -1536,7 +1542,7 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* r
         goto cleanup;
     }
 
-    ret_texture = texture_gpu_resource_bind(gpu_resource);
+    ret_texture = texture_gpu_resource_bind(gpu_resource, TEXTURE_UNIT_DIFFUSE);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
         ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
@@ -1856,7 +1862,7 @@ renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_draw(renderer_
         goto cleanup;
     }
 
-    ret_texture = texture_gpu_resource_bind(gpu_resource);
+    ret_texture = texture_gpu_resource_bind(gpu_resource, TEXTURE_UNIT_DIFFUSE);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
         ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
@@ -1953,7 +1959,7 @@ renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_draw(renderer_f
         goto cleanup;
     }
 
-    ret_texture = texture_gpu_resource_bind(gpu_resource);
+    ret_texture = texture_gpu_resource_bind(gpu_resource, TEXTURE_UNIT_DIFFUSE);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
         ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));

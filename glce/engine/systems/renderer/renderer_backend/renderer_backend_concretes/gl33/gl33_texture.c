@@ -34,14 +34,13 @@
  */
 struct renderer_backend_texture {
     GLuint handle;          /**< テクスチャGPU側リソースハンドル */
-    int32_t unit_number;    /**< シェーダーが参照するテクスチャ用スロット番号(GL_TEXTURE0などのenum値ではなく、GL_TEXTURE0 + unit_num_として使用される0始まりのtexture unit index) */
     texture_gpu_config_t config;
 };
 
-static renderer_backend_result_t gl33_texture_create(int32_t texture_unit_index_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);
+static renderer_backend_result_t gl33_texture_create(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);
 static void gl33_texture_destroy(renderer_backend_texture_t** texture_handle_);
-static renderer_backend_result_t gl33_texture_bind(const renderer_backend_texture_t* texture_handle_);
-static renderer_backend_result_t gl33_texture_unbind(const renderer_backend_texture_t* texture_handle_);
+static renderer_backend_result_t gl33_texture_bind(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);
+static renderer_backend_result_t gl33_texture_unbind(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);
 static renderer_backend_result_t gl33_texture_pixel_upload(const renderer_backend_texture_t* texture_handle_, int32_t width_, int32_t height_, const uint8_t* pixels_);
 
 static bool resolve_min_filter_config(texture_min_filter_config_t src_, GLint* dst_);
@@ -73,7 +72,7 @@ const renderer_texture_vtable_t* gl33_texture_vtable_get(void) {
     return &s_gl33_texture_vtable;
 }
 
-static renderer_backend_result_t gl33_texture_create(int32_t texture_unit_index_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_) {
+static renderer_backend_result_t gl33_texture_create(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
@@ -88,11 +87,6 @@ static renderer_backend_result_t gl33_texture_create(int32_t texture_unit_index_
     IF_ARG_NULL_GOTO_CLEANUP(config_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_texture_handle_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_texture_handle_, ret, RENDERER_BACKEND_BAD_OPERATION);
-    if(0 > texture_unit_index_) {
-        ret = RENDERER_BACKEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("gl33_texture_create(%s) - Provided texture_unit_index_ is not valid.", renderer_backend_result_to_str(ret));
-        goto cleanup;
-    }
     if(!texture_gpu_config_is_valid(config_)) {
         ret = RENDERER_BACKEND_INVALID_ARGUMENT;
         ERROR_MESSAGE("gl33_texture_create(%s) - Provided config_ is not valid.", renderer_backend_result_to_str(ret));
@@ -116,13 +110,12 @@ static renderer_backend_result_t gl33_texture_create(int32_t texture_unit_index_
         goto cleanup;
     }
     tmp_texture->handle = 0;
-    tmp_texture->unit_number = texture_unit_index_;
     tmp_texture->config = *config_;
 
     mock_glGetIntegerv(GL_ACTIVE_TEXTURE, &current_unit);
 
     mock_glGenTextures(1, &tmp_texture->handle);
-    mock_glActiveTexture(GL_TEXTURE0 + (GLenum)texture_unit_index_);
+    mock_glActiveTexture(GL_TEXTURE0);
 
     mock_glBindTexture(GL_TEXTURE_2D, tmp_texture->handle);
 
@@ -181,14 +174,13 @@ static void gl33_texture_destroy(renderer_backend_texture_t** texture_handle_) {
  * @brief テクスチャをactiveにし、bindする
  *
  * @param[in] texture_handle_ bind対象テクスチャハンドル保有構造体インスタンスへのポインタ
+ * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号(GL_TEXTURE0などのenum値ではなく、GL_TEXTURE0 + texture_unit_index_として使用される0始まりのtexture unit index)
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_ == NULL
- * @retval RENDERER_BACKEND_DATA_CORRUPTED 以下のいずれか
- * - texture_handle_->handle == 0
- * - texture_handle_->unit_number < 0
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-static renderer_backend_result_t gl33_texture_bind(const renderer_backend_texture_t* texture_handle_) {
+static renderer_backend_result_t gl33_texture_bind(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(texture_handle_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -197,13 +189,13 @@ static renderer_backend_result_t gl33_texture_bind(const renderer_backend_textur
         ERROR_MESSAGE("gl33_texture_bind(%s) - Provided texture_handle_ is corrupted.", renderer_backend_result_to_str(ret));
         goto cleanup;
     }
-    if(0 > texture_handle_->unit_number) {
-        ret = RENDERER_BACKEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("gl33_texture_bind(%s) - Provided texture_handle_ is corrupted.", renderer_backend_result_to_str(ret));
+    if(0 > texture_unit_index_) {
+        ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("gl33_texture_bind(%s) - Provided texture_unit_index_ is not valid.", renderer_backend_result_to_str(ret));
         goto cleanup;
     }
 
-    mock_glActiveTexture(GL_TEXTURE0 + (GLenum)texture_handle_->unit_number);
+    mock_glActiveTexture(GL_TEXTURE0 + (GLenum)texture_unit_index_);
     mock_glBindTexture(GL_TEXTURE_2D, texture_handle_->handle);
 
     ret = RENDERER_BACKEND_SUCCESS;
@@ -216,14 +208,13 @@ cleanup:
  * @brief テクスチャをactiveにし、unbindする
  *
  * @param[in] texture_handle_ unbind対象テクスチャGPUリソース構造体インスタンスへのポインタ
+ * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号(GL_TEXTURE0などのenum値ではなく、GL_TEXTURE0 + texture_unit_index_として使用される0始まりのtexture unit index)
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_ == NULL
- * @retval RENDERER_BACKEND_DATA_CORRUPTED 以下のいずれか
- * - texture_handle_->handle == 0
- * - texture_handle_->unit_number < 0
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-static renderer_backend_result_t gl33_texture_unbind(const renderer_backend_texture_t* texture_handle_) {
+static renderer_backend_result_t gl33_texture_unbind(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(texture_handle_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -232,13 +223,13 @@ static renderer_backend_result_t gl33_texture_unbind(const renderer_backend_text
         ERROR_MESSAGE("gl33_texture_unbind(%s) - Provided texture_handle_ is corrupted.", renderer_backend_result_to_str(ret));
         goto cleanup;
     }
-    if(0 > texture_handle_->unit_number) {
-        ret = RENDERER_BACKEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("gl33_texture_unbind(%s) - Provided texture_handle_ is corrupted.", renderer_backend_result_to_str(ret));
+    if(0 > texture_unit_index_) {
+        ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("gl33_texture_unbind(%s) - Provided texture_unit_index_ is not valid.", renderer_backend_result_to_str(ret));
         goto cleanup;
     }
 
-    mock_glActiveTexture(GL_TEXTURE0 + (GLenum)texture_handle_->unit_number);
+    mock_glActiveTexture(GL_TEXTURE0 + (GLenum)texture_unit_index_);
     mock_glBindTexture(GL_TEXTURE_2D, 0);
 
     ret = RENDERER_BACKEND_SUCCESS;
@@ -460,9 +451,6 @@ static void NO_COVERAGE mock_glTexImage2D(GLenum target_, GLint level_, GLint in
  */
 static bool gl33_texture_is_valid(const renderer_backend_texture_t* texture_handle_) {
     if(NULL == texture_handle_) {
-        return false;
-    }
-    if(0 > texture_handle_->unit_number) {
         return false;
     }
     if(0 == texture_handle_->handle) {

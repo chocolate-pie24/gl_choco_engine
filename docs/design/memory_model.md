@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-10
+最終更新: 2026-12-11
 
 ## 1. Purpose
 
@@ -382,7 +382,22 @@ GPU側でも、要求されたpayload sizeと論理Rangeの消費量は一致す
 
 GPU論理Rangeの消費量、GPU Bufferのcapacity、GPU Allocator自身が使用するCPU metadata size、Graphics API / Driver内部の実Memory使用量は別のsemanticである。これらを同一のaccounting値として扱わない。
 
-Linear Range AllocatorおよびLinear GPU Buffer Managerの使用量取得・Diagnostic APIは後続Workで扱う。
+2026-12-11にRange / Linear Range Allocatorと対応するGPU Buffer ManagerのStatus取得を整備した。取得値は呼び出し時点の正常な論理管理状態のSnapshotとする。
+
+| Status項目 | Accounting上の意味 |
+|---|---|
+| Range Allocator allocated size | Alignment Paddingを含む生存ALLOCATED Rangeの合計Byte数 |
+| Linear Range Allocator used size | Head Offset。開始位置調整のPaddingを含む消費RangeのByte数 |
+| Free size | 論理Capacityから上記の占有量を引いたByte数 |
+| Range largest free block size | 最大の連続FREE RangeのByte数 |
+| Range max allocatable size | Largest free block sizeをbase alignmentの倍数へ切り下げた値。最大同時Allocation数による制約は考慮せず、Allocation成功の保証ではない |
+| Allocation count / max allocation count | Range方式の生存Allocation数 / 同時Allocation数上限。Linear方式にはこの個別Countを持たない |
+
+Range StatusはFREE Rangeの走査を伴うO(n)、Linear StatusはHead OffsetとCapacityから取得するO(1)の情報である。GPU Allocator / ManagerのStatus取得は正常なObjectを前提とし、Canonical Validatorを実行しない。
+
+Renderer FrontendはConfigで指定する描画要素のSemanticに合わせ、Buffer Capacityおよび占有Byte数を1要素当たりのByte数で割り、端数を切り捨ててElement Capacity / Usageを表示する。Lineは2 Vertex、Pointは1 Vertex、UI Geometry / GlyphのVBOは4 Vertex、対応するEBOは6 Index、Untexturedは1 Vertexを単位とする。Element UsageはPaddingを含む占有相当数であり、実際に格納された要素数や描画数、Resource数を保証しない。UI Text Shared EBOはStatic / Dynamic Glyph Capacityの大きい方に対応し、初期化時に共通Index Patternを全容量分生成するため、使用率100%は正常である。
+
+これらは論理Storage Budgetの観測値であり、GPU Driverの実Memory消費量を取得するものではない。表示責務・SnapshotのOwnershipはdesign_decisions.mdの2026-12-11 Decisionを参照する。
 
 ---
 
@@ -572,6 +587,6 @@ Registry生成時のCPU-side subsystem allocationは上位のSubsystem Allocator
 
 Application向け`renderer_frontend_config_t`は`renderer_registry_config_t`と`renderer_gpu_buffer_config_t`から構成する。GPU Buffer ConfigではLine、Point、UI Quad、Untextured Vertex、Glyph等の論理Capacityと、通常Managerの最大個別Allocation数を明示する。Frontendは要素Layoutに基づきByte Sizeをoverflow検査付きで算出し、AlignmentとBuffer Usageを内部Manager Configに設定する。UI TextのShared EBOはStatic / Dynamic Glyph Capacityの大きい方に対応するIndex容量を持つ。Registry CapacityとGPU Bufferの最大Allocation数は独立した設定値とする。
 
-今回のOwnership移管では既存9 ManagerのInstance構成、Range Allocation方式、容量およびStatic / Dynamicの区分を維持する。既存UI TextのShared EBOを除き、新たなBuffer Instanceの共用化は行っていない。GPU Buffer Status取得APIとApplication Diagnosticsへの表示は後続Workとする。
+今回のOwnership移管では既存9 ManagerのInstance構成、Range Allocation方式、容量およびStatic / Dynamicの区分を維持する。既存UI TextのShared EBOを除き、新たなBuffer Instanceの共用化は行っていない。GPU Buffer Status取得APIとApplication Diagnosticsへの表示は2026-12-11に実装完了した。Frontend内部の永続Snapshotは表示時に更新し、GPU ResourceのOwnershipやAllocation lifetimeを変更しない。Accountingの意味は§8を参照する。
 
 ---

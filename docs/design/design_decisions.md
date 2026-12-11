@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-10
+最終更新: 2026-12-11
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -2074,6 +2074,7 @@ Subsystem AllocatorおよびFrame AllocatorはLinear Allocatorを利用し、そ
 ## Decision: Runtime StatusとValidation Reportを分離し、diagnostic policyをApplicationに配置する
 
 **Status:** Accepted  
+**Update (2026-12-11):** Diagnostic Input Policyとsystem-wide reportの統括はApplicationに維持する。一方、Renderer固有のStatus集約・整形・表示はRenderer Frontendに委譲する。Presentation責務をApplicationへ一律に集約する以下の記述は、この範囲について末尾の2026-12-11 Decisionで更新する。
 **Update (2026-11-19):** Runtime StatusとValidationの分離、およびDiagnostic Input PolicyをApplicationが所有する原則は維持する。現行Application DiagnosticsはPlatform Event Viewを使用し、独立Engine Event Systemを経由しない。以下のEvent System経由の図と説明は2026-09-26時点の履歴である。  
 **Date:** 2026-09-26  
 **Scope:** Diagnostics / Validation / Application / Event System
@@ -10644,9 +10645,193 @@ FrontendのCanonical Validatorは集約構造を経由して各Registry / Manage
 
 ### Consequences / Remaining Scope
 
-既存のStatic / Dynamic Allocation Policy、Shared Text EBOの初期化後不変契約、Meshの利用Lifetimeを維持する。実際のBuffer共用化、Registryの存廃、Mesh型統合、Frontendのモジュール分割、Default Textureの生成・登録は後続Workとする。GPU Buffer使用量取得APIとApplication Diagnosticsへの表示も別の後続作業として扱う。
+既存のStatic / Dynamic Allocation Policy、Shared Text EBOの初期化後不変契約、Meshの利用Lifetimeを維持する。実際のBuffer共用化、Registryの存廃、Mesh型統合、Frontendのモジュール分割、Default Textureの生成・登録は後続Workとする。GPU Buffer使用量取得APIとApplication Diagnosticsへの表示も別の後続作業として扱う（2026-12-11に完了。後続Decisionを参照）。
 
 ### Verification Status
 
 実装差分`diff(1).txt`および`diff(4).txt`に基づく記録。Ownership / Config移管の実装状態と包括的な回帰検証の完了状態は区別する。本Decisionの追記時に新たなBuild / 実機試験 / Failure Injectionは実施していない。
 
+---
+
+## Decision: GPU Buffer DiagnosticsをRenderer FrontendのSemantic Boundaryに閉じ込める
+
+**Status:** Accepted / Implemented（Runtime Statusの対象Scope）  
+**Date:** 2026-12-11  
+**Scope:** TODO-003 / GPU Allocators / GPU Buffer Managers / Renderer Frontend / Application Diagnostics
+
+### Context
+
+Renderer FrontendのOwnership / Config再構成により全9 GPU Buffer ManagerがFrontend直下のOwned Resourceとなり、GPU Buffer CapacityをLine、Point、UI Geometry、Vertex、Glyph等の論理単位で指定できる構造が成立した。設定した容量と実際の占有量を実行時に比較できるようにするため、GPU AllocatorからApplicationまでのRuntime Status取得・表示を整備した。
+
+### Decision / Rationale
+
+- GPU Allocatorは論理Byte Rangeの占有量・空き領域等を提供し、GPU Buffer Managerは下位Statusと自身のConfigを組み合わせる。いずれもMesh / GeometryのSemanticを持たない。
+- Renderer Frontendは所有するManagerの状態を集約し、自身が容量生成時に用いる描画要素の定義に従ってByte量をElement数へ換算し、Renderer固有のReportを整形・表示する。Applicationは個別Manager・Allocatorの内部型や描画要素換算へ依存しない。
+- 上位でGPU Statusの個別値を消費する要求は現時点でないため、Frontend固有のRange / Linear Status型と集約構造体はrenderer_frontend.c内のprivate型とする。共通Fieldのためだけの追加構造体や公開集約Getterを作らない。Frontendは表示API renderer_frontend_gpu_buffer_status_print() を公開する。
+- 集約Snapshotをrenderer_frontend_tに永続保持し、表示API呼び出し時に更新する。大きな集約Snapshotを一時的にStackへ確保しない。Snapshotは描画・Allocationの管理状態を構成しないためCanonical Validationの対象外とする。
+- GPU Allocator / Managerのstatus_get()は正常な生存Objectを前提とするvoid APIとし、NULLの場合は何も行わず、Canonical Validatorを起動しない。StatusはValidityを表さない。Range StatusはFREE Range走査を行うためO(n)、Linear StatusはO(1)。値の意味はmemory_model.md §8に記録する。破損時の明示的Validation Reportは別責務とする。
+- Application Diagnosticsは診断要求の解釈、CPU Memory Report、Renderer固有Reportの呼び出しと全体の統合を担当する。起動時・KEY_1でRuntime Status、終了時はRenderer解体後にCPU Memory Statusのみを表示する。
+- Status ReportとLoggingは分離する。Reportはstdoutへのfprintf()による明示的な表示とし、Build ModeによってINFO_MESSAGE()が無効になる場合でもCPU / GPU Statusを表示できるようにする。Error通知は従来のERROR_MESSAGE()を維持する。DIAG_MESSAGEや新たなLogging基盤はこのWorkでは追加しない。
+- 使用率のBar文字列生成はRenderer・Allocatorに依存しないbaseのprogress_barへ分離する。整数演算で端数を切り捨て、乗算Overflowを回避する。表示のSemanticおよびReport整形は呼び出し側が所有する。
+
+### Rejected Alternatives
+
+- Applicationで全Manager Statusを集約・換算する方式: Rendererの内部構成とGeometry Semanticが上位へ流出する。
+- Frontendの集約Statusを公開型として上位へ渡す方式、および共通Fieldを別の共通構造体にする方式: 現時点の利用要求に対して不要な公開契約・抽象化を増やす。
+- 通常Status取得のためCanonical Validatorを毎回実行する方式: 観測とIntegrity診断を混同し、不要な検査Costを生む。
+- Report用途を既存Message Severityに追加する方式: SeverityとReport用途を混在させる。既存fprintf()によるReport方式に揃える。
+
+### Consequences / Revisit Conditions
+
+2026-09-26の「Runtime StatusとValidation Reportを分離し、diagnostic policyをApplicationに配置する」Decisionのうち、PresentationをApplicationへ一律集約する部分を更新する。Runtime StatusとValidationの分離、Applicationによる診断起動Policyとsystem-wide orchestrationは維持する。2026-12-10のOwnership / Config実装確定Decisionに記載したGPU Buffer Diagnosticsの後続Workは完了した。新たなGPU Buffer共有、Registry統合、Backend変更は行わない。
+
+上位で個別GPU Statusを消費する実需要（画面表示、外部転送等）が生じた場合は公開Snapshot / 出力契約を再評価する。上位Validation Report、DEEP設定と破損時の走査安全性、CPU Bar Graph、全Subsystem解体後のGeneral Allocator Status、project-wide Pointer Validation / Fail-stopは別Taskへ引き継ぐ。
+
+### Verification Status
+
+開発者による既存描画経路の回帰確認（V-00完了）、Range / Linear Range Allocator Status各8項目PASS、Buffer ManagerのStatus確認、全9 BufferのRuntime Status表示およびProgress Bar 21項目PASSを確認した。2026-12-11のSource差分Reviewでは変更8 CファイルのC11 Syntax Check（DEBUG / TEST / RELEASE × ENABLE_VALID_DEEP 0 / 1、48件）とProgress Barの10万件の整数参照値比較が成功。以後のapplication_destroy()局所Fail-stop、fprintf()移行および改行修正はSource Reviewで確認した。全環境のClean Build / Link、全Failure InjectionおよびCommit / Mergeの実行結果は別途確認する。
+
+---
+
+## Decision: Texture ResourceのIdentityと描画時のTexture Unit Bindingを分離する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-11  
+**Scope:** TODO-003 / Texture GPU Resource / Renderer Backend / Renderer Frontend / Font Rendering
+
+### Context
+
+Renderer Frontend直下にTexture Registryを配置し、通常UI Meshと今後実装するTextured Meshから共用するOwnership構造を整備した。
+
+現行GL33 Texture BackendはTexture Instanceに`unit_number`を保持し、Resource CreateおよびImportの時点でTexture Unitを指定する。Texture RegistryはResource Nameによって既存Resourceを解決するため、同じNameのResourceを異なるUnit指定でImportしても、既存InstanceのUnitは変更されない。Font Registryでも同一Atlas Assetの登録済みGPU Resourceを再利用するため同様の問題が生じ得る。
+
+これから導入するDefault Diffuse / Specular Mapには同じWhite Textureを利用できるが、InstanceにUnitを固定したままではUnit 0とUnit 1のために別々のGPU Resourceを生成する必要がある。Textureの内容・Identity・Lifetimeを描画経路固有のBindingに依存させる理由はない。
+
+### Decision
+
+Texture Instanceは描画用Texture Unit Numberを所有・保持しない。UnitはResource CreateやImportの契約から除去し、描画時のBind / UnbindのOperation引数とする。
+
+Renderer Frontendが各描画経路のSamplerの用途に応じてUnitを決定する。現段階では固定された描画経路別の割当で十分であり、動的なTexture Unit Allocatorは導入しない。Sampler Uniformの設定と実際のBindingはFrontendが整合させる。
+
+| 描画経路 / Sampler | Texture Unit |
+|---|---:|
+| UI Mesh | 0 |
+| Static / Dynamic UI Text Mesh | 0 |
+| Textured Mesh Diffuse | 0 |
+| Textured Mesh Specular | 1 |
+| Textured Mesh Normal | 2 |
+
+Texture RegistryはResource Identity、登録状態、Reference RightおよびLifetimeを管理する。Texture GPU ResourceはBackend Textureを所有し、Backendは指定されたUnitへのBinding Mechanismを提供する。同一GPU Textureは複数UnitへBinding可能なものとして扱い、UnitはRegistryのIdentity Keyとしない。
+
+Texture Parameter設定・GPU Uploadのための一時Bindingは、描画経路のSampler / Unit割当とは別の操作契約とする。Storage操作によって描画用Bindingを意図せず変更しないためのState管理と、Backend / GPU Resource間の具体的な操作分担は実装前に確定する。従来のTightly Packed Pixel Data契約は維持する。
+
+### Rationale / Considered Alternatives
+
+- Texture InstanceにUnitを保持する方式は従来の単一Sampler経路では成立したが、複数Sampler・複数描画経路の間で同一Resourceを再利用する際に制約となる。
+- Resource NameとUnitの組をRegistry Keyにする方式や、用途ごとに同一Pixel DataのGPU Textureを生成する方式は、Bindingの違いだけでResource IdentityとLifetimeを分断するため採用しない。
+- Frontendが描画に必要なBindingを明示的に決定することで、既存のRegistryとMeshのID参照方式を維持し、複数Unitへの再利用を可能にする。
+- Unit割当を動的なResource管理機構へ発展させるのは、固定Sampler契約で対応できない具体的な要求が生じてから検討する。
+
+### Consequences / Supersession
+
+- Backend Textureの永続的なUnit FieldとそのValidator条件を廃止する。Operation引数の妥当性とDevice制約は適切なBoundaryで検査し、包括的Device Capability / GPU Error Policyは独立Workのままとする。
+- Texture GPU Resource、Backend concrete / vtable / wrapper、Texture / Font Pipeline、Frontend Import / Draw、既存caller・テストを整合させる。通常TextureとFont Registryを統合することは要求しない。
+- 2026-11-26「TextureのCPU側Pixel RepresentationとGPU側Storage Formatを分離する」のうち、UnitをResource Create時に指定する契約を置き換える。Pixel RepresentationとGPU Storage FormatのSemantic分離は維持する。
+- 2026-11-24「Renderer Resource Ownershipの再構成は描画Resource群の実装後に再評価する」および2026-12-09「Default Textureの生成統括と登録ResourceのOwnershipを分離する」で保留していたTexture ObjectとUnit Bindingの分離を、TODO-003の先行Workとして実施する。他のRegistry統合・Resource Domain再編等の保留は解除しない。
+
+---
+
+## Decision: Builtin Textureを静的Assetとし、Renderer Frontend初期化時に登録する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-11  
+**Scope:** TODO-003 / Builtin Texture / Default Texture / Texture Registry / Renderer Frontend
+
+### Context
+
+2026-12-09にDefault Textureの生成統括をRenderer Frontend、登録後のOwnershipをTexture Registryに分離することを決定した。
+
+通常のTexture Importでは外部BMPのLoadや単色Pixel Dataの実行時生成を行うが、Engine内部で既知のDefault Textureについてこれらの処理を要求する必要はない。Font Atlasと同じくコンパイル時に組み込まれた静的Assetとして提供できる。また、Texture UnitをResourceから分離するため用途別に同一White Textureを重複生成する必要もなくなる。
+
+### Decision
+
+Builtin Textureは実行ファイルに組み込む読み取り専用のPixel Dataと、それを解釈するために必要なMetadataとして定義する。Asset Moduleは外部File Load、GPU Resource生成、Registry登録、Texture Unit割当を行わない。1×1の単色Assetは静的constデータで十分であり、複雑なAsset追加の実需要が生じるまで専用Offline Toolを要求しない。
+
+以下の5種類を用意する。いずれも1×1のRGB8 Textureとして生成・登録する。
+
+| Builtin Asset | RGB値 | 用途 |
+|---|---|---|
+| Red | (255, 0, 0) | UI / Debug |
+| Green | (0, 255, 0) | UI / Debug |
+| Blue | (0, 0, 255) | UI / Debug |
+| White | (255, 255, 255) | UI / Default Diffuse / Default Specular |
+| Flat Normal | (128, 128, 255) | Default Normal |
+
+Builtin TextureはEngineに組み込まれたTextureという分類、Default TextureはMapが未指定の場合の利用目的であり、両者を同一概念とはしない。Default Diffuse / Specularでは同一White Texture IDを利用する。Default Normalの量子化誤差はTextured Mesh側の検証で考慮する。明示的に指定した外部TextureのImport失敗は未指定と区別し、Builtinへの暗黙Fallbackは行わない。
+
+Renderer Frontend CreateでRegistry生成後にBuiltin AssetからGPU Resourceを生成・登録し、Frontendの正常終了時に全Builtinの存在を保証する。Texture Registry Create自体にGPU生成用Backend Context依存を持ち込まない。登録成功時にGPU ResourceのOwnershipをTexture Registryへ移転する。
+
+Builtin Textureは通常Resourceと同じRegistryで有効なIDを持つが、通常Reference Countによる破棄対象とはしない。Frontendの生存期間中は利用可能であり、登録後のGPU ResourceはRegistryのDeinitializeで破棄する。
+
+### Rationale / Considered Alternatives
+
+- File Loadや動的Pixel生成に依存する方式は、既知で不変の小さなAssetに不要な処理やAllocationを追加する。
+- Static AssetはGPU ResourceのLifetimeを代替しない。GPU Resourceの生成・登録はFrontendが統括し、登録後はRegistryが所有する従来の責務分離を維持する。
+- Builtinを通常のReference Countだけで管理すると、全MeshがReleaseした時点でDefaultの存在保証を失う。BuiltinのLifetimeを通常の利用権と区別することで、Meshは用途に応じた有効IDを利用できる。
+
+### Consequences / Supersession
+
+- 2026-12-09「Default Textureの生成統括と登録ResourceのOwnershipを分離する」のうち、実行時CPU Resourceの生成・登録と用途別Whiteの重複を前提とする部分を置き換える。Frontendの初期化完了時の存在保証、Registryの所有、予約Resource Name・Registry発行ID、通常Reference Count対象外、Map未指定とImport失敗の区別を継承する。
+- Registry EntryのBuiltin識別、予約Nameの具体値、衝突防止、容量・ID範囲、取得API、通常Acquire / Release / Lookupとの境界は専用Workplanの詳細設計で確定する。具体的なState表現や通常Resource容量との別枠化は現時点で実装済み・確定済みとはしない。
+- 部分初期化で回復可能な失敗が生じた場合、未登録GPU Resourceは生成側が、登録済みGPU ResourceはRegistryが破棄する。登録Resourceの破棄をBackend Contextの終了およびSubsystem Allocator Rollbackより先に行う必要がある。DATA_CORRUPTED時は既存のFail-stop契約を維持する。
+- test_sceneの実行時単色TextureをBuiltin Textureに置換し、既存BMP Textureの描画経路は維持する。置換に伴い不要となるSolid Color Import API / helperは残さない。正確なAPI名・Scene設定は実装時に確定する。
+
+---
+
+## Decision: GPU Upload用CPU DataのLifetimeを登録済みRenderer Resourceから分離する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-11  
+**Scope:** TODO-003 / Texture / Geometry / Resource Pipeline / Resource Ownership / CPU and GPU Data Lifetime
+
+### Context
+
+現行Texture RegistryはResource Name、CPU Texture Resource、GPU Texture Resourceを一組として所有する。BMP等から得たPixel DataはGPU Upload後もCPU側のAllocationに残る。しかし通常描画はGPU Resourceを使用し、最新SourceではTexture RegistryのCPU Resource取得APIに呼出元はない。
+
+Line / Static Point / UI / Untextured Geometry RegistryでもGPU RangeとともにCPU Geometryを保持している。描画に必要なのはGPU側のRangeである一方、Untextured MeshのLocal AABB取得ではCPU Vertex Dataを再走査している。このAPIはSTL ViewerやRobot ModelのDebug AABB生成で利用される。
+
+Static / Dynamic Textは既に一時CPU Geometryと描画用MeshのLifetimeを分離している。Dynamic Pointの更新元DataもScene等のProducer側で管理する。この考え方を既存のTexture / Geometry Resourceへ展開する。
+
+### Decision
+
+RendererはGPU ResourceおよびResource管理・描画・既存機能のために必要なMetadataを保持する。GPU Uploadのためだけに確保したCPU Pixel / Vertex / Index Dataの永続所有は廃止する。
+
+通常Texture ImportではLoader等が生成したPixel DataをPipelineの一時所有下に置き、GPU Resource生成・Upload時にBorrowとして利用する。入力Dataの寿命が不要となるBackend契約を確認した上で、GPU Upload後に一時Dataを解放する。Builtin TextureやFont Atlas等の静的const AssetはCopy・AllocatorへのOwnership移譲・Freeの対象としない。
+
+GeometryについてもImport時に利用するCPU Geometryと、GPU Rangeおよび登録済みMetadataのLifetimeを分離する。Geometry RegistryはResource Name、Reference Count、GPU Rangeおよび各Geometryの利用上必要なMetadataを管理する。GPU Buffer StorageとRange管理のOwnerは従来どおりGPU Buffer Managerとする。CPU GeometryのIdentityにResource Nameを埋め込まない。
+
+Untextured MeshのLocal AABBはImport時にCPU Geometryから計算し、必要なMetadataとして保持する方式を基本とする。既存Local AABB取得APIは保存済みMetadataを利用する構造に移行し、STL Viewer / Robot Model等の利用契約を維持する。すべてのGeometryに一律にAABBや追加Metadataを要求しない。
+
+Dynamic Dataは更新元のProducerが必要なLifetimeで保持する。RendererがGPU Uploadのために永続的なCPU複製を持つことは要求しない。Font Layoutに必要なAsset / Glyph情報、Static Asset Storage、他のConsumerが自身の用途で所有するCPU Dataはこの廃止対象ではない。
+
+### Rationale / Considered Alternatives
+
+- 大規模Texture・Geometry Assetを扱う前に、描画に不要なCPU Allocationを保持し続ける構造を解消する。
+- CPU Data保持を一律にRendererの責務とする方式は、将来のCollision / Asset Processing等の実際の利用要件を描画ResourceのLifetimeへ混入させる。別ConsumerがCPU Geometryを必要とする場合には、そのConsumerのOwnershipと必要なDataを別途設計する。
+- Local AABB等は必要となる情報だけをImport時に計算して保持することで、全Vertex Dataの永続所有と取得時の反復走査を避けられる。
+- Resource Identity、GPU Rangeの解放、通常Reference Right、Registration CommitとRollbackという既存Registryの役割はCPU Data所有廃止によって失われない。
+
+### Consequences / Supersession
+
+- 2026-08-30「Texture RegistryをCPU / GPU Texture Resourceのownership commit boundaryとする」のうち、CPU Texture ResourceをGPU ResourceとともにRegistryへmoveして永続所有する部分を置き換える。登録成功を長寿命GPU ResourceのOwnership Commitとする原則、およびPipelineの一時Ownershipと失敗時の責務分離は維持する。
+- 2026-09-02「Geometry resource identityはRegistryが所有しCPU Geometryへ埋め込まない」のうち、CPU GeometryをRegistryが永続所有する部分を置き換える。IdentityのAuthorityをRegistryへ置く判断は維持する。一時Geometryの内部Arrayに関する既存Memory Layoutの判断を一律に否定しない。
+- CPU Texture Resource所有廃止に伴い、過去のCPU Texture Resource Validation / Storage Ownershipに関するDecision（「Texture resource validation responsibilityをBMP Loader / Resource Core / Texture CPU Resourceへ分離する」および2026-11-26のPixel Representation分離Decision）の適用先を再評価する。BMP LoaderのExternal Format検証・Normalization、CPU Pixel LayoutとGPU Storage FormatのSemantic分離、必要なByte数のchecked arithmeticおよび成立済みResourceのIntegrityを保証する責務は維持する。不要となるObjectのためだけにValidatorや変換APIを残さない。
+- CPU Resource取得API、不要なSolid Color API / helper、旧Unit引数・State条件等は利用箇所の消滅を確認して削除する。残る一時Geometry型やLoaderのPixel Layout契約を無条件に廃止しない。
+- Texture側とGeometry側の移行は独立したCheckpointとする。GPU Range / Metadata / Reference Right、正常・回復可能な失敗時のOwnership ClosureおよびDATA_CORRUPTED時のFail-stopを既存Policyに従って整合させる。
+- Texture / Geometry Registry全面統合、Resource Service新設、Collision Geometryの設計、GPU Context喪失後の自動再Upload、Frame Allocator導入は本Decisionの対象外とする。
+
+### Related Work / Verification Status
+
+実施計画は `glce_builtin_texture_resource_refactoring_workplan.md`（TODO-003の先行Work）を参照する。親 `glce_textured_mesh_workplan.md` のD-01 / I-01 / I-02 / V-01との対応を維持し、本先行Work完了後にTextured Mesh本体の設計・実装へ進む。
+
+本日の3件のDecisionは `glce_source_context(20261211-032957).txt` の関連Module調査と設計合意に基づく。2026-12-09〜11のOwnership / Config移管およびGPU Buffer Diagnosticsの完了実績とは区別し、今回のUnit分離、Builtin登録、CPU Data所有廃止はImplementation Pendingとする。本追記時点でSource変更、Build / Runtime / Failure Injection、Commit / Mergeは実施していない。

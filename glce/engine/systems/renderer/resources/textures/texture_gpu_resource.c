@@ -55,14 +55,14 @@ texture_result_t texture_gpu_resource_create(
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_texture_create(backend_context_, texture_unit_index_, config_, &tmp_backend_texture);
+    ret_renderer_backend = renderer_backend_texture_create(backend_context_, config_, &tmp_backend_texture);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_create(%s) - renderer_backend_texture_create failed.", texture_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_texture_bind(backend_context_, tmp_backend_texture);
+    ret_renderer_backend = renderer_backend_texture_bind(backend_context_, tmp_backend_texture, texture_unit_index_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_create(%s) - renderer_backend_texture_bind failed.", texture_result_to_str(ret));
@@ -77,7 +77,7 @@ texture_result_t texture_gpu_resource_create(
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_texture_unbind(backend_context_, tmp_backend_texture);
+    ret_renderer_backend = renderer_backend_texture_unbind(backend_context_, tmp_backend_texture, texture_unit_index_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_create(%s) - renderer_backend_texture_unbind failed.", texture_result_to_str(ret));
@@ -107,7 +107,7 @@ cleanup:
         return ret;
     }
     if(texture_bound) {
-        ret_renderer_backend = renderer_backend_texture_unbind(backend_context_, tmp_backend_texture);
+        ret_renderer_backend = renderer_backend_texture_unbind(backend_context_, tmp_backend_texture, texture_unit_index_);
         if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
             ERROR_MESSAGE("texture_gpu_resource_create(%s) - renderer_backend_texture_unbind failed.", texture_result_to_str(TEXTURE_DATA_CORRUPTED));
             ret = TEXTURE_DATA_CORRUPTED;
@@ -142,43 +142,7 @@ void texture_gpu_resource_destroy(texture_gpu_resource_t** texture_resource_) {
     *texture_resource_ = NULL;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - texture_resource_のNULLを全Build Modeで検査する。
- * - DEBUG / TEST Buildでは、
- *   texture_gpu_resource_is_valid()を実行する。
- * - ResourceのValidity検証に失敗した場合は
- *   TEXTURE_DATA_CORRUPTEDを返す。
- * - RELEASE Buildではis_valid()を実行しない。
- * - Backend ContextのLifetimeはcallerのContractとして扱う。
- *
- * Operation:
- * - Resource内部のbackend_contextとbackend_textureを取得する。
- * - renderer_backend_texture_bind()へ渡して
- *   Backend TextureのBindを実行する。
- * - BackendのResultをTexture Result Codeへ変換する。
- * - BackendのBind成功時にTEXTURE_SUCCESSを返す。
- *
- * State / Ownership:
- * - 本APIはBackendのBinding Stateを変更する。
- * - texture_gpu_resource_tの内部Fieldは変更しない。
- * - ResourceのOwnership Transferは発生しない。
- * - Resource内部にBinding Stateを保存しない。
- *
- * Failure:
- * - ResourceがNULLの場合はTEXTURE_INVALID_ARGUMENTを返す。
- * - DEBUG / TEST BuildでValidity検証に失敗した場合は
- *   BackendのBind操作を実行しない。
- * - BackendのBind失敗時には変換したResult Codeを返す。
- * - 本Moduleでは独立したRollbackを行わない。
- *
- * Postconditions:
- * - 成功時、Renderer BackendによるBindが完了する。
- * - Resource自身のCanonical Stateは変更しない。
- */
-texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture_resource_) {
+texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture_resource_, int32_t texture_unit_index_) {
     texture_result_t ret = TEXTURE_INVALID_ARGUMENT;
 
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
@@ -192,7 +156,7 @@ texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture
     }
 #endif
 
-    ret_renderer_backend = renderer_backend_texture_bind(texture_resource_->backend_context, texture_resource_->backend_texture);
+    ret_renderer_backend = renderer_backend_texture_bind(texture_resource_->backend_context, texture_resource_->backend_texture, texture_unit_index_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_bind(%s) - renderer_backend_texture_bind failed.", texture_result_to_str(ret));
@@ -205,43 +169,7 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - texture_resource_のNULLを全Build Modeで検査する。
- * - DEBUG / TEST Buildでは、
- *   texture_gpu_resource_is_valid()を実行する。
- * - ResourceのValidity検証に失敗した場合は
- *   TEXTURE_DATA_CORRUPTEDを返す。
- * - RELEASE Buildではis_valid()を実行しない。
- * - Backend ContextのLifetimeはcallerのContractとして扱う。
- *
- * Operation:
- * - Resource内部のbackend_contextとbackend_textureを取得する。
- * - renderer_backend_texture_unbind()へ渡して
- *   Backend TextureのUnbindを実行する。
- * - BackendのResultをTexture Result Codeへ変換する。
- * - BackendのUnbind成功時にTEXTURE_SUCCESSを返す。
- *
- * State / Ownership:
- * - 本APIはBackendのBinding Stateを変更する。
- * - texture_gpu_resource_tの内部Fieldは変更しない。
- * - ResourceのOwnership Transferは発生しない。
- * - Resource内部にBinding Stateを保存しない。
- *
- * Failure:
- * - ResourceがNULLの場合はTEXTURE_INVALID_ARGUMENTを返す。
- * - DEBUG / TEST BuildでValidity検証に失敗した場合は
- *   BackendのUnbind操作を実行しない。
- * - BackendのUnbind失敗時には変換したResult Codeを返す。
- * - 本Moduleでは独立したRollbackを行わない。
- *
- * Postconditions:
- * - 成功時、Renderer BackendによるUnbindが完了する。
- * - Resource自身のCanonical Stateは変更しない。
- */
-texture_result_t texture_gpu_resource_unbind(const texture_gpu_resource_t* texture_resource_) {
+texture_result_t texture_gpu_resource_unbind(const texture_gpu_resource_t* texture_resource_, int32_t texture_unit_index_) {
     texture_result_t ret = TEXTURE_INVALID_ARGUMENT;
 
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
@@ -255,7 +183,7 @@ texture_result_t texture_gpu_resource_unbind(const texture_gpu_resource_t* textu
     }
 #endif
 
-    ret_renderer_backend = renderer_backend_texture_unbind(texture_resource_->backend_context, texture_resource_->backend_texture);
+    ret_renderer_backend = renderer_backend_texture_unbind(texture_resource_->backend_context, texture_resource_->backend_texture, texture_unit_index_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = texture_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("texture_gpu_resource_unbind(%s) - renderer_backend_texture_unbind failed.", texture_result_to_str(ret));

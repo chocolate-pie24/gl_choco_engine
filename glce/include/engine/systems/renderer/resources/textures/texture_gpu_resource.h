@@ -90,13 +90,15 @@ void texture_gpu_resource_destroy(texture_gpu_resource_t** texture_resource_);
  * - BackendのOperation条件はrenderer_backend_texture_bind()へ
  *   検証を委譲する。
  *
- * @param[in] texture_resource_
- *            Bind対象のGPU Texture Resource。
+ * @param[in] texture_resource_ Bind対象のGPU Texture Resource。
+ * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
  *
  * @retval TEXTURE_SUCCESS
  *         TextureのBind成功。
- * @retval TEXTURE_INVALID_ARGUMENT
- *         ResourceがNULL、またはBackendの入力条件が不正。
+ * @retval TEXTURE_INVALID_ARGUMENT 以下のいずれか
+ *         - ResourceがNULL
+ *         - Backendの入力条件が不正
+ *         - texture_unit_index_ < 0
  * @retval TEXTURE_BAD_OPERATION
  *         BackendのOperationが成立しない。
  * @retval TEXTURE_DATA_CORRUPTED
@@ -112,7 +114,7 @@ void texture_gpu_resource_destroy(texture_gpu_resource_t** texture_resource_);
  * @post 成功時、対象TextureがRenderer BackendにBindされる。
  * @post ResourceのOwnershipは変更されない。
  */
-texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture_resource_);
+texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture_resource_, int32_t texture_unit_index_);
 
 /**
  * @brief GPU Texture Resourceが所有するTextureをUnbindする。
@@ -134,13 +136,15 @@ texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture
  * - BackendのOperation条件はrenderer_backend_texture_unbind()へ
  *   検証を委譲する。
  *
- * @param[in] texture_resource_
- *            Unbind対象のGPU Texture Resource。
+ * @param[in] texture_resource_ Unbind対象のGPU Texture Resource。
+ * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
  *
  * @retval TEXTURE_SUCCESS
  *         TextureのUnbind成功。
- * @retval TEXTURE_INVALID_ARGUMENT
- *         ResourceがNULL、またはBackendの入力条件が不正。
+ * @retval TEXTURE_INVALID_ARGUMENT 以下のいずれか
+ *         - ResourceがNULL
+ *         - Backendの入力条件が不正。
+ *         - texture_unit_index_ < 0
  * @retval TEXTURE_BAD_OPERATION
  *         BackendのOperationが成立しない。
  * @retval TEXTURE_DATA_CORRUPTED
@@ -157,7 +161,7 @@ texture_result_t texture_gpu_resource_bind(const texture_gpu_resource_t* texture
  *       Unbind操作が完了する。
  * @post ResourceのOwnershipは変更されない。
  */
-texture_result_t texture_gpu_resource_unbind(const texture_gpu_resource_t* texture_resource_);
+texture_result_t texture_gpu_resource_unbind(const texture_gpu_resource_t* texture_resource_, int32_t texture_unit_index_);
 
 /**
  * @brief GPU Texture ResourceのCanonical Validityを検証する。

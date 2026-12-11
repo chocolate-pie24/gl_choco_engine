@@ -27,7 +27,7 @@ typedef struct renderer_backend_context renderer_backend_context_t; /**< Rendere
 
 typedef struct texture_gpu_config texture_gpu_config_t;
 
-renderer_backend_result_t renderer_backend_texture_create(const renderer_backend_context_t* backend_context_, int32_t texture_unit_index_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);
+renderer_backend_result_t renderer_backend_texture_create(const renderer_backend_context_t* backend_context_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);
 
 /**
  * @brief Renderer Backend Textureを破棄する
@@ -64,34 +64,34 @@ void renderer_backend_texture_destroy(const renderer_backend_context_t* backend_
  *
  * @param[in] backend_context_ Renderer Backendコンテキスト構造体インスタンスへのポインタ
  * @param[in] texture_handle_ bind対象テクスチャハンドル保有構造体インスタンスへのポインタ
+ * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
  * - backend_context_ == NULL
  * - texture_handle_ == NULL
+ * - texture_unit_index_ < 0
  * @retval RENDERER_BACKEND_BAD_OPERATION backend_context_->texture_vtableがNULLで未初期化
- * @retval RENDERER_BACKEND_DATA_CORRUPTED
- * Concrete側でTexture Handleが0、
- * またはTexture Unit Indexが負数であることを検出した
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED Concrete側でTexture Handleが0
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-renderer_backend_result_t renderer_backend_texture_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_);
+renderer_backend_result_t renderer_backend_texture_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);
 
 /**
  * @brief テクスチャをunbindする
  *
  * @param[in] backend_context_ Renderer Backendコンテキスト構造体インスタンスへのポインタ
  * @param[in] texture_handle_ unbind対象テクスチャGPUリソース構造体インスタンスへのポインタ
+ * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
  *
  * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
  * - backend_context_ == NULL
  * - texture_handle_ == NULL
+ * - texture_unit_index_ < 0
  * @retval RENDERER_BACKEND_BAD_OPERATION backend_context_->texture_vtableがNULLで未初期化
- * @retval RENDERER_BACKEND_DATA_CORRUPTED
- * Concrete側でTexture Handleが0、
- * またはTexture Unit Indexが負数であることを検出した
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED Concrete側でTexture Handleが0
  * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
  */
-renderer_backend_result_t renderer_backend_texture_unbind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_);
+renderer_backend_result_t renderer_backend_texture_unbind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);
 
 renderer_backend_result_t renderer_backend_texture_pixel_upload(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_, int32_t width_, int32_t height_, const uint8_t* pixels_);
 
