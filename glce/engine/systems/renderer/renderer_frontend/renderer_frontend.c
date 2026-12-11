@@ -5,7 +5,9 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
+#include "engine/base/progress_bar.h"
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/intmath.h"
@@ -152,6 +154,119 @@ typedef struct {
     renderer_backend_vao_t* dynamic_vao;
 } ui_text_mesh_render_resource_t;
 
+/**
+ * @brief Range Allocator方式のGPU Bufferの使用状況
+ *
+ * GPU Buffer Managerから取得したStatusと、描画要素単位に
+ * 換算したGPU Bufferの容量および使用量を保持する。
+ *
+ * 描画要素の単位はrenderer_gpu_buffer_config_tの
+ * 各Capacityの定義に従う。
+ *
+ * - Line Mesh: 線分（2頂点）
+ * - Static Point Mesh: 点（1頂点）
+ * - UI Mesh VBO: UI Geometry（4頂点）
+ * - UI Mesh EBO: UI Geometry（6 Index）
+ * - Untextured Mesh: 頂点（point_normal_vertex_t）
+ * - Static UI Text Mesh: Glyph（4頂点）
+ *
+ * 本構造体はRenderer Frontend内部で永続保持する観測用Snapshotであり、
+ * GPU Buffer Statusの表示APIが実行された際に更新される。
+ *
+ * GPU Bufferの管理状態そのものを構成するデータではないため、
+ * Renderer FrontendのCanonical Validationの対象外とする。
+ *
+ * @note
+ * used_element_countはAllocation済み領域のサイズを描画要素単位に
+ * 換算した値であり、実際に格納されている描画要素数を
+ * 保証するものではない。
+ * Alignment Paddingも使用量に含まれ、換算時の端数は切り捨てる。
+ *
+ * @note
+ * max_allocatable_sizeは連続空き領域のサイズとAlignmentに基づく値であり、
+ * 最大同時Allocation数による制約は考慮しない。
+ *
+ * @see renderer_gpu_buffer_config_t
+ *
+ * @par AI支援
+ * このドキュメントはChatGPT（OpenAI）を用いて草案を生成し、
+ * プロジェクト作成者が内容を確認・修正した。
+ */
+typedef struct gpu_buffer_status {
+    size_t gpu_buffer_size;         /**< GPU Bufferの総容量（Byte） */
+    size_t allocated_size;          /**< Alignment Paddingを含むAllocation済み領域の合計サイズ（Byte） */
+    size_t free_size;               /**< 全空き領域の合計サイズ（Byte） */
+    size_t base_align;              /**< Allocation時のAlignment（Byte） */
+    buffer_usage_t buffer_usage;    /**< GPU BufferのUsage */
+    size_t allocation_count;        /**< 現在生存しているAllocation数 */
+    size_t max_allocation_count;    /**< 最大同時Allocation数 */
+    size_t free_block_count;        /**< 連続空き領域の数 */
+    size_t largest_free_block_size; /**< 最大の連続空き領域のサイズ（Byte） */
+    size_t max_allocatable_size;    /**< 最大連続空き領域をbase_alignの倍数に切り下げたサイズ（Byte） */
+    size_t element_capacity;        /**< GPU Bufferの総容量を描画要素数に換算した値 */
+    size_t used_element_count;      /**< Allocation済み領域のサイズを描画要素数に換算した値 */
+} gpu_buffer_status_t;
+
+/**
+ * @brief Linear Range Allocator方式のGPU Bufferの使用状況
+ *
+ * Linear GPU Buffer Managerから取得したStatusと、描画要素単位に
+ * 換算したGPU Bufferの容量および使用量を保持する。
+ *
+ * 描画要素の単位はrenderer_gpu_buffer_config_tの
+ * 各Capacityの定義に従う。
+ *
+ * - Dynamic Point Mesh: 点（1頂点）
+ * - Dynamic UI Text Mesh: Glyph（4頂点）
+ * - Shared UI Text Mesh EBO: Glyph（6 Index）
+ *
+ * Shared UI Text Mesh EBOの容量はStatic Glyph Capacityと
+ * Dynamic Glyph Capacityの大きい方に対応する。
+ *
+ * 本構造体はRenderer Frontend内部で永続保持する観測用Snapshotであり、
+ * GPU Buffer Statusの表示APIが実行された際に更新される。
+ *
+ * GPU Bufferの管理状態そのものを構成するデータではないため、
+ * Renderer FrontendのCanonical Validationの対象外とする。
+ *
+ * @note
+ * used_sizeはLinear Range Allocatorの先頭から現在のAllocation位置までの
+ * サイズであり、Alignment Paddingを含む。
+ *
+ * @note
+ * used_element_countは使用済み領域のサイズを描画要素単位に
+ * 換算した値であり、実際に格納されている描画要素数を
+ * 保証するものではない。
+ * Alignment Paddingも使用量に含まれ、換算時の端数は切り捨てる。
+ *
+ * @see renderer_gpu_buffer_config_t
+ *
+ * @par AI支援
+ * このドキュメントはChatGPT（OpenAI）を用いて草案を生成し、
+ * プロジェクト作成者が内容を確認・修正した。
+ */
+typedef struct linear_gpu_buffer_status {
+    size_t gpu_buffer_size;         /**< GPU Bufferの総容量（Byte） */
+    size_t used_size;               /**< Alignment Paddingを含む使用済み領域のサイズ（Byte） */
+    size_t free_size;               /**< 未使用領域のサイズ（Byte） */
+    size_t base_align;              /**< Allocation時のAlignment（Byte） */
+    buffer_usage_t buffer_usage;    /**< GPU BufferのUsage */
+    size_t element_capacity;        /**< GPU Bufferの総容量を描画要素数に換算した値 */
+    size_t used_element_count;      /**< 使用済み領域のサイズを描画要素数に換算した値 */
+} linear_gpu_buffer_status_t;
+
+typedef struct gpu_buffer_statuses {
+    gpu_buffer_status_t line_mesh_vbo;
+    gpu_buffer_status_t point_mesh_static_vbo;
+    linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
+    gpu_buffer_status_t ui_mesh_vbo;
+    gpu_buffer_status_t ui_mesh_ebo;
+    gpu_buffer_status_t untextured_mesh_vbo;
+    gpu_buffer_status_t ui_text_mesh_static_vbo;
+    linear_gpu_buffer_status_t ui_text_mesh_dynamic_vbo;
+    linear_gpu_buffer_status_t ui_text_mesh_ebo;
+} gpu_buffer_statuses_t;
+
 struct renderer_frontend {
     renderer_backend_context_t* renderer_backend_context;
 
@@ -163,6 +278,8 @@ struct renderer_frontend {
 
     resource_registries_t* resource_registries;
     gpu_buffer_managers_t* gpu_buffer_managers;
+
+    gpu_buffer_statuses_t gpu_buffer_statuses;
 };
 
 static renderer_frontend_result_t resource_registries_create(subsystem_allocator_t* allocator_, const renderer_registry_config_t* config_, resource_registries_t** out_registries_);
@@ -201,6 +318,14 @@ static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t
 static bool ui_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const ui_mesh_render_resource_t* render_resource_);
 static bool untextured_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const untextured_mesh_render_resource_t* render_resource_);
 static bool ui_text_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const ui_text_mesh_render_resource_t* render_resource_);
+
+static void gpu_buffer_statuses_update(renderer_frontend_t* renderer_frontend_);
+static void gpu_buffer_status_get(const gpu_buffer_manager_t* buffer_manager_, size_t bytes_per_element_, gpu_buffer_status_t* out_status_);
+static void linear_gpu_buffer_status_get(const linear_gpu_buffer_manager_t* buffer_manager_, size_t bytes_per_element_, linear_gpu_buffer_status_t* out_status_);
+
+static void gpu_buffer_status_print(const char* name_, const char* element_unit_, const gpu_buffer_status_t* status_);
+static void linear_gpu_buffer_status_print(const char* name_, const char* element_unit_, const linear_gpu_buffer_status_t* status_);
+static void usage_print(const char* name_, const char* unit_, size_t value_, size_t capacity_);
 
 renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_config_t* config_, subsystem_allocator_t* allocator_, const char* executable_directory_, const char* shader_dir_, renderer_frontend_t** out_renderer_frontend_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -2184,6 +2309,37 @@ bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_) {
     return true;
 }
 
+// AI(ChatGPT) Generated.
+void renderer_frontend_gpu_buffer_status_print(renderer_frontend_t* renderer_frontend_) {
+    const gpu_buffer_statuses_t* statuses = NULL;
+
+    if(NULL == renderer_frontend_) {
+        return;
+    }
+
+    gpu_buffer_statuses_update(renderer_frontend_);
+
+    statuses = &renderer_frontend_->gpu_buffer_statuses;
+
+    flockfile(stdout);
+
+    fprintf(stdout, "\033[1;35m[GPU BUFFER STATUS]\n\n");
+
+    gpu_buffer_status_print("Line Mesh VBO", "Lines", &statuses->line_mesh_vbo);
+    gpu_buffer_status_print("Point Mesh Static VBO", "Points", &statuses->point_mesh_static_vbo);
+    linear_gpu_buffer_status_print("Point Mesh Dynamic VBO", "Points", &statuses->point_mesh_dynamic_vbo);
+    gpu_buffer_status_print("UI Mesh VBO", "Geometries", &statuses->ui_mesh_vbo);
+    gpu_buffer_status_print("UI Mesh EBO", "Geometries", &statuses->ui_mesh_ebo);
+    gpu_buffer_status_print("Untextured Mesh VBO", "Vertices", &statuses->untextured_mesh_vbo);
+    gpu_buffer_status_print("UI Text Mesh Static VBO", "Glyphs", &statuses->ui_text_mesh_static_vbo);
+    linear_gpu_buffer_status_print("UI Text Mesh Dynamic VBO", "Glyphs", &statuses->ui_text_mesh_dynamic_vbo);
+    linear_gpu_buffer_status_print("UI Text Mesh Shared EBO", "Glyphs", &statuses->ui_text_mesh_ebo);
+
+    fprintf(stdout, "\033[0m");
+
+    funlockfile(stdout);
+}
+
 // 各registry_create失敗時のrollbackは上位のrenderer_frontend_createに委譲する
 static renderer_frontend_result_t resource_registries_create(subsystem_allocator_t* allocator_, const renderer_registry_config_t* config_, resource_registries_t** out_registries_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -4046,4 +4202,160 @@ static bool ui_text_mesh_render_resource_is_valid(const renderer_backend_context
     }
 
     return true;
+}
+
+// AI(ChatGPT) Generated.
+static void gpu_buffer_statuses_update(renderer_frontend_t* renderer_frontend_) {
+    const gpu_buffer_managers_t* managers = NULL;
+    gpu_buffer_statuses_t* statuses = NULL;
+
+    if(NULL == renderer_frontend_) {
+        return;
+    }
+
+    if(NULL == renderer_frontend_->gpu_buffer_managers) {
+        return;
+    }
+
+    managers = renderer_frontend_->gpu_buffer_managers;
+    statuses = &renderer_frontend_->gpu_buffer_statuses;
+
+    // Line Mesh VBO
+    gpu_buffer_status_get(managers->line_mesh_vbo_manager, sizeof(line_vertex_t) * 2, &statuses->line_mesh_vbo);
+
+    // Point Mesh Static VBO
+    gpu_buffer_status_get(managers->point_mesh_static_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_static_vbo);
+
+    // Point Mesh Dynamic VBO
+    linear_gpu_buffer_status_get(managers->point_mesh_dynamic_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_dynamic_vbo);
+
+    // UI Mesh VBO
+    gpu_buffer_status_get(managers->ui_mesh_vbo_manager, sizeof(ui_vertex_t) * 4, &statuses->ui_mesh_vbo);
+
+    // UI Mesh EBO
+    gpu_buffer_status_get(managers->ui_mesh_ebo_manager, sizeof(uint16_t) * 6, &statuses->ui_mesh_ebo);
+
+    // Untextured Mesh VBO
+    gpu_buffer_status_get(managers->untextured_mesh_vbo_manager, sizeof(point_normal_vertex_t), &statuses->untextured_mesh_vbo);
+
+    // UI Text Mesh Static VBO
+    gpu_buffer_status_get(managers->ui_text_mesh_static_vbo_manager, sizeof(ui_text_vertex_t) * 4, &statuses->ui_text_mesh_static_vbo);
+
+    // UI Text Mesh Dynamic VBO
+    linear_gpu_buffer_status_get(managers->ui_text_mesh_dynamic_vbo_manager, sizeof(ui_text_vertex_t) * 4, &statuses->ui_text_mesh_dynamic_vbo);
+
+    // UI Text Mesh Shared EBO
+    linear_gpu_buffer_status_get(managers->ui_text_mesh_ebo_manager, sizeof(uint16_t) * 6, &statuses->ui_text_mesh_ebo);
+}
+
+// AI(ChatGPT) Generated.
+static void gpu_buffer_status_get(const gpu_buffer_manager_t* buffer_manager_, size_t bytes_per_element_, gpu_buffer_status_t* out_status_) {
+    gpu_buffer_manager_status_t status = { 0 };
+
+    if(NULL == buffer_manager_ || NULL == out_status_) {
+        return;
+    }
+
+    if(0 == bytes_per_element_) {
+        return;
+    }
+
+    gpu_buffer_manager_status_get(buffer_manager_, &status);
+
+    out_status_->gpu_buffer_size = status.gpu_buffer_size;
+    out_status_->allocated_size = status.allocated_size;
+    out_status_->free_size = status.free_size;
+    out_status_->base_align = status.base_align;
+    out_status_->buffer_usage = status.buffer_usage;
+    out_status_->allocation_count = status.allocation_count;
+    out_status_->max_allocation_count = status.max_allocation_count;
+    out_status_->free_block_count = status.free_block_count;
+    out_status_->largest_free_block_size = status.largest_free_block_size;
+    out_status_->max_allocatable_size = status.max_allocatable_size;
+
+    out_status_->element_capacity = status.gpu_buffer_size / bytes_per_element_;
+    out_status_->used_element_count = status.allocated_size / bytes_per_element_;
+}
+
+// AI(ChatGPT) Generated.
+static void linear_gpu_buffer_status_get(const linear_gpu_buffer_manager_t* buffer_manager_, size_t bytes_per_element_, linear_gpu_buffer_status_t* out_status_) {
+    linear_gpu_buffer_manager_status_t status = { 0 };
+
+    if(NULL == buffer_manager_ || NULL == out_status_) {
+        return;
+    }
+
+    if(0 == bytes_per_element_) {
+        return;
+    }
+
+    linear_gpu_buffer_manager_status_get(buffer_manager_, &status);
+
+    out_status_->gpu_buffer_size = status.gpu_buffer_size;
+    out_status_->used_size = status.used_size;
+    out_status_->free_size = status.free_size;
+    out_status_->base_align = status.base_align;
+    out_status_->buffer_usage = status.buffer_usage;
+
+    out_status_->element_capacity = status.gpu_buffer_size / bytes_per_element_;
+    out_status_->used_element_count = status.used_size / bytes_per_element_;
+}
+
+// AI(ChatGPT) Generated.
+// progress barの両端の[]を除いた最大文字数は30文字固定
+static void usage_print(const char* name_, const char* unit_, size_t value_, size_t capacity_) {
+    char progress_bar[33] = { 0 };
+    double usage_percentage = 0.0;
+
+    if(NULL == name_ || NULL == unit_) {
+        return;
+    }
+    if(0 == capacity_ || capacity_ < value_) {
+        return;
+    }
+    if(!progress_bar_generate(value_, capacity_, 30, progress_bar, sizeof(progress_bar))) {
+        return;
+    }
+
+    usage_percentage = ((double)value_ / (double)capacity_) * 100.0;
+    fprintf(stdout, "    %-17s %s %6.2f%%\n", name_, progress_bar, usage_percentage);
+    fprintf(stdout, "    %-17s %zu / %zu %s\n", "", value_, capacity_, unit_);
+}
+
+// AI(ChatGPT) Generated.
+static void gpu_buffer_status_print(const char* name_, const char* element_unit_, const gpu_buffer_status_t* status_) {
+    if(NULL == name_ || NULL == element_unit_ || NULL == status_) {
+        return;
+    }
+
+    fprintf(stdout, "  %s (%s / RANGE)\n", name_, BUFFER_USAGE_STATIC == status_->buffer_usage ? "STATIC" : "DYNAMIC");
+    usage_print("Buffer Usage", "Bytes", status_->allocated_size, status_->gpu_buffer_size);
+
+    usage_print("Element Usage", element_unit_, status_->used_element_count, status_->element_capacity);
+    usage_print("Allocation Usage", "Allocations", status_->allocation_count, status_->max_allocation_count);
+
+    fprintf(stdout, "\n");
+    fprintf(stdout, "    Free Size            = %zu Bytes\n", status_->free_size);
+    fprintf(stdout, "    Base Alignment       = %zu Bytes\n", status_->base_align);
+    fprintf(stdout, "    Free Block Count     = %zu\n", status_->free_block_count);
+    fprintf(stdout, "    Largest Free Block   = %zu Bytes\n", status_->largest_free_block_size);
+    fprintf(stdout, "    Max Allocatable Size = %zu Bytes\n", status_->max_allocatable_size);
+    fprintf(stdout, "\n");
+}
+
+// AI(ChatGPT) Generated.
+static void linear_gpu_buffer_status_print(const char* name_, const char* element_unit_, const linear_gpu_buffer_status_t* status_) {
+    if(NULL == name_ || NULL == element_unit_ || NULL == status_) {
+        return;
+    }
+
+    fprintf(stdout, "  %s (%s / LINEAR)\n", name_, BUFFER_USAGE_STATIC == status_->buffer_usage ? "STATIC" : "DYNAMIC");
+
+    usage_print("Buffer Usage", "Bytes", status_->used_size, status_->gpu_buffer_size);
+    usage_print("Element Usage", element_unit_, status_->used_element_count, status_->element_capacity);
+
+    fprintf(stdout, "\n");
+    fprintf(stdout, "    Free Size            = %zu Bytes\n", status_->free_size);
+    fprintf(stdout, "    Base Alignment       = %zu Bytes\n", status_->base_align);
+    fprintf(stdout, "\n");
 }

@@ -207,9 +207,9 @@ application_result_t application_create(void) {
         goto cleanup;
     }
 
-    ret = application_diagnostics_status_report(tmp_subsystem_allocator);
+    ret = application_diagnostics_runtime_status_report(tmp_subsystem_allocator, tmp_renderer_frontend);
     if(APPLICATION_SUCCESS != ret) {
-        ERROR_MESSAGE("application_create(%s) - application_diagnostics_status_report failed.", application_result_to_str(ret));
+        ERROR_MESSAGE("application_create(%s) - application_diagnostics_runtime_status_report failed.", application_result_to_str(ret));
         goto cleanup;
     }
 
@@ -262,8 +262,10 @@ cleanup:
     return ret;
 }
 
-// TODO: test
+// TODO: 全subsystem終了後、general allocatorのstatusを表示しても良い
 void application_destroy(void) {
+    application_result_t ret = APPLICATION_INVALID_ARGUMENT;
+
     INFO_MESSAGE("Starting application shutdown...");
     if(NULL == s_application_state) {
         goto cleanup;
@@ -285,11 +287,16 @@ void application_destroy(void) {
         fs_path_destroy(&s_application_state->asset_root_path);
     }
 
-    application_diagnostics_status_report(s_application_state->subsystem_allocator);
+    ret = application_diagnostics_cpu_memory_status_report(s_application_state->subsystem_allocator);
+    if(APPLICATION_SUCCESS != ret) {
+        ERROR_MESSAGE("application_destroy(%s) - application_diagnostics_cpu_memory_status_report failed.", application_result_to_str(ret));
+        if(APPLICATION_DATA_CORRUPTED == ret) {
+            goto cleanup;
+        }
+    }
 
     subsystem_allocator_destroy(&s_application_state->subsystem_allocator);
     general_allocator_free((void**)&s_application_state, GENERAL_ALLOCATOR_MEMORY_TAG_APPLICATION);
-    INFO_MESSAGE("Freed all memory.");
 
     INFO_MESSAGE("Application destroyed successfully.");
 cleanup:
@@ -363,9 +370,9 @@ application_result_t application_run(void) {
 
         // Diagnostics.
         if(s_application_state->frame_state.runtime_status_report_requested) {
-            ret = application_diagnostics_status_report(s_application_state->subsystem_allocator);
+            ret = application_diagnostics_runtime_status_report(s_application_state->subsystem_allocator, s_application_state->renderer_frontend);
             if(APPLICATION_SUCCESS != ret) {
-                ERROR_MESSAGE("application_run(%s) - application_diagnostics_status_report failed.", application_result_to_str(ret));
+                ERROR_MESSAGE("application_run(%s) - application_diagnostics_runtime_status_report failed.", application_result_to_str(ret));
                 goto cleanup;
             }
         } else if(s_application_state->frame_state.validation_report_requested) {

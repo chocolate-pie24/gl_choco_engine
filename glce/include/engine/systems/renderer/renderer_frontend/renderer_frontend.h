@@ -244,6 +244,9 @@ renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_release(rendere
 //////////////////////////////////////////////////////////////////////////////////////////
 bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_);
 
+// 正常なRenderer Frontendに対して実行するAPI
+void renderer_frontend_gpu_buffer_status_print(renderer_frontend_t* renderer_frontend_);
+
 #ifdef __cplusplus
 }
 #endif
