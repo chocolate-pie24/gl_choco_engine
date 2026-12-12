@@ -29,12 +29,13 @@
 #include "engine/systems/renderer/renderer_backend/vtables/renderer_backend_texture_vtable.h"
 
 /**
- * @brief テクスチャGPU側リソース内部状態管理構造体
+ * @brief OpenGL Textureの内部状態を管理する構造体。
  *
+ * @note 生成済みTextureではhandleは非0であり、configは有効である。
  */
 struct renderer_backend_texture {
-    GLuint handle;          /**< テクスチャGPU側リソースハンドル */
-    texture_gpu_config_t config;
+    GLuint handle;                  /**< Owned OpenGL Texture Handle */
+    texture_gpu_config_t config;    /**< Texture生成時の設定 */
 };
 
 static renderer_backend_result_t gl33_texture_create(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);
@@ -72,6 +73,32 @@ const renderer_texture_vtable_t* gl33_texture_vtable_get(void) {
     return &s_gl33_texture_vtable;
 }
 
+/**
+ * @brief OpenGL Textureを生成し、FilterおよびWrapを設定する。
+ *
+ * @param[in] config_ Texture生成設定
+ * @param[out] out_texture_handle_ Texture管理Objectの格納先
+ *
+ * @pre config_は有効なTexture生成設定であること。
+ * @pre out_texture_handle_は非NULLであり、*out_texture_handle_はNULLであること。
+ * @pre 対応するOpenGL ContextがCurrentであること。
+ *
+ * @post 成功時、Texture管理Objectの所有権をcallerへ移譲する。
+ * @post 成功時、Texture Unit 0のGL_TEXTURE_2D Bindingは解除される。
+ * @post 成功時、Active Texture Unitは呼び出し前の状態に復元される。
+ * @post Pixel DataはUploadされない。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval RENDERER_BACKEND_SUCCESS 生成処理成功
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT 引数または生成設定不正
+ * @retval RENDERER_BACKEND_BAD_OPERATION 出力先の初期状態不正、またはAllocatorの操作条件不成立
+ * @retval RENDERER_BACKEND_NO_MEMORY メモリ確保失敗
+ * @retval RENDERER_BACKEND_LIMIT_EXCEEDED AllocatorのAccounting上限超過
+ * @retval RENDERER_BACKEND_OVERFLOW Allocation Size算出時のOverflow
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED Allocatorの整合性異常
+ *
+ * @note OpenGL APIの実行結果は検証しない。
+ */
 static renderer_backend_result_t gl33_texture_create(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
@@ -138,23 +165,17 @@ cleanup:
 }
 
 /**
- * @brief OpenGL Texture Handleと管理Objectを破棄する
+ * @brief OpenGL TextureおよびTexture管理Objectを破棄する。
  *
- * @details
- * glDeleteTextures()によってTexture Handleの削除を要求し、
- * General Allocatorによって管理ObjectのStorageを解放する。
+ * @param[in,out] texture_handle_ 破棄対象のTexture管理Objectの格納先
  *
- * texture_handle_または*texture_handle_がNULLの場合は
- * 何も行わない。反復呼び出しを許容する。
+ * @pre 破棄対象が存在する場合、callerはその所有権を保有していること。
+ * @pre 破棄対象が存在する場合、対応するOpenGL ContextがCurrentであること。
  *
- * General Allocatorのfree結果およびOpenGL APIの実行結果は
- * 検証・通知しない。
+ * @post 破棄処理後、*texture_handle_はNULLになる。
  *
- * 現在の実装では、これらの結果に関係なく、
- * 解放処理後に*texture_handle_をNULLへ設定する。
- *
- * @param[in,out] texture_handle_
- * 破棄対象のTexture管理Objectを保持するPointerの格納先
+ * @note texture_handle_または*texture_handle_がNULLの場合は何もしない。
+ * @note OpenGL APIおよびGeneral Allocatorの解放結果は検証・通知しない。
  */
 static void gl33_texture_destroy(renderer_backend_texture_t** texture_handle_) {
     if(NULL == texture_handle_) {
@@ -171,14 +192,23 @@ static void gl33_texture_destroy(renderer_backend_texture_t** texture_handle_) {
 }
 
 /**
- * @brief テクスチャをactiveにし、bindする
+ * @brief 指定されたTexture UnitにOpenGL TextureをBindする。
  *
- * @param[in] texture_handle_ bind対象テクスチャハンドル保有構造体インスタンスへのポインタ
- * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号(GL_TEXTURE0などのenum値ではなく、GL_TEXTURE0 + texture_unit_index_として使用される0始まりのtexture unit index)
+ * @param[in] texture_handle_ Bind対象のTexture管理Object
+ * @param[in] texture_unit_index_ 0始まりのTexture Unit Index
  *
- * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_ == NULL
- * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
- * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
+ * @pre texture_handle_は有効なTexture管理Objectであること。
+ * @pre texture_unit_index_はOpenGL実装がサポートする範囲内であること。
+ * @pre 対応するOpenGL ContextがCurrentであること。
+ *
+ * @post 成功時、指定されたTexture UnitがActiveになる。
+ * @post 成功時、対象TextureのGL_TEXTURE_2DへのBindが要求される。
+ *
+ * @retval RENDERER_BACKEND_SUCCESS Bind処理成功
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_がNULL、またはTexture Unit Indexが負数
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED OpenGL Texture Handleが0
+ *
+ * @note Texture Unit Indexの上限およびOpenGL APIの実行結果は検証しない。
  */
 static renderer_backend_result_t gl33_texture_bind(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
@@ -205,14 +235,24 @@ cleanup:
 }
 
 /**
- * @brief テクスチャをactiveにし、unbindする
+ * @brief 指定されたTexture UnitのGL_TEXTURE_2D Bindingを解除する。
  *
- * @param[in] texture_handle_ unbind対象テクスチャGPUリソース構造体インスタンスへのポインタ
- * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号(GL_TEXTURE0などのenum値ではなく、GL_TEXTURE0 + texture_unit_index_として使用される0始まりのtexture unit index)
+ * @param[in] texture_handle_ Texture管理Object
+ * @param[in] texture_unit_index_ 0始まりのTexture Unit Index
  *
- * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_ == NULL
- * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
- * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
+ * @pre texture_handle_は有効なTexture管理Objectであること。
+ * @pre texture_unit_index_はOpenGL実装がサポートする範囲内であること。
+ * @pre 対応するOpenGL ContextがCurrentであること。
+ *
+ * @post 成功時、指定されたTexture UnitがActiveになる。
+ * @post 成功時、GL_TEXTURE_2DへのTexture 0のBindが要求される。
+ *
+ * @retval RENDERER_BACKEND_SUCCESS Unbind処理成功
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT texture_handle_がNULL、またはTexture Unit Indexが負数
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED OpenGL Texture Handleが0
+ *
+ * @note 現在BindされているTextureとtexture_handle_の一致は検証しない。
+ * @note Texture Unit Indexの上限およびOpenGL APIの実行結果は検証しない。
  */
 static renderer_backend_result_t gl33_texture_unbind(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
@@ -238,8 +278,30 @@ cleanup:
     return ret;
 }
 
-// Callerは対象となるTexture handleを事前にBindしておくこと
-// gl33_backend_initialize()でglPixelStorei(GL_UNPACK_ALIGNMENT, 1);が実行されている
+/**
+ * @brief OpenGL TextureへPixel DataをUploadする。
+ *
+ * @param[in] texture_handle_ Upload対象のTexture管理Object
+ * @param[in] width_ 画像の幅
+ * @param[in] height_ 画像の高さ
+ * @param[in] pixels_ Upload対象のPixel Data
+ *
+ * @pre texture_handle_は有効なTexture管理Objectであること。
+ * @pre 対象TextureはActive Texture UnitにBindされていること。
+ * @pre width_およびheight_は正数であること。
+ * @pre pixels_は画像サイズおよびTexture Formatに対応する読み取り可能な領域を指すこと。
+ * @pre GL_UNPACK_ALIGNMENTは1であること。
+ * @pre 対応するOpenGL ContextがCurrentであること。
+ *
+ * @post 成功時、Pixel DataのUploadが要求される。
+ * @post Pixel Dataの所有権は変更されない。
+ *
+ * @retval RENDERER_BACKEND_SUCCESS Upload処理成功
+ * @retval RENDERER_BACKEND_INVALID_ARGUMENT 引数不正
+ * @retval RENDERER_BACKEND_DATA_CORRUPTED Texture Format不正
+ *
+ * @note TextureのBinding状態およびOpenGL APIの実行結果は検証しない。
+ */
 static renderer_backend_result_t gl33_texture_pixel_upload(const renderer_backend_texture_t* texture_handle_, int32_t width_, int32_t height_, const uint8_t* pixels_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
@@ -271,13 +333,17 @@ cleanup:
 }
 
 /**
- * @brief テクスチャ縮小表示時の表示設定値をGLCE設定値からOpenGL設定値に変換する
+ * @brief Min Filter設定をOpenGL設定値へ変換する。
  *
- * @param src_ 変換元GLCE設定値
- * @param dst_ 変換先OpenGL設定値
+ * @param[in] src_ 変換元のMin Filter設定
+ * @param[out] dst_ OpenGL設定値の格納先
+ *
+ * @pre dst_は書き込み可能であること。
+ *
+ * @post 失敗時、出力先は変更されない。
  *
  * @retval true 変換成功
- * @retval false 変換失敗
+ * @retval false 非対応の設定値、またはdst_がNULL
  */
 static bool resolve_min_filter_config(texture_min_filter_config_t src_, GLint* dst_) {
     bool ret = false;
@@ -319,13 +385,17 @@ static bool resolve_min_filter_config(texture_min_filter_config_t src_, GLint* d
 }
 
 /**
- * @brief テクスチャ拡大表示時の表示設定値をGLCE設定値からOpenGL設定値に変換する
+ * @brief Mag Filter設定をOpenGL設定値へ変換する。
  *
- * @param src_ 変換元GLCE設定値
- * @param dst_ 変換先OpenGL設定値
+ * @param[in] src_ 変換元のMag Filter設定
+ * @param[out] dst_ OpenGL設定値の格納先
+ *
+ * @pre dst_は書き込み可能であること。
+ *
+ * @post 失敗時、出力先は変更されない。
  *
  * @retval true 変換成功
- * @retval false 変換失敗
+ * @retval false 非対応の設定値、またはdst_がNULL
  */
 static bool resolve_mag_filter_config(texture_mag_filter_config_t src_, GLint* dst_) {
     bool ret = false;
@@ -351,13 +421,17 @@ static bool resolve_mag_filter_config(texture_mag_filter_config_t src_, GLint* d
 }
 
 /**
- * @brief テクスチャがラップする部分の表示設定値をGLCE設定値からOpenGL設定値に変換する
+ * @brief Wrap設定をOpenGL設定値へ変換する。
  *
- * @param src_ 変換元GLCE設定値
- * @param dst_ 変換先OpenGL設定値
+ * @param[in] src_ 変換元のWrap設定
+ * @param[out] dst_ OpenGL設定値の格納先
+ *
+ * @pre dst_は書き込み可能であること。
+ *
+ * @post 失敗時、出力先は変更されない。
  *
  * @retval true 変換成功
- * @retval false 変換失敗
+ * @retval false 非対応の設定値、またはdst_がNULL
  */
 static bool resolve_wrap_config(texture_wrap_config_t src_, GLint* dst_) {
     bool ret = false;
@@ -419,38 +493,20 @@ static void NO_COVERAGE mock_glTexImage2D(GLenum target_, GLint level_, GLint in
 }
 
 /**
- * @brief OpenGL3.3用テクスチャGPUリソース内部状態管理構造体の妥当性を検証する
+ * @brief OpenGL Texture管理Objectの整合性を検証する。
  *
- * @details
- * テクスチャ管理構造体が保持する以下の値を検証する。
+ * @param[in] texture_handle_ 検証対象のTexture管理Object
  *
- * - テクスチャユニット番号
- * - OpenGLテクスチャハンドル
- * - Min Filter設定
- * - Mag Filter設定
- * - S軸のWrap設定
- * - T軸のWrap設定
+ * @retval true Allocation、OpenGL Texture Handleおよび生成設定が有効
+ * @retval false Texture管理Objectが無効
  *
- * @note テクスチャユニット番号については負数でないことを確認する。
- * OpenGL実装がサポートするテクスチャユニット数の上限は検証しない。
- *
- * @note OpenGL APIを使用したGPUリソースの存在確認や、
- * テクスチャのBind状態の確認は行わない。
- *
- * @param[in] texture_handle_ 検証対象のテクスチャGPUリソース内部状態管理構造体インスタンス
- *
- * @retval true 内部状態が妥当
- * @retval false 以下のいずれか
- * - texture_handle_がNULL
- * - unit_numberが負数
- * - handleが0
- * - min_filter_configが不正
- * - mag_filter_configが不正
- * - wrap_config_s_axisが不正
- * - wrap_config_t_axisが不正
+ * @note OpenGL APIを使用したTextureの存在確認やBinding状態の確認は行わない。
  */
 static bool gl33_texture_is_valid(const renderer_backend_texture_t* texture_handle_) {
     if(NULL == texture_handle_) {
+        return false;
+    }
+    if(!general_allocator_ptr_is_allocated(texture_handle_)) {
         return false;
     }
     if(0 == texture_handle_->handle) {

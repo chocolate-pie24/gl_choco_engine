@@ -4,45 +4,13 @@
 /**
  * @file bmp_loader.h
  * @author chocolate-pie24
- * @brief BMPファイルをGLCE内部texture representationへloadするAPIを提供する
+ * @brief BMPファイルをGLCE内部形式のPixel Dataへ変換する。
  *
- * @details
- * BMP Loader moduleはexternal BMP fileを読み込み、
- * GLCE内部で使用可能なtexture resource metadataおよびpixel dataへ変換する。
- *
- * @section bmp_loader_boundary_contract Module Boundary Contract
- *
- * - BMP Loader moduleはexternal BMP resourceとGLCE内部representationの間にある
- *   External trust boundaryとして動作する。
- * - load成功時に公開されるresource metadataおよびpixel dataは、
- *   GLCE内部で使用可能なtrusted representationとして扱う。
- *
- * - 本moduleが受理するBMP fileはBITMAPINFOHEADERを使用する。
- * - 非圧縮BMPのみを対象とする。
- * - image widthは0より大きい。
- * - image heightは0ではない。
- * - 24bit RGBおよび32bit RGBAの非圧縮BMPをサポートする。
- *
- * - load成功時に返されるtexture_resource_info_tはvalidである。
- * - texture_resource_info_tのvalidityはTexture Domainの
- *   texture_resource_info_is_valid()によって定義する。
- *
- * - load成功時に返されるpixel dataはBMP row paddingを含まない。
- * - pixel channel orderはGLCE内部で使用するRGBまたはRGBAへnormalizeされる。
- * - BMP file内のorientationにかかわらず、
- *   GLCE内部で使用するorientationへnormalizeされたpixel dataを返す。
- *
- * - load成功時に返されるpixel storageはGeneral Allocatorから
- *   GENERAL_ALLOCATOR_MEMORY_TAG_TEXTUREで取得されたallocationである。
- * - output pixel storageのownershipはcallerへ移転する。
- * - callerは取得したpixel storageのlifetime管理およびreleaseに責任を持つ。
- *
- * - load失敗時にはoutputとして有効なtexture resourceを公開しない。
- *
- * @par AI支援:
- * - 本セクションはChatGPTを用いて草案を作成し、
- *   プロジェクト作成者が実装との整合性を確認・修正した。
- * - 実装コードはプロジェクト作成者が作成した。
+ * @par Module Boundary Contract
+ * - BITMAPINFOHEADERを使用する24bit / 32bitの非圧縮BMPに対応する。
+ * - Pixel DataはRGBまたはRGBAのChannel Orderへ変換する。
+ * - Row Paddingを除去し、画像のOrientationをGLCE内部形式へ統一する。
+ * - BMP LoaderはExternal Trust Boundaryとして動作する。
  */
 #ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_LOADERS_BMP_LOADER_H
 #define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_LOADERS_BMP_LOADER_H
@@ -55,10 +23,49 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 
-typedef struct texture_cpu_pixel_layout texture_cpu_pixel_layout_t;
+typedef struct texture_pixel_layout texture_pixel_layout_t;
 
-loader_result_t bmp_loader_load(const char* fullpath_, texture_cpu_pixel_layout_t* out_pixel_layout_, uint8_t** out_pixels_);
+/**
+ * @brief BMPファイルを読み込み、Pixel LayoutとPixel Dataを生成する。
+ *
+ * @param[in] fullpath_ BMPファイルのパス
+ * @param[out] out_pixel_layout_ Pixel Layoutの格納先
+ * @param[out] out_pixels_ Pixel Dataの格納先
+ *
+ * @pre fullpath_は空でないNUL終端文字列であること。
+ * @pre out_pixel_layout_は書き込み可能であること。
+ * @pre out_pixels_は非NULLであり、*out_pixels_はNULLであること。
+ *
+ * @post 成功時、有効なPixel Layoutと対応するPixel Dataを出力する。
+ * @post 成功時、Pixel Dataの所有権をcallerへ移譲する。
+ * @post callerは取得したPixel Dataをbmp_loader_pixels_destroy()で解放する責務を持つ。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval LOADER_SUCCESS 読み込み成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_BAD_OPERATION 出力先の初期状態不正、または下位Moduleの操作条件不成立
+ * @retval LOADER_NO_MEMORY メモリ確保失敗
+ * @retval LOADER_LIMIT_EXCEEDED リソース上限超過
+ * @retval LOADER_OVERFLOW 算術Overflow
+ * @retval LOADER_FILE_OPEN_ERROR ファイルOpen失敗
+ * @retval LOADER_UNSUPPORTED_FILE 非対応のBMP形式、またはBMPデータ不正
+ * @retval LOADER_RUNTIME_ERROR ファイル操作等の実行時エラー
+ * @retval LOADER_DATA_CORRUPTED データの整合性異常
+ * @retval LOADER_UNDEFINED_ERROR 未定義のエラー
+ */
+loader_result_t bmp_loader_load(const char* fullpath_, texture_pixel_layout_t* out_pixel_layout_, uint8_t** out_pixels_);
 
+/**
+ * @brief BMP Loaderから取得したPixel Dataを破棄する。
+ *
+ * @param[in,out] pixels_ Pixel Dataの所有ポインタ
+ *
+ * @pre *pixels_が非NULLの場合、callerが所有するBMP Loader由来のPixel Dataであること。
+ *
+ * @post 正常に破棄された場合、*pixels_はNULLとなる。
+ *
+ * @note pixels_または*pixels_がNULLの場合は何も行わない。
+ */
 void bmp_loader_pixels_destroy(uint8_t** pixels_);
 
 #ifdef __cplusplus

@@ -77,7 +77,7 @@ aabb_3d_result_t aabb_3d_initialize_from_point_normal_vertices(const point_norma
  */
 void aabb_3d_reset(aabb_3d_t* aabb_);
 
-aabb_3d_result_t aabb_3d_vertices_get(const aabb_3d_t* aabb_, vec3f_t vertices_[8]);
+aabb_3d_result_t aabb_3d_vertices_get(const aabb_3d_t* aabb_, vec3f_t out_vertices_[8]);
 
 /**
  * @brief aabb_の内部データの整合性を検証する

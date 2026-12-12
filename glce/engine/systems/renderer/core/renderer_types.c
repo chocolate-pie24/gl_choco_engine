@@ -70,3 +70,16 @@ bool index_type_is_valid(index_type_t index_type_) {
         return false;
     }
 }
+
+bool texture_unit_index_is_valid(texture_unit_index_t unit_index_) {
+    switch(unit_index_) {
+    case TEXTURE_UNIT_DIFFUSE:
+        return true;
+    case TEXTURE_UNIT_NORMAL:
+        return true;
+    case TEXTURE_UNIT_SPECULAR:
+        return true;
+    default:
+        return false;
+    }
+}

@@ -642,14 +642,14 @@ cleanup:
  * @warning 本関数の呼び出し前に対象のシェーダープログラムをuse状態にすること
  *
  * @param[in] location_ ユニフォーム変数のLocation
- * @param[in] value_ 送信するfloat値
+ * @param[in] data_ 送信するfloat値
  *
  * @retval RENDERER_BACKEND_SUCCESS OpenGLへのユニフォーム設定要求が完了
  */
-static renderer_backend_result_t gl33_float_uniform_set(int32_t location_, float value_) {
+static renderer_backend_result_t gl33_float_uniform_set(int32_t location_, float data_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
-    mock_glUniform1f(location_, value_);
+    mock_glUniform1f(location_, data_);
 
     ret = RENDERER_BACKEND_SUCCESS;
 

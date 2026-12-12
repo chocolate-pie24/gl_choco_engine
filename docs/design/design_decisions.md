@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-11
+最終更新: 2026-12-12
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -10699,6 +10699,8 @@ Renderer FrontendのOwnership / Config再構成により全9 GPU Buffer Manager�
 **Date:** 2026-12-11  
 **Scope:** TODO-003 / Texture GPU Resource / Renderer Backend / Renderer Frontend / Font Rendering
 
+> **Follow-up (2026-12-12):** 実装結果は2026-12-12「Texture Unitを描画契約とし、Upload用BindingをResource生成内部へ閉じる」を参照。Unit割当はDiffuse=0 / Normal=1 / Specular=2に更新された。以下は当時の合意。
+
 ### Context
 
 Renderer Frontend直下にTexture Registryを配置し、通常UI Meshと今後実装するTextured Meshから共用するOwnership構造を整備した。
@@ -10794,6 +10796,8 @@ Builtin Textureは通常Resourceと同じRegistryで有効なIDを持つが、�
 **Date:** 2026-12-11  
 **Scope:** TODO-003 / Texture / Geometry / Resource Pipeline / Resource Ownership / CPU and GPU Data Lifetime
 
+> **Follow-up (2026-12-12):** Texture側はB-02実装完了。2026-12-12「通常TextureのCPU Pixel DataをPipelineの一時所有とし、Texture ResourceをGPU側の長寿命Resourceとする」を参照。Geometry側はB-08未着手。以下は当時の合意。
+
 ### Context
 
 現行Texture RegistryはResource Name、CPU Texture Resource、GPU Texture Resourceを一組として所有する。BMP等から得たPixel DataはGPU Upload後もCPU側のAllocationに残る。しかし通常描画はGPU Resourceを使用し、最新SourceではTexture RegistryのCPU Resource取得APIに呼出元はない。
@@ -10835,3 +10839,151 @@ Dynamic Dataは更新元のProducerが必要なLifetimeで保持する。Rendere
 実施計画は `glce_builtin_texture_resource_refactoring_workplan.md`（TODO-003の先行Work）を参照する。親 `glce_textured_mesh_workplan.md` のD-01 / I-01 / I-02 / V-01との対応を維持し、本先行Work完了後にTextured Mesh本体の設計・実装へ進む。
 
 本日の3件のDecisionは `glce_source_context(20261211-032957).txt` の関連Module調査と設計合意に基づく。2026-12-09〜11のOwnership / Config移管およびGPU Buffer Diagnosticsの完了実績とは区別し、今回のUnit分離、Builtin登録、CPU Data所有廃止はImplementation Pendingとする。本追記時点でSource変更、Build / Runtime / Failure Injection、Commit / Mergeは実施していない。
+
+
+---
+
+## Decision: Texture Unitを描画契約とし、Upload用BindingをResource生成内部へ閉じる
+
+**Status:** Accepted / Implemented（B-01）  
+**Date:** 2026-12-12  
+**Scope:** TODO-003 / Renderer Core / Texture Resource / Backend / Font
+
+### Decision / Rationale
+
+2026-12-11「Texture ResourceのIdentityと描画時のTexture Unit Bindingを分離する」の実装結果を確定する。Texture ObjectのIdentityはUnitによらない。Backend TextureにUnitを保存せず、Create / ImportからUnit引数を除去し、Draw時のBind / Unbindに指定する。
+
+Renderer Coreの `renderer_types.h` に `texture_unit_index_t` とそのvalidity predicateを置く。現在の割当は以下の通り。以前のDecisionにあるSpecular 1 / Normal 2の割当を置き換える。
+
+| Semantic | Unit |
+|---|---:|
+| TEXTURE_UNIT_DIFFUSE | 0 |
+| TEXTURE_UNIT_NORMAL | 1 |
+| TEXTURE_UNIT_SPECULAR | 2 |
+
+通常UIとStatic / Dynamic Textは `TEXTURE_UNIT_DIFFUSE` を使用する。将来のBuiltin WhiteはDiffuse / Specular（0 / 2）に同じTexture IDを利用する方針であり、Builtin自体は未実装。
+
+`texture_resource_create()` は内部のUpload Unit 0で対象TextureをBindし、Parameter / Pixel Uploadを行い、Unbindする。Upload Unitは操作上の一時値であり、ResourceのIdentityでもDraw用の用途指定でもない。CreateにUnitを渡して保持する方式や、UnitをRegistry Keyにする方式は採用しない。任意の既存BindingやActive Unitを保存・復元する保証は追加しない。Storage操作とDraw操作の順序・State契約を守る。包括的Device Capability、GPU Error Handlingは独立Workに残す。
+
+### Verification / Remaining Scope
+
+開発者環境でBuildと既存描画の成功を確認した。Source / Diff Reviewと、関連Texture / Font APIのDoxygen整備を行った。複数Unit同時Bindingの実機検証、全Mode、全Failure Path、Commit / Mergeは未確認。詳細進捗は専用Workplan B-01 / V-B01を参照する。
+
+---
+
+## Decision: 通常TextureのCPU Pixel DataをPipelineの一時所有とし、Texture ResourceをGPU側の長寿命Resourceとする
+
+**Status:** Accepted / Implemented（Texture側 B-02。Geometry側 B-08は未着手）  
+**Date:** 2026-12-12  
+**Scope:** TODO-003 / Texture Loader / Pipeline / Registry / Texture Resource / Font
+
+### Decision / Rationale
+
+2026-12-11「GPU Upload用CPU DataのLifetimeを登録済みRenderer Resourceから分離する」のTexture側を実装した。BMP Loader / Solid Color生成によるPixel DataはPipelineが一時所有し、Texture Resource Createにborrowとして渡す。Upload成功後、Registryへの登録前にCPU Pixel Dataを解放する。RegistryはName、Reference Count、Texture Resourceを所有する。登録成功はResource Ownershipのcommit boundaryであり、回復可能な失敗時には一時Dataと未登録Resourceを生成側が解放する。DATA_CORRUPTED時のFail-stop契約を維持する。
+
+旧 `texture_cpu_resource_t` とその取得・破棄等のAPIは廃止し、`texture_gpu_resource_t` / Moduleを `texture_resource_t` / `texture_resource` に改名した。CPU Pixel Layoutは引き続き必要な値表現であり、`texture_pixel_layout_t`（int32_t width / height、uint8_t channel_count）を `texture_resource.h` に配置する。旧 `texture_types.h` を統合する。BMP固有LayoutはLoader内の責務とし、正規化済みPixel Layout、Byte Size、Formatの契約を保持する。BMP bit_countの許容範囲の不整合はSource TODOとして保留する。
+
+Font Registryは独立Domainを維持し、静的Font Atlas Assetをborrowし、Texture Resourceを所有する。Font固有の生成入口 `font_gpu_resource` は維持し、共通Texture Resourceを利用する。Font Atlas / Glyph情報は廃止対象ではない。
+
+Allocation方式は各独立ObjectのModule内に閉じる。`texture_resource_is_valid()` は自身のAllocation Validityを検査し、Backend TextureについてはそのValidatorへ委譲する。GL33 concreteのValidatorは自身のAllocation Validityを検査する。RegistryがChild TextureのAllocatorを直接仮定しない。これは最新版 `validation_policy.md` §3.5 / §4.3 / §4.4への適合であり、Policyの変更ではない。
+
+### Verification / Remaining Scope
+
+開発者によるBuild / 描画成功報告とSource / Diff Reviewを反映する。Texture / FontのResource、Registry、Pipeline、BMP Loader、Renderer Core、Backend Texture関連のDoxygenを整備した。Frontend / Scene / ApplicationのDoxygenは後続変更まで保留する。全Mode、Failure Injection、Allocation残留の包括テスト、Commit / Mergeは未確認。
+
+Geometry CPU Resource所有廃止は別Checkpoint B-08として次回先行する。Local AABB等の必要Metadataを残し、現行のGPU RangeとReference Rightの契約を維持する。Builtin Texture（B-03〜B-07）およびTextured Mesh本体は未実装。既存のBuiltin Decisionは実装待ちのままとする。
+
+
+---
+
+## Decision: GeometryをGPU側の形状Resourceとして再定義し、CPU入力とResource Importの責務を分離する
+
+**Status:** Accepted / Implementation Pending（B-08）  
+**Date:** 2026-12-12  
+**Scope:** TODO-003 / Static Geometry / Geometry Registry / Geometry Pipeline / Renderer Frontend / CPU and GPU Data Lifetime
+
+### Context
+
+2026-12-11「GPU Upload用CPU DataのLifetimeを登録済みRenderer Resourceから分離する」に従い、Texture側はB-02でCPU Pixel Dataの永続所有を廃止した。Geometry側も同様にUpload専用CPU Vertex / Index Dataを保持しない方針である。
+
+しかし現行のStatic Geometryは主にCPU Vertex / Index Dataを所有し、描画に使用するGPU RangeはGeometry Registry Entryが直接保持している。CPU Dataの永続所有を単純に廃止すると、Geometry Object自体の存在意義が失われ、Registryが描画形状の実体と管理責務を兼ねることになる。また、生成元ごとのGeometry Create / Import経路にResource処理が分散している。
+
+そこで、Geometryを廃止するのではなく、描画形状そのもののSemantic Ownerとして再定義する。
+
+### Decision
+
+B-08の対象はRegistry管理下のLine / Static Point / Untextured / UI Geometryとする。
+
+- `xxx_mesh_geometry_t` はGPU側の長寿命Geometry Resourceであり、自身のGPU Allocation Descriptor / Range、描画形状に必要な情報および必要時のLocal Boundsを所有する。Line / Static Point / UntexturedはVBO Range、UIはVBO / EBO Rangeを所有する。既存Opaque型を基本とする。
+- GPU Buffer ManagerはBuffer StorageとRange Allocation管理のOwnerである。Geometryは自身のAllocationをManagerへ返却する責務を持つが、ManagerやBuffer全体を所有しない。Registry / Manager自体は従来どおりRenderer Frontendが直接所有する。
+- Geometry RegistryはResource Name、Reference Count、Geometry Resourceを所有し、登録状態・Identity・Reference Rightを管理する。Range / BoundsをRegistry Entryの独立Fieldとして重複所有しない。GeometryのCanonical ValidityはChild Validatorへ委譲する。
+- Geometry Createは生成元に依存しない完成済みVertex / Index Dataをborrowする。Non-indexedは `xxx_mesh_geometry_create_from_vertices()`、Indexedは `xxx_mesh_geometry_create_from_indexed_data()` を基本とする。Indexedにまで同じAPI名を強制しない。Createは入力検査、要求されたBoundsの算出、GPU Allocation / Upload、Draw Rangeの確定およびPostconditionを担当する。Upload用CPU Dataの永続複製を持たない。DestroyはGPU Allocation解放の結果を扱うResult Code付きAPIとする。
+- Loader / GeneratorはCPU Dataの生成とその入力・出力契約を担当する。PipelineがLoader等から取得したDataはPipelineが一時所有し、外部CallerのDataはCallerが所有する。Create / Upload時のborrowが終了し、Backendが入力Dataの寿命を要求しなくなった時点で各Ownerが解放できる。
+- Geometry Pipelineは同名Resourceの確認・Acquire、新規Geometry Create / Register、Releaseを統括する。File Import等に必要なWrapperは残してよいが、生成元別にGPU Upload、Registry登録、失敗時処理を重複実装しない。既存同名ResourceをAcquireできる場合、Fileの再読込やGeometry再生成は行わない。
+- Registry登録成功をGeometry Ownership Commitとする。登録失敗時は未登録Geometryを生成側が解放し、最終Release / Registry DeinitializeではGeometry Destroyへ委譲する。VBO / EBOの部分成功を含むRecoverable FailureでOwnershipを閉じ、DATA_CORRUPTED確定後は通常Rollbackを行わず既存Fail-stop契約に従う。Managerが有効なLifetime中にGeometryを解放する。
+- Mesh Assembly（Geometry / Material / Textureの取得・組合せ、部分失敗Rollback）は当面Renderer Frontendが担当する。新しい `xxx_mesh_pipeline` は今回導入しない。FrontendからSceneへは既存のMesh Value / Resource Reference Rightを提供し、内部Geometry PointerやGPU Rangeを露出しない。
+
+### Rationale / Considered Alternatives
+
+- Geometryを廃止してRegistryにGPU RangeとMetadataを直接持たせる方式では、Resource実体のSemantic Validation、GPU Allocation Lifecycle、形状固有情報の責務がIdentity / Reference管理に混入する。Texture Resourceと同様にResource実体とRegistryの責務を分ける。
+- CPU Vertex DataをGeometryが一律に永続所有する方式は採用しない。描画に不要な複製を避け、Bounds等の必要な派生情報だけを入力Dataが生存する間に計算して保持できる。
+- FileやAABB等の生成元ごとにGPU Resource Createを分ける必要はない。Loader / Generatorの固有処理とResource化を分離し、Geometry Createの入力を完成済みDataへ揃える。
+- Mesh Pipeline新設は将来の選択肢だが、現時点ではFrontendが同じ責務を担える。Textured Mesh導入前の先行Workを必要以上に拡大しない。
+
+### Consequences / Supersession
+
+- 2026-12-11「GPU Upload用CPU DataのLifetimeを登録済みRenderer Resourceから分離する」のうち、Geometry RegistryがGPU RangeとGeometry固有Metadataを直接管理する構成を本Decisionで具体化・置換する。CPU DataのLifetime分離、RegistryによるIdentity / Reference Right管理、GPU Buffer ManagerによるStorage管理の原則は維持する。
+- 2026-09-02「Geometry resource identityはRegistryが所有しCPU Geometryへ埋め込まない」のIdentityに関する判断は維持する。永続CPU GeometryをRegistryが所有する構造は採用しない。
+- UI Meshの既存固定Quad（4 Vertex / 6 U16 Local Index）を維持し、可変長化は別Workとする。Dynamic PointのScene所有CPU Arrayと既存更新経路、Static / Dynamic UI Textの一時CPU Geometry・共有EBO・Registryを用いない個別Release / 一括Resetは維持する。
+- Collision等でCPU Dataを必要とするConsumer、GPU Context喪失時の再Upload、Registry統合・廃止、Resource Service、Mesh集約・Atlas・Batching、Frame Allocatorは今回の対象外とする。将来のTextured GeometryはB-08の契約を基準とする。
+
+### Related Work / Verification Status
+
+TODO-003の先行Work B-08（Geometry Resource Architecture Refactoring）として `glce_builtin_texture_resource_refactoring_workplan.md` に具体実装順序・Done Gateを置く。B-01 / B-02完了後、B-08をB-03〜B-07より先に実施し、その後Textured Mesh本体へ進む。`design_notes.md` および `glce_textured_mesh_workplan.md` と整合させる。
+
+旧独立 `glce_mesh_architecture_refactoring_workplan.md` のうち本DecisionのScopeはB-08へ移管し、残候補は `design_notes.md` §11と `glce_todo.md` TODO-084へ集約する。独立Workplanを現行の先行実装計画としては扱わず、将来の再開時に実需要から具体Workを策定する。既存のMesh ValueとVertical Sliceは維持する。
+
+`glce_source_context(20261212-031735).txt` のLine / Static Point / Untextured / UIからSceneまでの静的調査に基づく設計合意であり、実装は未着手。既存共有Resource、Draw / Release、Partial Failure、Canonical Validation等は移行後に各Vertical Sliceで検証する。本Decision追記時点でSource変更、変更後Build / Runtime / Failure Injection、Commit / Mergeは未実施。
+
+---
+
+## Decision: Local Boundsの生成要求をSceneから伝播し、AABBの数値表現と可視化用Line Geometryを分離する
+
+**Status:** Accepted / Implementation Pending（B-08）  
+**Date:** 2026-12-12  
+**Scope:** Scene / Model Framework / Renderer Frontend / Geometry Pipeline / Optional Local Bounds / Debug Visualization
+
+### Context
+
+CPU Vertex DataをGeometryが永続所有しない場合、従来のようにUntextured MeshのLocal AABB取得時にVertexを再走査することはできない。一方、すべてのGeometryにBoundsの生成・保持を要求する必要もない。STL ViewerのCamera / Grid / Axisの設定やRobot ModelのDebug AABB表示にはLocal AABBが必要だが、この利用要件はScene / Model Framework側が知る情報である。
+
+またAABBの数値表現とそれを表示するLine Meshは別のResourceであるにもかかわらず、現行にはAABB専用のLine Geometry Create / Pipeline Import / Frontend Import経路が存在している。
+
+### Decision
+
+1. Boundsの生成要求はScene / Model Frameworkが利用目的に応じて決定し、Runtime Import OptionとしてRenderer Frontend、Geometry Pipeline、Geometry Createへ伝播する。Asset固有属性やRenderer内部の暗黙判断にはしない。
+2. Geometry Createは要求されたLocal Boundsを入力Vertex Dataから算出する。B-08ではLocal AABBを必要時のみ生成し、GeometryがOptional Child（Owned `aabb_3d_t* local_aabb`、未生成はNULL）として保持・解放する案を基本とする。将来のOBBも同じOwnership原則で拡張できるが、今回はOBB型・算出アルゴリズム・未実装の `create_obb_` Optionを導入しない。具体的な `create_aabb_` Optionの型・配置は実装時に確定する。
+3. 登録済みGeometryは不変とし、既存同名Resourceが要求されたBoundsをすべて持つ場合のみAcquireできる。既存Metadataが要求の上位集合であれば再利用可能である。要求不足時はReference Countを変更せず回復可能な失敗を返す（BAD_OPERATION候補。具体Result Mappingは既存公開契約およびValidation Policyに合わせる）。Resource NameによるIdentityは維持する。後付け生成、GPU Readback、暗黙のFile再LoadやAABBからのOBB復元は行わない。
+4. STL Viewer / Robot Model Resource Mapは必要なLocal AABB生成をImport時に明示要求する。Debug Axis等のBounds不要Meshでは要求しない。`renderer_frontend_untextured_mesh_local_aabb_get()` はGeometryに保持されたLocal AABBの値をOutputへコピーする。Bounds未生成は正常なGeometry状態であり、取得要求に対しては失敗契約を明示する。Geometry内部のOwned PointerをSceneへ渡さず、Mesh ImportのOutput引数にAABBを追加しない。
+5. AABBの数値表現と可視化用Geometryを分離する。AABBの8 cornersから12 Line Segments（24 Line Vertices）を生成する処理を独立Generatorへ移す。Callerが一時Vertex Array（固定長Stack Array等）を所有し、通常の `renderer_frontend_line_mesh_import_from_vertices()` を利用する。GPU側のLine Geometryは通常のLine Resourceとして独立したLifetime / Reference Rightを持つ。
+6. 呼出元の移行後、`line_mesh_geometry_create_from_aabbs()`、`line_mesh_geometry_pipeline_import_from_aabb()`、`renderer_frontend_line_mesh_import_from_aabb()` を廃止する。AABB専用Renderer Object / Shader / Draw APIも新設しない。
+7. Robot Model Resource MapによるDebug Line Meshの生成・Reference Right・Coordinate Bindingの所有と、Robot個体間の共有を維持する。既存の表示色、命名規則、座標Bindingを維持する。表示するBoxはLocal AABBをWorld Matrixで変換したものであり、World座標軸に平行なAABBを再計算したものではない。
+
+### Rationale / Considered Alternatives
+
+- BoundsがGeometry自身の派生Metadataであることと、その生成の要否をSceneが決定することは矛盾しない。利用要件の判断と計算・Storage Ownershipを分離する。
+- 全Vertexの永続保持、全Geometryへの無条件Bounds生成、または取得時のGPU Readback / 再Loadは、現在の描画用途に不要なMemory・処理やLifetime変更を生じさせるため採用しない。
+- Mesh ImportのOutputへAABBを追加する方式では、Mesh Resourceの共有・再AcquireとBounds取得の契約が混在する。Geometryに必要時のみ保持し、Frontendの既存Getterから取得する方式を採用する。
+- AABBは数値としてのBounding Volumeであり、描画するために生成するVertexは通常のLine Geometryの入力に過ぎない。専用PipelineではなくGeneratorと通常のVertex Importを組み合わせることで、独立Vertical Slice間の依存や派生形状ごとのImport経路の増殖を防ぐ。
+
+### Consequences / Supersession
+
+- 2026-12-11「GPU Upload用CPU DataのLifetimeを登録済みRenderer Resourceから分離する」のLocal AABB保持方針を、Sceneの明示要求・GeometryのOptional Ownership・同名Acquire契約として具体化する。
+- 2026-11-01「Debug AABBをModel Resource Mapで自動生成・所有し、Robot個体間で共有する」のDecision 2に記載された専用Frontend Importer経路を、独立Vertex Generatorと通常Line Import経路へ置き換える。それ以外のResource MapによるOwnership、Reference Right、共有、Rollback、Coordinate BindingおよびTransformの判断は維持する。
+- OBB、World AABB再計算、Collision / Physics用Geometry、既存Debug Line Resourceの色を含むIdentity設計の再検討は独立Workとする。
+
+### Related Work / Verification Status
+
+実施計画は `glce_builtin_texture_resource_refactoring_workplan.md` のB-08.A / B-08.Bを参照する。Line MeshからVertical Slice単位で移行し、Untextured MeshでOptional Local AABBの契約を確立する。
+
+`glce_source_context(20261212-031735).txt` に基づき、STL ViewerのCamera / Floor Grid / Axis / Debug Box、Sample Robotの同一Motor Geometry共有および複数Robot個体でのResource Map共有、test_sceneのStatic Geometry共有と既存Dynamic / Text経路を設計上確認した。変更後のBuild / 描画、未生成Bounds取得、同名Acquireの要求適合・不足、Allocation Failure / Rollback、最終Releaseは未検証であり、実装後に確認する。

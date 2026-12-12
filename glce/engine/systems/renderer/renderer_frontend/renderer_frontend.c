@@ -47,8 +47,7 @@
 #include "engine/systems/renderer/resources/shaders/untextured_mesh_shader.h"
 #include "engine/systems/renderer/resources/shaders/ui_text_mesh_shader.h"
 
-#include "engine/systems/renderer/resources/textures/core/texture_types.h"
-#include "engine/systems/renderer/resources/textures/texture_gpu_resource.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 
 #include "engine/systems/renderer/resources/fonts/font_catalog.h"
 
@@ -92,12 +91,6 @@
  */
 
 // 将来的にrenderer_frontend/render_resourcesに移しても良い(ただしapplicationには非公開とし、窓口はあくまでrenderer_frontendにする)
-
-typedef enum {
-    TEXTURE_UNIT_DIFFUSE = 0,
-    TEXTURE_UNIT_NORMAL = 1,
-    TEXTURE_UNIT_SPECULAR = 2,
-} texture_unit_index_t;
 
 typedef struct {
     // Geometry Registries
@@ -1501,7 +1494,7 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* r
 
     draw_range_t vertex_range = { 0 };
     draw_range_t index_range = { 0 };
-    const texture_gpu_resource_t* gpu_resource = NULL;
+    const texture_resource_t* texture_resource = NULL;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -1535,17 +1528,17 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* r
         goto cleanup;
     }
 
-    gpu_resource = texture_registry_gpu_resource_get(renderer_frontend_->resource_registries->texture_registry, mesh_->texture_id);
-    if(NULL == gpu_resource) {
+    texture_resource = texture_registry_resource_get(renderer_frontend_->resource_registries->texture_registry, mesh_->texture_id);
+    if(NULL == texture_resource) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_registry_gpu_resource_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_registry_resource_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_texture = texture_gpu_resource_bind(gpu_resource, TEXTURE_UNIT_DIFFUSE);
+    ret_texture = texture_resource_bind(texture_resource, TEXTURE_UNIT_DIFFUSE);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1598,7 +1591,7 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, int32_t texture_unit_index_, ui_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, ui_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
@@ -1643,7 +1636,7 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_f
         ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
-    ret_resource_pipeline = texture_pipeline_import_from_bmp(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->texture_registry, texture_unit_index_, config_->texture_resource_name, fs_path_fullpath_get(fs_path), &tmp_texture_id);
+    ret_resource_pipeline = texture_pipeline_import_from_bmp(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->texture_registry, config_->texture_resource_name, fs_path_fullpath_get(fs_path), &tmp_texture_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
         ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - texture_pipeline_import_from_bmp failed.", renderer_frontend_result_to_str(ret));
@@ -1683,7 +1676,7 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, uint8_t red_, uint8_t green_, uint8_t blue_, int32_t texture_unit_index_, ui_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, uint8_t red_, uint8_t green_, uint8_t blue_, ui_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
@@ -1722,7 +1715,7 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(ren
     geometry_imported = true;
 
     // texture
-    ret_resource_pipeline = texture_pipeline_import_from_solid_color(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->texture_registry, texture_unit_index_, config_->texture_resource_name, red_, green_, blue_, &tmp_texture_id);
+    ret_resource_pipeline = texture_pipeline_import_from_solid_color(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->texture_registry, config_->texture_resource_name, red_, green_, blue_, &tmp_texture_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
         ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - texture_pipeline_import_from_solid_color failed.", renderer_frontend_result_to_str(ret));
@@ -1798,7 +1791,7 @@ renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_draw(renderer_
     texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
 
-    const texture_gpu_resource_t* gpu_resource = NULL;
+    const texture_resource_t* texture_resource = NULL;
     draw_range_t index_range = { 0 };
     size_t byte_offset = 0;
     size_t byte_size = 0;
@@ -1855,17 +1848,17 @@ renderer_frontend_result_t renderer_frontend_dynamic_ui_text_mesh_draw(renderer_
         goto cleanup;
     }
 
-    gpu_resource = font_registry_gpu_resource_get(renderer_frontend_->resource_registries->font_registry, mesh_->font_id);
-    if(NULL == gpu_resource) {
+    texture_resource = font_registry_texture_resource_get(renderer_frontend_->resource_registries->font_registry, mesh_->font_id);
+    if(NULL == texture_resource) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - font_registry_gpu_resource_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - font_registry_texture_resource_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_texture = texture_gpu_resource_bind(gpu_resource, TEXTURE_UNIT_DIFFUSE);
+    ret_texture = texture_resource_bind(texture_resource, TEXTURE_UNIT_DIFFUSE);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
-        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_dynamic_ui_text_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1895,7 +1888,7 @@ renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_draw(renderer_f
     texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
 
-    const texture_gpu_resource_t* gpu_resource = NULL;
+    const texture_resource_t* texture_resource = NULL;
     draw_range_t index_range = { 0 };
     size_t byte_offset = 0;
     size_t byte_size = 0;
@@ -1952,17 +1945,17 @@ renderer_frontend_result_t renderer_frontend_static_ui_text_mesh_draw(renderer_f
         goto cleanup;
     }
 
-    gpu_resource = font_registry_gpu_resource_get(renderer_frontend_->resource_registries->font_registry, mesh_->font_id);
-    if(NULL == gpu_resource) {
+    texture_resource = font_registry_texture_resource_get(renderer_frontend_->resource_registries->font_registry, mesh_->font_id);
+    if(NULL == texture_resource) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - font_registry_gpu_resource_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - font_registry_texture_resource_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_texture = texture_gpu_resource_bind(gpu_resource, TEXTURE_UNIT_DIFFUSE);
+    ret_texture = texture_resource_bind(texture_resource, TEXTURE_UNIT_DIFFUSE);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
-        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - texture_gpu_resource_bind failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_static_ui_text_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -2060,7 +2053,7 @@ renderer_frontend_result_t renderer_frontend_font_import(renderer_frontend_t* re
         goto cleanup;
     }
 
-    ret_resource_pipeline = font_pipeline_import(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->font_registry, 0, font_asset, &tmp_font_id);
+    ret_resource_pipeline = font_pipeline_import(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->font_registry, font_asset, &tmp_font_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
         ERROR_MESSAGE("renderer_frontend_font_import(%s) - font_pipeline_import failed.", renderer_frontend_result_to_str(ret));

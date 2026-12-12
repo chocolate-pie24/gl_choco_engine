@@ -244,7 +244,7 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     point_mesh_imported = true;
 
     // Textures.
-    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_file(renderer_frontend_, &s_ui_mesh_configs[0], asset_root_path_, 0, &tmp_test_scene->large_icon_ui_mesh);
+    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_file(renderer_frontend_, &s_ui_mesh_configs[0], asset_root_path_, &tmp_test_scene->large_icon_ui_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
         ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_ui_mesh_import_from_file failed.", scene_result_to_str(ret));
@@ -253,7 +253,7 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     mat4f_identity(&tmp_test_scene->large_icon_ui_mesh_model_matrix);
     large_icon_ui_mesh_imported = true;
 
-    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_file(renderer_frontend_, &s_ui_mesh_configs[1], asset_root_path_, 0, &tmp_test_scene->small_icon_ui_mesh);
+    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_file(renderer_frontend_, &s_ui_mesh_configs[1], asset_root_path_, &tmp_test_scene->small_icon_ui_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
         ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_ui_mesh_import_from_file failed.", scene_result_to_str(ret));
@@ -263,7 +263,7 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     mat4f_translation(vec3f_initialize(3.0f, 0.0f, 0.0f), &tmp_test_scene->small_icon_ui_mesh_model_matrix);
     small_icon_ui_mesh_imported = true;
 
-    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_, &s_ui_mesh_configs[2], asset_root_path_, 232, 155, 69, 0, &tmp_test_scene->solid_color_ui_mesh_large);
+    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_, &s_ui_mesh_configs[2], asset_root_path_, 232, 155, 69, &tmp_test_scene->solid_color_ui_mesh_large);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
         ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_ui_mesh_import_from_solid_color failed.", scene_result_to_str(ret));
@@ -273,7 +273,7 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     mat4f_translation(vec3f_initialize(0.0f, 3.0f, 0.0f), &tmp_test_scene->solid_color_ui_mesh_large_model_matrix);
     solid_color_ui_mesh_large_imported = true;
 
-    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_, &s_ui_mesh_configs[3], asset_root_path_, 69, 184, 176, 0, &tmp_test_scene->solid_color_ui_mesh_small);
+    ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_, &s_ui_mesh_configs[3], asset_root_path_, 69, 184, 176, &tmp_test_scene->solid_color_ui_mesh_small);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
         ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_ui_mesh_import_from_solid_color failed.", scene_result_to_str(ret));

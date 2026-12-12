@@ -20,7 +20,7 @@ extern "C" {
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
-#include "engine/systems/renderer/resources/textures/core/texture_types.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/fonts/core/font_types.h"
 

@@ -57,6 +57,18 @@ typedef enum {
     INDEX_TYPE_U32,
 } index_type_t;
 
+/**
+ * @brief Textureの描画用途に対応するTexture Unit Index。
+ *
+ * @note Texture Unit IndexはTexture Resource固有の属性ではなく、
+ *       描画時のBinding用途によって決定される。
+ */
+typedef enum {
+    TEXTURE_UNIT_DIFFUSE = 0,   /**< Diffuse Texture用。UIおよびFont Textureにも使用する。 */
+    TEXTURE_UNIT_NORMAL = 1,    /**< Normal Texture用 */
+    TEXTURE_UNIT_SPECULAR = 2,  /**< Specular Texture用 */
+} texture_unit_index_t;
+
 bool buffer_usage_is_valid(buffer_usage_t usage_);
 
 bool draw_range_is_valid(const draw_range_t* draw_range_);
@@ -66,6 +78,16 @@ bool rendering_primitive_is_valid(rendering_primitive_t primitive_);
 bool gpu_buffer_target_is_valid(gpu_buffer_target_t target_);
 
 bool index_type_is_valid(index_type_t index_type_);
+
+/**
+ * @brief Texture Unit IndexがRendererで定義された値であるか検証する。
+ *
+ * @param[in] unit_index_ 検証対象のTexture Unit Index
+ *
+ * @retval true 定義済みのTexture Unit Index
+ * @retval false 未定義のTexture Unit Index
+ */
+bool texture_unit_index_is_valid(texture_unit_index_t unit_index_);
 
 #ifdef __cplusplus
 }

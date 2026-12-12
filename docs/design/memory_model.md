@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-11
+最終更新: 2026-12-12
 
 ## 1. Purpose
 
@@ -589,4 +589,36 @@ Application向け`renderer_frontend_config_t`は`renderer_registry_config_t`と`
 
 今回のOwnership移管では既存9 ManagerのInstance構成、Range Allocation方式、容量およびStatic / Dynamicの区分を維持する。既存UI TextのShared EBOを除き、新たなBuffer Instanceの共用化は行っていない。GPU Buffer Status取得APIとApplication Diagnosticsへの表示は2026-12-11に実装完了した。Frontend内部の永続Snapshotは表示時に更新し、GPU ResourceのOwnershipやAllocation lifetimeを変更しない。Accountingの意味は§8を参照する。
 
----
+### 12.4 Texture / Font ResourceのCPU・GPU Lifetime（2026-12-12）
+
+```text
+Texture Pipeline (import中のみ)
+    ├─ Temporary CPU Pixel Data (General Allocator)
+    └─ Unregistered Texture Resource (登録成功まで)
+
+Texture Registry
+    └─ Registered Entry
+         ├─ Resource Name
+         ├─ Reference Count
+         └─ Texture Resource
+              ├─ Backend Texture (owned)
+              └─ Backend Context (borrow)
+
+Font Registry
+    └─ Registered Entry
+         ├─ Font Atlas Asset (borrow; 現行はstatic const)
+         ├─ Reference Count
+         └─ Texture Resource (owned)
+              ├─ Backend Texture (owned)
+              └─ Backend Context (borrow)
+```
+
+Texture PipelineはBMP Loader / Solid Color生成で得たCPU Pixel Dataを一時所有し、Texture Resource Createへborrowする。Create成功後、Registry Register前にPixel Dataを解放する。RegistryはCPU Pixel Dataを保存せず、登録成功時にTexture ResourceのOwnershipを取得する。既存ResourceのAcquireはReference Countを増やす。最終Release / Deinitializeでは所有するTexture Resourceを破棄する。回復可能な失敗時にPipelineが保持する一時Data・未登録Resourceを解放し、DATA_CORRUPTED確定後は通常Cleanupを行わない。
+
+Texture ResourceはGeneral Allocatorから取得する独立Objectであり、Backend Textureを所有する。Backend Textureのallocation方式とGPU Storageの管理はBackend concreteの責務である。Backend Contextはborrowし、Texture Resourceの終了まで生存させる。Root Allocation Validityは各Object自身のModuleのValidatorが検査し、ParentはChild Validatorへ委譲する（§10およびvalidation_policy.md参照）。GPU StorageはGraphics API / Driver側の管理対象である。
+
+Font RegistryはTexture Registryと独立し、Font Atlas AssetのPointer IdentityとReference Countに基づきTexture Resourceを所有する。Atlas / Glyph DataはFont用途の静的Assetであり、Pipelineの一時Pixel Dataと異なり解放しない。AtlasのLifetimeはCaller Contractに従う。
+
+Upload時のUnit 0は一時的な操作値であり、Texture ResourceのLifetime・Identity・Ownershipに含まれない。Draw時のUnitはRenderer Frontendが用途に応じて指定する。Builtin Textureの静的Asset / 常駐Registry Entryは今後実装する。
+
+本節はB-01 / B-02の実装結果を示す。Geometry Registryは現時点では§12.2のCPU Geometry所有モデルを維持する。B-08で移行してから§12.2を更新する。全Failure Pathの検証済みを意味しない。

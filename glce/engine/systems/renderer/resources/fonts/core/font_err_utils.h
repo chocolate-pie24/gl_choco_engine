@@ -8,7 +8,7 @@
 extern "C" {
 #endif
 
-#include "engine/systems/renderer/resources/textures/core/texture_types.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 
 #include "engine/systems/renderer/resources/fonts/core/font_types.h"
 

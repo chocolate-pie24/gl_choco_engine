@@ -79,7 +79,7 @@ static const float s_default_near_clip = 0.1f;
 static const float s_default_far_clip = 3000.0f;
 
 // Vtable Functions.
-static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend_, const void* scene_config_, const char* asset_root_path_, int framebuffer_width_, int framebuffer_height_, void** out_scene_concrete__);
+static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend_, const void* scene_config_, const char* asset_root_path_, int framebuffer_width_, int framebuffer_height_, void** out_scene_concrete_);
 static void sample_robot_destroy(renderer_frontend_t* renderer_frontend_, void** scene_concrete_);
 static scene_result_t sample_robot_update(void* scene_concrete_, const platform_event_view_t* event_view_, float delta_time_, bool window_resized_, int framebuffer_width_, int framebuffer_height_);
 static scene_result_t sample_robot_draw(void* scene_concrete_, renderer_frontend_t* renderer_frontend_);

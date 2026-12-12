@@ -6,10 +6,13 @@
  *
  * @file renderer_backend_texture_vtable.h
  * @author chocolate-pie24
- * @brief テクスチャ操作関数をまとめたvtableを定義する
+ * @brief Texture操作に関するRenderer BackendのStrategy Interfaceを定義する。
  *
- * @date 2026-05-18
+ * @section renderer_backend_texture_vtable_boundary_contract Module Boundary Contract
  *
+ * - Texture管理Objectの生成および破棄はConcrete側が行う。
+ * - Texture Unit IndexはTexture管理Objectの属性ではなく、Bind / Unbind時に指定する。
+ * - Texture Unit Indexは0始まりとし、描画用途に関する意味付けは上位Moduleが行う。
  */
 #ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RENDERER_BACKEND_VTABLES_RENDERER_BACKEND_TEXTURE_VTABLE_H
 #define GLCE_ENGINE_SYSTEMS_RENDERER_RENDERER_BACKEND_VTABLES_RENDERER_BACKEND_TEXTURE_VTABLE_H
@@ -25,93 +28,119 @@ extern "C" {
 
 typedef struct texture_gpu_config texture_gpu_config_t;
 
-typedef renderer_backend_result_t (*pfn_renderer_texture_create)(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);    /**< renderer_texture_vtableが保持するrenderer_texture_createの前方宣言 */
-typedef void (*pfn_renderer_texture_destroy)(renderer_backend_texture_t** texture_handle_); /**< renderer_texture_vtableが保持するrenderer_texture_destroyの前方宣言 */
-typedef renderer_backend_result_t (*pfn_renderer_texture_bind)(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);   /**< renderer_texture_vtableが保持するrenderer_texture_bindの前方宣言 */
-typedef renderer_backend_result_t (*pfn_renderer_texture_unbind)(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);    /**< renderer_texture_vtableが保持するrenderer_texture_unbindの前方宣言 */
+typedef renderer_backend_result_t (*pfn_renderer_texture_create)(const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_);
+typedef void (*pfn_renderer_texture_destroy)(renderer_backend_texture_t** texture_handle_);
+typedef renderer_backend_result_t (*pfn_renderer_texture_bind)(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);
+typedef renderer_backend_result_t (*pfn_renderer_texture_unbind)(const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_);
 typedef renderer_backend_result_t (*pfn_renderer_texture_pixel_upload)(const renderer_backend_texture_t* texture_handle_, int32_t width_, int32_t height_, const uint8_t* pixels_);
 typedef bool (*pfn_renderer_texture_is_valid)(const renderer_backend_texture_t* texture_handle_);
 
 /**
- * @brief Renderer Backend GPU側テクスチャリソース操作用仮想関数テーブル
- *
+ * @brief Texture操作をGraphics APIごとに差し替えるための仮想関数テーブル。
  */
 typedef struct renderer_texture_vtable {
+    /**
+     * @brief Texture管理Objectおよび対応するGPU Resourceを生成する。
+     *
+     * @param[in] config_ Texture生成設定
+     * @param[out] out_texture_handle_ Texture管理Objectの格納先
+     *
+     * @pre config_は有効なTexture生成設定であること。
+     * @pre out_texture_handle_は非NULLであり、*out_texture_handle_はNULLであること。
+     *
+     * @post 成功時、Texture管理Objectの所有権をcallerへ移譲する。
+     * @post Pixel DataはUploadされない。
+     * @post 失敗時、出力先は変更されない。
+     *
+     * @retval RENDERER_BACKEND_SUCCESS 生成処理成功
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 引数または生成設定不正
+     * @retval RENDERER_BACKEND_BAD_OPERATION 操作条件不成立
+     * @retval RENDERER_BACKEND_NO_MEMORY メモリ確保失敗
+     * @retval RENDERER_BACKEND_LIMIT_EXCEEDED リソース管理上限超過
+     * @retval RENDERER_BACKEND_OVERFLOW 算術Overflow
+     * @retval RENDERER_BACKEND_DATA_CORRUPTED 内部データの整合性異常
+     */
     pfn_renderer_texture_create renderer_texture_create;
 
     /**
-     * @brief Texture管理Objectと対応するGPU Resourceを破棄する
+     * @brief Texture管理Objectおよび対応するGPU Resourceを破棄する。
      *
-     * @details
-     * Concrete側でTexture Handleの削除を要求し、
-     * 管理ObjectのStorageを解放する。
+     * @param[in,out] texture_handle_ 破棄対象のTexture管理Objectの格納先
      *
-     * 現在のGL33 Concreteでは、
-     * texture_handle_または*texture_handle_がNULLの場合は
-     * 何も行わない。
+     * @pre 破棄対象が存在する場合、callerはその所有権を保有していること。
      *
-     * 解放処理を実行した場合、
-     * *texture_handle_をNULLへ設定する。
+     * @post 破棄処理後、*texture_handle_はNULLになる。
      *
-     * GPU Resourceの削除結果および
-     * 管理Objectの解放結果は通知しない。
-     *
-     * @param[in,out] texture_handle_
-     * 破棄対象のTexture管理Objectを保持するPointerの格納先
+     * @note texture_handle_または*texture_handle_がNULLの場合は何もしない。
+     * @note GPU Resourceの削除結果および管理Objectの解放結果は通知しない。
      */
     pfn_renderer_texture_destroy renderer_texture_destroy;
 
     /**
-     * @brief テクスチャをactiveにし、bindする
+     * @brief 指定されたTexture UnitにTextureをBindする。
      *
-     * @param[in] texture_handle_ bind対象テクスチャハンドル保有構造体インスタンスへのポインタ
-     * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
+     * @param[in] texture_handle_ Bind対象のTexture管理Object
+     * @param[in] texture_unit_index_ 0始まりのTexture Unit Index
      *
-     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
-     * - texture_handle_ == NULL
-     * - texture_unit_index_ < 0
-     * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
-     * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
+     * @pre texture_handle_は有効なTexture管理Objectであること。
+     * @pre texture_unit_index_はGraphics APIがサポートする範囲内であること。
+     *
+     * @post 成功時、指定されたTexture UnitへのTexture Bindingが要求される。
+     *
+     * @retval RENDERER_BACKEND_SUCCESS Bind処理成功
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 引数不正
+     * @retval RENDERER_BACKEND_DATA_CORRUPTED Texture管理Objectの整合性異常
      */
     pfn_renderer_texture_bind renderer_texture_bind;
 
     /**
-     * @brief テクスチャをactiveにし、unbindする
+     * @brief 指定されたTexture UnitのTexture Bindingを解除する。
      *
-     * @param[in] texture_handle_ unbind対象テクスチャGPUリソース構造体インスタンスへのポインタ
-     * @param[in] texture_unit_index_ シェーダーが参照するテクスチャ用スロット番号
+     * @param[in] texture_handle_ Texture管理Object
+     * @param[in] texture_unit_index_ 0始まりのTexture Unit Index
      *
-     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 以下のいずれか
-     * - texture_handle_ == NULL
-     * - texture_unit_index_ < 0
-     * @retval RENDERER_BACKEND_DATA_CORRUPTED texture_handle_->handle == 0
-     * @retval RENDERER_BACKEND_SUCCESS 処理に成功し、正常終了
+     * @pre texture_handle_は有効なTexture管理Objectであること。
+     * @pre texture_unit_index_はGraphics APIがサポートする範囲内であること。
+     *
+     * @post 成功時、指定されたTexture UnitのTexture Binding解除が要求される。
+     *
+     * @retval RENDERER_BACKEND_SUCCESS Unbind処理成功
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 引数不正
+     * @retval RENDERER_BACKEND_DATA_CORRUPTED Texture管理Objectの整合性異常
      */
     pfn_renderer_texture_unbind renderer_texture_unbind;
 
+    /**
+     * @brief TextureへPixel DataをUploadする。
+     *
+     * @param[in] texture_handle_ Upload対象のTexture管理Object
+     * @param[in] width_ 画像の幅
+     * @param[in] height_ 画像の高さ
+     * @param[in] pixels_ Upload対象のPixel Data
+     *
+     * @pre texture_handle_は有効なTexture管理Objectであること。
+     * @pre 対象TextureはUpload可能なBinding状態であること。
+     * @pre width_およびheight_は正数であること。
+     * @pre pixels_は画像サイズおよびTexture Formatに対応する読み取り可能な領域を指すこと。
+     *
+     * @post 成功時、Pixel DataのUploadが要求される。
+     * @post Pixel Dataの所有権は変更されない。
+     *
+     * @retval RENDERER_BACKEND_SUCCESS Upload処理成功
+     * @retval RENDERER_BACKEND_INVALID_ARGUMENT 引数不正
+     * @retval RENDERER_BACKEND_DATA_CORRUPTED Texture管理Objectの整合性異常
+     */
     pfn_renderer_texture_pixel_upload renderer_texture_pixel_upload;
 
     /**
-     * @brief Concrete側Texture管理Objectの妥当性を検証する
+     * @brief Concrete側Texture管理Objectの整合性を検証する。
      *
-     * @details
-     * Concreteが所有するTexture内部表現を検証する。
+     * @param[in] texture_handle_ 検証対象のTexture管理Object
      *
-     * 現在のGL33 Concreteでは、Texture Handle、
-     * Texture Unit Index、Min / Mag Filter設定、
-     * およびS / T軸のWrap設定を確認する。
+     * @retval true Texture管理Objectが有効
+     * @retval false Texture管理Objectが無効
      *
-     * Renderer Backend Contextの妥当性や、
-     * OpenGL側のTexture Resource存在確認は行わない。
-     *
-     * @param[in] texture_handle_
-     * 検証対象のTexture管理Object
-     *
-     * @retval true
-     * Concrete側の構造的妥当性が成立している
-     *
-     * @retval false
-     * Concrete側の構造的妥当性が成立していない
+     * @note GPU Resourceの存在およびBinding状態は検証しない。
      */
     pfn_renderer_texture_is_valid renderer_texture_is_valid;
 } renderer_texture_vtable_t;
