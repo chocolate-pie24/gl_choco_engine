@@ -457,6 +457,14 @@ cleanup:
     return ret;
 }
 
+void line_geometry_resource_manager_vbo_status_get(const line_geometry_resource_manager_t* resource_manager_, gpu_buffer_manager_status_t* out_status_) {
+    if(NULL == resource_manager_ || NULL == out_status_) {
+        return;
+    }
+
+    gpu_buffer_manager_status_get(resource_manager_->vbo_manager, out_status_);
+}
+
 bool line_geometry_resource_manager_is_valid(const line_geometry_resource_manager_t* resource_manager_) {
     if(NULL == resource_manager_) {
         return false;

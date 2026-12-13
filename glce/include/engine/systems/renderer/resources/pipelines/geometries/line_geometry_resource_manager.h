@@ -102,6 +102,7 @@ typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct line_vertex line_vertex_t;
 typedef struct draw_range draw_range_t;
 typedef struct aabb_3d aabb_3d_t;
+typedef struct gpu_buffer_manager_status gpu_buffer_manager_status_t;
 
 typedef struct line_geometry_resource_manager_config {
     size_t max_geometry_count;      /**< 最大登録Geometry数 */
@@ -128,6 +129,8 @@ resource_pipeline_result_t line_geometry_resource_manager_local_aabb_get(line_ge
 resource_pipeline_result_t line_geometry_resource_manager_vbo_bind(line_geometry_resource_manager_t* resource_manager_);
 
 resource_pipeline_result_t line_geometry_resource_manager_vbo_unbind(line_geometry_resource_manager_t* resource_manager_);
+
+void line_geometry_resource_manager_vbo_status_get(const line_geometry_resource_manager_t* resource_manager_, gpu_buffer_manager_status_t* out_status_);
 
 bool line_geometry_resource_manager_is_valid(const line_geometry_resource_manager_t* resource_manager_);
 
