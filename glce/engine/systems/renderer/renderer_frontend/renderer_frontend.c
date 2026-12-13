@@ -57,7 +57,7 @@
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_text_mesh.h"
 
-#include "engine/systems/renderer/resources/registries/geometries/line_mesh_geometry_registry.h"
+#include "engine/systems/renderer/resources/registries/geometries/line_geometry_registry.h"
 #include "engine/systems/renderer/resources/registries/geometries/point_mesh_geometry_registry.h"
 #include "engine/systems/renderer/resources/registries/geometries/ui_mesh_geometry_registry.h"
 #include "engine/systems/renderer/resources/registries/geometries/untextured_mesh_geometry_registry.h"
@@ -66,7 +66,7 @@
 #include "engine/systems/renderer/resources/registries/texture/texture_registry.h"
 #include "engine/systems/renderer/resources/registries/materials/phong_material_registry.h"
 
-#include "engine/systems/renderer/resources/pipelines/geometries/line_mesh_geometry_pipeline.h"
+#include "engine/systems/renderer/resources/pipelines/geometries/line_geometry_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/point_mesh_geometry_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/ui_mesh_geometry_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/untextured_mesh_geometry_pipeline.h"
@@ -94,7 +94,7 @@
 
 typedef struct {
     // Geometry Registries
-    line_mesh_geometry_registry_t* line_mesh_geometry_registry;
+    line_geometry_registry_t* line_geometry_registry;
     point_mesh_geometry_registry_t* point_mesh_geometry_registry;
     ui_mesh_geometry_registry_t* ui_mesh_geometry_registry;
     untextured_mesh_geometry_registry_t* untextured_mesh_geometry_registry;
@@ -107,7 +107,7 @@ typedef struct {
 
 typedef struct {
     // Line Mesh
-    gpu_buffer_manager_t* line_mesh_vbo_manager;
+    gpu_buffer_manager_t* line_geometry_vbo_manager;
 
     // Point Mesh
     gpu_buffer_manager_t* point_mesh_static_vbo_manager;
@@ -255,7 +255,7 @@ typedef struct linear_gpu_buffer_status {
 } linear_gpu_buffer_status_t;
 
 typedef struct gpu_buffer_statuses {
-    gpu_buffer_status_t line_mesh_vbo;
+    gpu_buffer_status_t line_geometry_vbo;
     gpu_buffer_status_t point_mesh_static_vbo;
     linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
     gpu_buffer_status_t ui_mesh_vbo;
@@ -383,7 +383,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
         goto cleanup;
     }
 
-    ret = line_mesh_render_resource_create(allocator_, tmp_gpu_buffer_managers->line_mesh_vbo_manager, tmp_renderer_backend, executable_directory_, shader_dir_, &tmp_line_mesh_render_resource);
+    ret = line_mesh_render_resource_create(allocator_, tmp_gpu_buffer_managers->line_geometry_vbo_manager, tmp_renderer_backend, executable_directory_, shader_dir_, &tmp_line_mesh_render_resource);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_frontend_create(%s) - line_mesh_render_resource_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
@@ -1074,10 +1074,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t*
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_registry = line_mesh_geometry_registry_draw_range_get(renderer_frontend_->resource_registries->line_mesh_geometry_registry, mesh_->geometry_id, &draw_range);
+    ret_resource_registry = line_geometry_registry_draw_range_get(renderer_frontend_->resource_registries->line_geometry_registry, mesh_->geometry_id, &draw_range);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - line_mesh_geometry_registry_draw_range_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - line_geometry_registry_draw_range_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1163,10 +1163,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_import_from_vertices(rend
     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_mesh_geometry_pipeline_import_from_vertices(renderer_frontend_->gpu_buffer_managers->line_mesh_vbo_manager, renderer_frontend_->resource_registries->line_mesh_geometry_registry, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
+    ret_resource_pipeline = line_geometry_pipeline_import_from_vertices(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_vertices(%s) - line_mesh_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_vertices(%s) - line_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1190,10 +1190,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_import_from_aabb(renderer
     IF_ARG_NULL_GOTO_CLEANUP(aabb_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_mesh_geometry_pipeline_import_from_aabb(renderer_frontend_->gpu_buffer_managers->line_mesh_vbo_manager, renderer_frontend_->resource_registries->line_mesh_geometry_registry, resource_name_, aabb_, color_, &tmp_id);
+    ret_resource_pipeline = line_geometry_pipeline_import_from_aabb(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, resource_name_, aabb_, color_, &tmp_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_aabb(%s) - line_mesh_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_aabb(%s) - line_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1212,10 +1212,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_release(renderer_frontend
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_mesh_geometry_pipeline_release(renderer_frontend_->gpu_buffer_managers->line_mesh_vbo_manager, renderer_frontend_->resource_registries->line_mesh_geometry_registry, mesh_->geometry_id);
+    ret_resource_pipeline = line_geometry_pipeline_release(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, mesh_->geometry_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_release(%s) - line_mesh_geometry_pipeline_release failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_release(%s) - line_geometry_pipeline_release failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -2325,7 +2325,7 @@ void renderer_frontend_gpu_buffer_status_print(renderer_frontend_t* renderer_fro
 
     fprintf(stdout, "\033[1;35m[GPU BUFFER STATUS]\n\n");
 
-    gpu_buffer_status_print("Line Mesh VBO", "Lines", &statuses->line_mesh_vbo);
+    gpu_buffer_status_print("Line Geometry VBO", "Lines", &statuses->line_geometry_vbo);
     gpu_buffer_status_print("Point Mesh Static VBO", "Points", &statuses->point_mesh_static_vbo);
     linear_gpu_buffer_status_print("Point Mesh Dynamic VBO", "Points", &statuses->point_mesh_dynamic_vbo);
     gpu_buffer_status_print("UI Mesh VBO", "Geometries", &statuses->ui_mesh_vbo);
@@ -2349,7 +2349,7 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
 
     resource_registries_t* tmp_registries = NULL;
 
-    line_mesh_geometry_registry_t* tmp_line_mesh_geometry_registry = NULL;
+    line_geometry_registry_t* tmp_line_geometry_registry = NULL;
     point_mesh_geometry_registry_t* tmp_point_mesh_geometry_registry = NULL;
     ui_mesh_geometry_registry_t* tmp_ui_mesh_geometry_registry = NULL;
     untextured_mesh_geometry_registry_t* tmp_untextured_mesh_geometry_registry = NULL;
@@ -2370,10 +2370,10 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
         goto cleanup;
     }
 
-    ret_resource_registry = line_mesh_geometry_registry_create(config_->max_line_mesh_geometry_count, allocator_, &tmp_line_mesh_geometry_registry);
+    ret_resource_registry = line_geometry_registry_create(config_->max_line_geometry_count, allocator_, &tmp_line_geometry_registry);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("resource_registries_create(%s) - line_mesh_geometry_registry_create failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("resource_registries_create(%s) - line_geometry_registry_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -2419,7 +2419,7 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
         goto cleanup;
     }
 
-    tmp_registries->line_mesh_geometry_registry = tmp_line_mesh_geometry_registry;
+    tmp_registries->line_geometry_registry = tmp_line_geometry_registry;
     tmp_registries->point_mesh_geometry_registry = tmp_point_mesh_geometry_registry;
     tmp_registries->ui_mesh_geometry_registry = tmp_ui_mesh_geometry_registry;
     tmp_registries->untextured_mesh_geometry_registry = tmp_untextured_mesh_geometry_registry;
@@ -2429,7 +2429,7 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
 
     *out_registries_ = tmp_registries;
     tmp_registries = NULL;
-    tmp_line_mesh_geometry_registry = NULL;
+    tmp_line_geometry_registry = NULL;
     tmp_point_mesh_geometry_registry = NULL;
     tmp_ui_mesh_geometry_registry = NULL;
     tmp_untextured_mesh_geometry_registry = NULL;
@@ -2448,9 +2448,9 @@ static void resource_registries_deinitialize(renderer_frontend_t* renderer_front
         return;
     }
 
-    line_mesh_geometry_registry_deinitialize(
-        renderer_frontend_->resource_registries->line_mesh_geometry_registry,
-        renderer_frontend_->gpu_buffer_managers->line_mesh_vbo_manager);
+    line_geometry_registry_deinitialize(
+        renderer_frontend_->resource_registries->line_geometry_registry,
+        renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager);
 
     point_mesh_geometry_registry_deinitialize(
         renderer_frontend_->resource_registries->point_mesh_geometry_registry,
@@ -2519,17 +2519,17 @@ static renderer_frontend_result_t gpu_buffer_managers_create(subsystem_allocator
         goto cleanup;
     }
 
-    // Line Mesh VBO Manager
+    // Line Geometry VBO Manager
     if(!size_mul_checked(config_->line_capacity, sizeof(line_vertex_t) * 2, &buffer_size)) {
         ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("gpu_buffer_managers_create(%s) - Line Mesh vbo overflow.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("gpu_buffer_managers_create(%s) - Line Geometry VBO overflow.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     gpu_buffer_manager_config.base_align = sizeof(line_vertex_t);
     gpu_buffer_manager_config.buffer_usage = BUFFER_USAGE_STATIC;
     gpu_buffer_manager_config.max_allocation_count = config_->line_max_allocation_count;
     gpu_buffer_manager_config.gpu_buffer_size = buffer_size;
-    ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &gpu_buffer_manager_config, &tmp_buffer_managers->line_mesh_vbo_manager);
+    ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &gpu_buffer_manager_config, &tmp_buffer_managers->line_geometry_vbo_manager);
     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
         ERROR_MESSAGE("gpu_buffer_managers_create(%s) - gpu_buffer_manager_create failed.", renderer_frontend_result_to_str(ret));
@@ -2729,7 +2729,7 @@ static void gpu_buffer_managers_deinitialize(gpu_buffer_managers_t* buffer_manag
     gpu_buffer_manager_destroy(&buffer_managers_->ui_mesh_vbo_manager);
     linear_gpu_buffer_manager_destroy(&buffer_managers_->point_mesh_dynamic_vbo_manager);
     gpu_buffer_manager_destroy(&buffer_managers_->point_mesh_static_vbo_manager);
-    gpu_buffer_manager_destroy(&buffer_managers_->line_mesh_vbo_manager);
+    gpu_buffer_manager_destroy(&buffer_managers_->line_geometry_vbo_manager);
 }
 
 // NOTE: 引数のvalidityは呼び出し側で保証する
@@ -4010,7 +4010,7 @@ static bool resource_registries_is_valid(const resource_registries_t* registry_)
     if(NULL == registry_) {
         return false;
     }
-    if(!line_mesh_geometry_registry_is_valid(registry_->line_mesh_geometry_registry)) {
+    if(!line_geometry_registry_is_valid(registry_->line_geometry_registry)) {
         return false;
     }
     if(!point_mesh_geometry_registry_is_valid(registry_->point_mesh_geometry_registry)) {
@@ -4038,7 +4038,7 @@ static bool gpu_buffer_managers_is_valid(const gpu_buffer_managers_t* buffer_man
     if(NULL == buffer_managers_) {
         return false;
     }
-    if(!gpu_buffer_manager_is_valid(buffer_managers_->line_mesh_vbo_manager)) {
+    if(!gpu_buffer_manager_is_valid(buffer_managers_->line_geometry_vbo_manager)) {
         return false;
     }
     if(!gpu_buffer_manager_is_valid(buffer_managers_->point_mesh_static_vbo_manager)) {
@@ -4220,8 +4220,8 @@ static void gpu_buffer_statuses_update(renderer_frontend_t* renderer_frontend_) 
     managers = renderer_frontend_->gpu_buffer_managers;
     statuses = &renderer_frontend_->gpu_buffer_statuses;
 
-    // Line Mesh VBO
-    gpu_buffer_status_get(managers->line_mesh_vbo_manager, sizeof(line_vertex_t) * 2, &statuses->line_mesh_vbo);
+    // Line Geometry VBO
+    gpu_buffer_status_get(managers->line_geometry_vbo_manager, sizeof(line_vertex_t) * 2, &statuses->line_geometry_vbo);
 
     // Point Mesh Static VBO
     gpu_buffer_status_get(managers->point_mesh_static_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_static_vbo);

@@ -29,7 +29,7 @@
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
-#include "engine/systems/renderer/resources/geometries/line_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/line_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 

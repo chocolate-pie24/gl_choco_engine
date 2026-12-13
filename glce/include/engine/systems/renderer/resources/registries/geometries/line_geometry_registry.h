@@ -3,19 +3,19 @@
 
 /** @ingroup renderer
  *
- * @file line_mesh_geometry_registry.h
+ * @file line_geometry_registry.h
  * @author chocolate-pie24
- * @brief Line Mesh Geometryの登録、検索、利用権管理、
+ * @brief Line Geometryの登録、検索、利用権管理、
  *        およびResource解放を提供する。
  *
  * @details
- * Line Mesh GeometryのCPU Resourceと対応するVBO Allocationを、
+ * Line GeometryのCPU Resourceと対応するVBO Allocationを、
  * Resource NameおよびGeometry IDによって管理するRegistry。
  * Reference Countを使用してResourceの共有と生存期間を管理する。
  *
  * Geometryの生成、GPUへの頂点データの転送は担当しない。
  *
- * @section line_mesh_geometry_registry_boundary_contract Module Boundary Contract
+ * @section line_geometry_registry_boundary_contract Module Boundary Contract
  *
  * @par Ownership
  * - Registryは登録済みCPU GeometryとResource Nameを所有する。
@@ -77,8 +77,8 @@
  *   プロジェクト作成者が実装との整合性を確認・修正した。
  * - 実装コードはプロジェクト作成者が作成した。
  */
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_LINE_MESH_GEOMETRY_REGISTRY_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_LINE_MESH_GEOMETRY_REGISTRY_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_LINE_GEOMETRY_REGISTRY_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_LINE_GEOMETRY_REGISTRY_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -90,17 +90,17 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
-typedef struct line_mesh_geometry_registry line_mesh_geometry_registry_t;   /**< 線分描画用ジオメトリレジストリのopaque型 */
+typedef struct line_geometry_registry line_geometry_registry_t;   /**< 線分描画用ジオメトリレジストリのopaque型 */
 
 typedef struct subsystem_allocator subsystem_allocator_t;
-typedef struct line_mesh_geometry line_mesh_geometry_t;                     /**< 線分描画用ジオメトリのopaque型 */
+typedef struct line_geometry line_geometry_t;                     /**< 線分描画用ジオメトリのopaque型 */
 typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 typedef struct aabb_3d aabb_3d_t;
 
 /**
- * @brief Line Mesh Geometry Registryを生成する。
+ * @brief Line Geometry Registryを生成する。
  *
  * @par Public API Contract
  * - 最大登録数は1以上UINT16_MAX以下とする。
@@ -130,10 +130,10 @@ typedef struct aabb_3d aabb_3d_t;
  * @pre allocator_は利用可能なSubsystem Allocatorを指していること。
  * @post 成功時、*out_registry_は通常操作に使用できるRegistryを指す。
  */
-resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, line_mesh_geometry_registry_t** out_registry_);
+resource_registry_result_t line_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, line_geometry_registry_t** out_registry_);
 
 /**
- * @brief Line Mesh Geometry Registryの終了処理を行う。
+ * @brief Line Geometry Registryの終了処理を行う。
  *
  * @par Public API Contract
  * - 全Entryを走査し、登録済みResourceを解放する。
@@ -168,7 +168,7 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
  * @post 正常終了後、取得済みのGeometry ID、利用権、
  *       およびborrowはすべて無効となる。
  */
-void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_);
+void line_geometry_registry_deinitialize(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_);
 
 /**
  * @brief Resource Nameに対応するGeometryの登録状態を確認する。
@@ -198,10 +198,10 @@ void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* reg
  * @post 成功時、out_exists_へ登録状態が出力される。
  * @post Registryの登録状態およびReference Countは変更されない。
  */
-resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
+resource_registry_result_t line_geometry_registry_exists(const line_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 
 // /**
-//  * @brief Geometry IDに対応するLine Mesh Geometryを取得する。
+//  * @brief Geometry IDに対応するLine Geometryを取得する。
 //  *
 //  * @par Public API Contract
 //  * - 指定IDはRegistryの有効範囲内であり、登録済みである必要がある。
@@ -219,12 +219,12 @@ resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_ge
 //  * @param[in] registry_ 検索対象のRegistry。
 //  * @param[in] geometry_id_ 取得するGeometryのID。
 //  *
-//  * @return 成功時はLine Mesh Geometryへのconstポインタ。
+//  * @return 成功時はLine Geometryへのconstポインタ。
 //  * @return 失敗時はNULL。
 //  *
 //  * @pre registry_は利用可能状態にあるRegistryを指していること。
 //  */
-// const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+// const line_geometry_t* line_geometry_registry_geometry_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_);
 
 /**
  * @brief Geometry IDに対応するDraw Rangeを取得する。
@@ -250,12 +250,12 @@ resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_ge
  *
  * @pre registry_は利用可能状態にあるRegistryを指していること。
  */
-resource_registry_result_t line_mesh_geometry_registry_draw_range_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_);
+resource_registry_result_t line_geometry_registry_draw_range_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_);
 
-resource_registry_result_t line_mesh_geometry_registry_local_aabb_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);
+resource_registry_result_t line_geometry_registry_local_aabb_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);
 
 /**
- * @brief 登録済みLine Mesh Geometryの利用権を取得する。
+ * @brief 登録済みLine Geometryの利用権を取得する。
  *
  * @par Public API Contract
  * - Resource Nameは空文字列ではないNUL終端文字列とする。
@@ -292,14 +292,14 @@ resource_registry_result_t line_mesh_geometry_registry_local_aabb_get(const line
  * @post 成功時、out_geometry_id_には対象ResourceのGeometry IDが格納される。
  * @post Resource自体の所有権および登録状態は変更されない。
  */
-resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
+resource_registry_result_t line_geometry_registry_acquire(line_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 /**
- * @brief Line Mesh Geometryを指定名でRegistryへ新規登録する。
+ * @brief Line Geometryを指定名でRegistryへ新規登録する。
  *
  * @par Public API Contract
  * - Resource Nameは空文字列ではないNUL終端文字列とする。
- * - CPU Geometryはline_mesh_geometry_is_valid()の
+ * - CPU Geometryはline_geometry_is_valid()の
  *   条件を満たす必要がある。
  * - VBO Rangeはgpu_buffer_range_is_valid()の条件を満たす必要がある。
  * - 同じResource Nameの重複登録は許可しない。
@@ -350,10 +350,10 @@ resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometr
  * @post 成功時、対象EntryのReference Countは1となり、
  *       callerは対象Resourceの利用権を1つ保持する。
  */
-resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, uint16_t* out_geometry_id_);
+resource_registry_result_t line_geometry_registry_register(line_geometry_registry_t* registry_, const char* resource_name_, line_geometry_t** geometry_, uint16_t* out_geometry_id_);
 
 /**
- * @brief 指定IDのLine Mesh Geometryの利用権を返却する。
+ * @brief 指定IDのLine Geometryの利用権を返却する。
  *
  * @par Public API Contract
  * - 指定IDはRegistryの有効範囲内である必要がある。
@@ -399,10 +399,10 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
  * @post 返却前のReference Countが1の場合、
  *       対象EntryはEmpty Stateとなり、所有していたResourceは解放済みとなる。
  */
-resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_);
+resource_registry_result_t line_geometry_registry_release(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_);
 
 /**
- * @brief Line Mesh Geometry Registryのcanonical validityを判定する。
+ * @brief Line Geometry Registryのcanonical validityを判定する。
  *
  * @par Validation Scope
  * 以下の条件を検証する。
@@ -449,7 +449,7 @@ resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometr
  *      およびEntryが参照するResourceのstorageは、
  *      検証処理に必要な範囲で読み取り可能であること。
  */
-bool line_mesh_geometry_registry_is_valid(const line_mesh_geometry_registry_t* registry_);
+bool line_geometry_registry_is_valid(const line_geometry_registry_t* registry_);
 
 #ifdef __cplusplus
 }

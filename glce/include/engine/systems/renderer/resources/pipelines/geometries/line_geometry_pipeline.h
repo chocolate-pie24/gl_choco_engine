@@ -3,9 +3,9 @@
 
 /** @ingroup renderer
  *
- * @file line_mesh_geometry_pipeline.h
+ * @file line_geometry_pipeline.h
  * @author chocolate-pie24
- * @brief Line Mesh Geometryの生成、GPU頂点データ転送、
+ * @brief Line Geometryの生成、GPU頂点データ転送、
  *        Registry登録および利用権返却を提供する。
  *
  * @details
@@ -16,10 +16,10 @@
  * 本PipelineはResourceの生成・登録手順を調整するものであり、
  * 登録済みResourceやGPU Buffer Manager自体を恒久的に所有しない。
  *
- * @section line_mesh_geometry_pipeline_boundary_contract Module Boundary Contract
+ * @section line_geometry_pipeline_boundary_contract Module Boundary Contract
  *
  * @par Resource Ownership
- * - CPU Geometryの生成はLine Mesh Geometry Moduleへ委譲する。
+ * - CPU Geometryの生成はLine Geometry Moduleへ委譲する。
  * - GPU頂点データの転送とVBO Allocationの確保は
  *   GPU Buffer Managerへ委譲する。
  * - Resource Nameの複製と登録状態の管理は
@@ -41,7 +41,7 @@
  *
  * @par VBO Allocation / Draw Range
  * - Line Meshの各頂点はline_vertex_tによって表現する。
- * - Line Mesh Geometryの頂点数は正の偶数とする。
+ * - Line Geometryの頂点数は正の偶数とする。
  * - VBOへの書込サイズはvertex_count * sizeof(line_vertex_t)とする。
  * - VBO Allocation Offsetはsizeof(line_vertex_t)で割り切れる必要がある。
  * - Draw Rangeの開始頂点は、Allocation Offset / sizeof(line_vertex_t)として算出する。
@@ -81,8 +81,8 @@
  *   プロジェクト作成者が実装との整合性を確認・修正した。
  * - 実装コードはプロジェクト作成者が作成した。
  */
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_MESH_GEOMETRY_PIPELINE_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_MESH_GEOMETRY_PIPELINE_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_GEOMETRY_PIPELINE_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_GEOMETRY_PIPELINE_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -96,7 +96,7 @@ extern "C" {
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
-typedef struct line_mesh_geometry_registry line_mesh_geometry_registry_t;   /**< 線分描画用ジオメトリレジストリのopaque型 */
+typedef struct line_geometry_registry line_geometry_registry_t;   /**< 線分描画用ジオメトリレジストリのopaque型 */
 typedef struct line_vertex line_vertex_t;
 typedef struct aabb_3d aabb_3d_t;
 
@@ -107,7 +107,7 @@ typedef struct aabb_3d aabb_3d_t;
  * - 入力頂点数は0より大きい偶数とする。
  * - 頂点配列の2頂点を1線分として扱う。
  * - 入力頂点配列から独立したCPU Geometryを生成する。
- * - CPU Geometryの生成はline_mesh_geometry_create_from_vertices()
+ * - CPU Geometryの生成はline_geometry_create_from_vertices()
  *   へ委譲する。
  * - 頂点データをGPU Buffer Managerへ書き込み、
  *   対応するVBO Allocationを確保する。
@@ -138,7 +138,7 @@ typedef struct aabb_3d aabb_3d_t;
  * - 失敗時にはout_geometry_id_の値を変更しない。
  *
  * @param[in,out] vbo_manager_ 頂点データの転送とVBO Allocationの管理に使用するGPU Buffer Manager。
- * @param[in,out] geometry_registry_ 登録先のLine Mesh Geometry Registry。
+ * @param[in,out] geometry_registry_ 登録先のLine Geometry Registry。
  * @param[in] resource_name_ 登録するResource Name。
  * @param[in] vertices_ 入力頂点配列。
  * @param[in] vertex_count_ 入力頂点数。
@@ -170,16 +170,16 @@ typedef struct aabb_3d aabb_3d_t;
  *       out_geometry_id_に登録IDが格納される。
  * @post 入力頂点配列のownershipは移転しない。
  */
-resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
 
 /**
- * @brief AABBからLine Mesh Geometryを生成し、CPU / GPU Resourceとして登録する。
+ * @brief AABBからLine Geometryを生成し、CPU / GPU Resourceとして登録する。
  *
  * @par Public API Contract
- * - 入力AABBから、その12辺を表現するLine Mesh Geometryを生成する。
+ * - 入力AABBから、その12辺を表現するLine Geometryを生成する。
  * - AABBは1個のみを対象とする。
  * - 生成されるCPU Geometryは24頂点、12線分から構成される。
- * - CPU Geometryの生成はline_mesh_geometry_create_from_aabbs()
+ * - CPU Geometryの生成はline_geometry_create_from_aabbs()
  *   へ委譲する。
  * - 生成したGeometryから頂点配列をconst borrowとして取得する。
  * - 取得した頂点データをGPU Buffer Managerへ転送し、
@@ -215,7 +215,7 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_
  *
  * @param[in,out] vbo_manager_ 頂点データの転送とVBO Allocationの
  *                管理に使用するGPU Buffer Manager。
- * @param[in,out] geometry_registry_ 登録先のLine Mesh Geometry Registry。
+ * @param[in,out] geometry_registry_ 登録先のLine Geometry Registry。
  * @param[in] resource_name_ 登録するResource Name。
  * @param[in] aabb_ 入力AABB。
  * @param[in] color_ 入力描画色。
@@ -241,18 +241,18 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_
  *      Allocation Offsetを生成できるように構成されていること。
  * @pre out_geometry_id_は書き込み可能な出力先を指していること。
  *
- * @post 成功時、AABBの12辺を表現するLine Mesh Geometryが
+ * @post 成功時、AABBの12辺を表現するLine Geometryが
  *       CPU / GPU ResourceとしてRegistryへ登録される。
  * @post 成功時、Reference Countは1となり、
  *       out_geometry_id_に登録IDが格納される。
  * @post 入力AABBのownershipは移転しない。
  */
-resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_aabb(gpu_buffer_manager_t* vbo_manager_, line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const aabb_3d_t* aabb_, vec4u8_t color_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_pipeline_import_from_aabb(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const aabb_3d_t* aabb_, vec4u8_t color_, uint16_t* out_geometry_id_);
 
-resource_pipeline_result_t line_mesh_geometry_pipeline_acquire(line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_pipeline_acquire(line_geometry_registry_t* geometry_registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 /**
- * @brief Line Mesh Geometryの利用権を1つ返却する。
+ * @brief Line Geometryの利用権を1つ返却する。
  *
  * @par Public API Contract
  * - 指定Geometry IDの利用権をGeometry Registryへ返却する。
@@ -295,7 +295,7 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_acquire(line_mesh_geometr
  * @post 返却前のReference Countが1の場合、
  *       対象EntryはEmpty Stateとなり、所有Resourceは解放される。
  */
-resource_pipeline_result_t line_mesh_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, line_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+resource_pipeline_result_t line_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
 
 #ifdef __cplusplus
 }

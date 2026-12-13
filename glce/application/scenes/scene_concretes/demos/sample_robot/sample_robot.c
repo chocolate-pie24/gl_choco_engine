@@ -25,7 +25,7 @@
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
 
-#include "engine/systems/renderer/resources/geometries/line_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/line_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#include "engine/systems/renderer/resources/registries/geometries/line_mesh_geometry_registry.h"
+#include "engine/systems/renderer/resources/registries/geometries/line_geometry_registry.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -21,7 +21,7 @@
 
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
-#include "engine/systems/renderer/resources/geometries/line_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/line_geometry.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
 
@@ -77,7 +77,7 @@
 // Private Type Definitions
 // ============================================================
 /*
- * Line Mesh Geometryの登録情報を保持するEntry。
+ * Line Geometryの登録情報を保持するEntry。
  *
  * - resource_nameはRegistryが所有するResource Nameを指す。
  * - cpu_resourceはRegistryが所有するCPU Geometryを指す。
@@ -92,12 +92,12 @@
  */
 typedef struct registry_entry {
     choco_string_t* resource_name;
-    line_mesh_geometry_t* geometry;
+    line_geometry_t* geometry;
     uint16_t reference_count;
 } registry_entry_t;
 
 /*
- * Line Mesh Geometryの登録状態を管理するRegistry本体。
+ * Line Geometryの登録状態を管理するRegistry本体。
  *
  * - max_geometry_countはEntry配列の容量を表す。
  * - entriesはGeometry IDによって直接参照するEntry配列である。
@@ -107,7 +107,7 @@ typedef struct registry_entry {
  * - deinitializeが正常に完了するとmax_geometry_countが0となり、
  *   Registryのlogical lifetimeが終了する。
  */
-struct line_mesh_geometry_registry {
+struct line_geometry_registry {
     size_t max_geometry_count;
     registry_entry_t* entries;
 };
@@ -119,7 +119,7 @@ struct line_mesh_geometry_registry {
 static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_);
 
 // State Queries
-static bool geometry_id_is_in_range(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+static bool geometry_id_is_in_range(const line_geometry_registry_t* registry_, uint16_t geometry_id_);
 static bool registry_entry_is_empty(const registry_entry_t* entry_);
 static bool registry_entry_is_registered(const registry_entry_t* entry_);
 
@@ -127,18 +127,18 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_);
 static bool registry_entry_is_valid(const registry_entry_t* entry_);
 
 // Lookup
-static bool find_by_name(const line_mesh_geometry_registry_t* registry_, const char* name_, size_t* out_index_);
+static bool find_by_name(const line_geometry_registry_t* registry_, const char* name_, size_t* out_index_);
 
 // ============================================================
 // Public API
 // ============================================================
 
-resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, line_mesh_geometry_registry_t** out_registry_) {
+resource_registry_result_t line_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, line_geometry_registry_t** out_registry_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
 
-    line_mesh_geometry_registry_t* tmp_registry = NULL;
+    line_geometry_registry_t* tmp_registry = NULL;
     registry_entry_t* tmp_entry_array = NULL;
 
     size_t entry_array_size = 0;
@@ -150,12 +150,12 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_registry_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
     if(0 == max_geometry_count_ || UINT16_MAX < max_geometry_count_) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - Provided max_geometry_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("line_geometry_registry_create(%s) - Provided max_geometry_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         goto cleanup;
     }
     if(!size_mul_checked(max_geometry_count_, sizeof(registry_entry_t), &entry_array_size)) {
         ret = RESOURCE_REGISTRY_OVERFLOW;
-        ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - overflow.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_create(%s) - overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -163,22 +163,22 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
     ret_subsystem_allocator = subsystem_allocator_rollback_point_get(allocator_, &rollback_point);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = resource_registry_result_convert_subsystem_allocator(ret_subsystem_allocator);
-        ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - subsystem_allocator_rollback_point_get failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_create(%s) - subsystem_allocator_rollback_point_get failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
     // geometry_registry_tメモリ確保
-    ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(line_mesh_geometry_registry_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_registry);
+    ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(line_geometry_registry_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_registry);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = resource_registry_result_convert_subsystem_allocator(ret_subsystem_allocator);
-        ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - Failed to allocate registry instance. target=line_mesh_geometry_registry_t, bytes=%zu, max_geometry_count=%zu", resource_registry_result_to_str(ret), sizeof(line_mesh_geometry_registry_t), max_geometry_count_);
+        ERROR_MESSAGE("line_geometry_registry_create(%s) - Failed to allocate registry instance. target=line_geometry_registry_t, bytes=%zu, max_geometry_count=%zu", resource_registry_result_to_str(ret), sizeof(line_geometry_registry_t), max_geometry_count_);
         goto cleanup;
     }
 
     ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, entry_array_size, SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_entry_array);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = resource_registry_result_convert_subsystem_allocator(ret_subsystem_allocator);
-        ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - allocation failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_create(%s) - allocation failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -187,9 +187,9 @@ resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometr
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(tmp_registry)) {
+    if(!line_geometry_registry_is_valid(tmp_registry)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - Result validation failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_create(%s) - Result validation failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
@@ -205,28 +205,28 @@ cleanup:
         ret_subsystem_allocator = subsystem_allocator_rollback(allocator_, &rollback_point);
         if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
             ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-            ERROR_MESSAGE("line_mesh_geometry_registry_create(%s) - subsystem_allocator rollback failed.", resource_registry_result_to_str(ret));
+            ERROR_MESSAGE("line_geometry_registry_create(%s) - subsystem_allocator rollback failed.", resource_registry_result_to_str(ret));
             goto cleanup;
         }
     }
     return ret;
 }
 
-void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
+void line_geometry_registry_deinitialize(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
     if(NULL == registry_ || NULL == vbo_manager_) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_deinitialize(%s) - provided registry_ or vbo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - provided registry_ or vbo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(registry_)) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_deinitialize(%s) - line_mesh_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
+    if(!line_geometry_registry_is_valid(registry_)) {
+        ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - line_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
         return;
     }
 #endif
     for(size_t i = 0; i != registry_->max_geometry_count; ++i) {
         if(!registry_entry_is_empty(&registry_->entries[i])) {
             if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[i], vbo_manager_)) {
-                ERROR_MESSAGE("line_mesh_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
+                ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
                 return;
             }
         }
@@ -234,7 +234,7 @@ void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* reg
     registry_->max_geometry_count = 0;
 }
 
-resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
+resource_registry_result_t line_geometry_registry_exists(const line_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_id = 0;
@@ -246,13 +246,13 @@ resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_ge
     IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_exists(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_exists(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(registry_)) {
+    if(!line_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_exists(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_exists(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
@@ -266,24 +266,24 @@ cleanup:
     return ret;
 }
 
-// const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
+// const line_geometry_t* line_geometry_registry_geometry_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_) {
 //     if(NULL == registry_) {
-//         ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+//         ERROR_MESSAGE("line_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
 //         return NULL;
 //     }
 //     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
-//         ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+//         ERROR_MESSAGE("line_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
 //         return NULL;
 //     }
 //     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
-//         ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+//         ERROR_MESSAGE("line_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
 //         return NULL;
 //     }
 
 //     return registry_->entries[geometry_id_].cpu_resource;
 // }
 
-resource_registry_result_t line_mesh_geometry_registry_draw_range_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_) {
+resource_registry_result_t line_geometry_registry_draw_range_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -294,19 +294,19 @@ resource_registry_result_t line_mesh_geometry_registry_draw_range_get(const line
     IF_ARG_NULL_GOTO_CLEANUP(out_draw_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_draw_range_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_draw_range_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_geometry = line_mesh_geometry_draw_range_get(registry_->entries[geometry_id_].geometry, &tmp_draw_range);
+    ret_geometry = line_geometry_draw_range_get(registry_->entries[geometry_id_].geometry, &tmp_draw_range);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = resource_registry_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - line_mesh_geometry_draw_range_get failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_draw_range_get(%s) - line_geometry_draw_range_get failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -318,7 +318,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t line_mesh_geometry_registry_local_aabb_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_) {
+resource_registry_result_t line_geometry_registry_local_aabb_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -329,19 +329,19 @@ resource_registry_result_t line_mesh_geometry_registry_local_aabb_get(const line
     IF_ARG_NULL_GOTO_CLEANUP(out_aabb_3d_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_local_aabb_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_local_aabb_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_local_aabb_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_local_aabb_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_geometry = line_mesh_geometry_local_aabb_get(registry_->entries[geometry_id_].geometry, &tmp_aabb);
+    ret_geometry = line_geometry_local_aabb_get(registry_->entries[geometry_id_].geometry, &tmp_aabb);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = resource_registry_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("line_mesh_geometry_registry_local_aabb_get(%s) - line_mesh_geometry_local_aabb_get failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_local_aabb_get(%s) - line_geometry_local_aabb_get failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -353,7 +353,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_) {
+resource_registry_result_t line_geometry_registry_acquire(line_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_index = 0;
@@ -366,29 +366,29 @@ resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometr
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_acquire(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_acquire(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(registry_)) {
+    if(!line_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_acquire(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_acquire(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
     if(!find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの登録状態確認
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_acquire(%s) - Provided resource name is not registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_acquire(%s) - Provided resource name is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!size_to_u16_checked(tmp_index, &tmp_geometry_id)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -401,7 +401,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, uint16_t* out_geometry_id_) {
+resource_registry_result_t line_geometry_registry_register(line_geometry_registry_t* registry_, const char* resource_name_, line_geometry_t** geometry_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -418,24 +418,24 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(registry_)) {
+    if(!line_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
-    if(!line_mesh_geometry_is_valid(*geometry_)) {
+    if(!line_geometry_is_valid(*geometry_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの重複チェック
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - provided resource name is already registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - provided resource name is already registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -449,7 +449,7 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
     }
     if(!found_free_slot) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - free slot not found.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - free slot not found.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -457,7 +457,7 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
     ret_choco_string = choco_string_create_from_c_string(resource_name_, &tmp_name);
     if(CHOCO_STRING_SUCCESS != ret_choco_string) {
         ret = resource_registry_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -469,9 +469,9 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
 
     // Postconditions.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(registry_)) {
+    if(!line_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - Postcondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_register(%s) - Postcondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
@@ -492,27 +492,27 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_) {
+resource_registry_result_t line_geometry_registry_release(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!line_mesh_geometry_registry_is_valid(registry_)) {
+    if(!line_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("line_mesh_geometry_registry_release(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_release(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_release(%s) - Provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_release(%s) - Provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("line_mesh_geometry_registry_release(%s) - provided geometry_id_ entry is empty.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_registry_release(%s) - provided geometry_id_ entry is empty.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -520,7 +520,7 @@ resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometr
     if(1 == registry_->entries[geometry_id_].reference_count) {
         if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[geometry_id_], vbo_manager_)) {
             ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-            ERROR_MESSAGE("line_mesh_geometry_registry_release(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
+            ERROR_MESSAGE("line_geometry_registry_release(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
             goto cleanup;
         }
     } else {
@@ -533,7 +533,7 @@ cleanup:
     return ret;
 }
 
-bool line_mesh_geometry_registry_is_valid(const line_mesh_geometry_registry_t* registry_) {
+bool line_geometry_registry_is_valid(const line_geometry_registry_t* registry_) {
     if(NULL == registry_) {
         return false;
     }
@@ -562,10 +562,10 @@ static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* 
     IF_ARG_NULL_GOTO_CLEANUP(entry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
 
-    ret_geometry = line_mesh_geometry_destroy(vbo_manager_, &entry_->geometry);
+    ret_geometry = line_geometry_destroy(vbo_manager_, &entry_->geometry);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = resource_registry_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("registry_entry_deinitialize(%s) - line_mesh_geometry_destroy failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("registry_entry_deinitialize(%s) - line_geometry_destroy failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -581,7 +581,7 @@ cleanup:
 // ============================================================
 // State Queries
 // ============================================================
-static bool geometry_id_is_in_range(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
+static bool geometry_id_is_in_range(const line_geometry_registry_t* registry_, uint16_t geometry_id_) {
     if(NULL == registry_) {
         return false;
     }
@@ -640,7 +640,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(!general_allocator_ptr_is_allocated(entry_->resource_name)) {
         return false;
     }
-    if(!line_mesh_geometry_is_valid(entry_->geometry)) {
+    if(!line_geometry_is_valid(entry_->geometry)) {
         return false;
     }
     if(!choco_string_is_valid(entry_->resource_name)) {
@@ -656,7 +656,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
 // ============================================================
 // Lookup
 // ============================================================
-static bool find_by_name(const line_mesh_geometry_registry_t* registry_, const char* name_, size_t* out_index_) {
+static bool find_by_name(const line_geometry_registry_t* registry_, const char* name_, size_t* out_index_) {
     size_t tmp_slot = 0;
     bool found = false;
 

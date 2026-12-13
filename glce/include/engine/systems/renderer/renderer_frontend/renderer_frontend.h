@@ -46,7 +46,7 @@ typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
 
 typedef struct {
-    size_t max_line_mesh_geometry_count;        // Line Mesh Geometry Registryに登録可能な最大line_mesh_geometryの数
+    size_t max_line_geometry_count;        // Line Geometry Registryに登録可能な最大line_geometryの数
     size_t max_point_mesh_geometry_count;       // Point Mesh Geometry Registryに登録可能な最大point_mesh_geometryの数
     size_t max_ui_mesh_geometry_count;          // UI Mesh Geometry Registryに登録可能な最大ui_mesh_geometryの数
     size_t max_texture_count;                   // Texture Registryに登録可能な最大texture数
@@ -69,7 +69,7 @@ typedef struct {
 typedef struct {
     // Line Mesh
     size_t line_capacity;                       /**< 同時に保持可能な総線分数（1線分につき2頂点） */
-    size_t line_max_allocation_count;           /**< Line Mesh VBOの最大同時Allocation数 */
+    size_t line_max_allocation_count;           /**< Line Geometry VBOの最大同時Allocation数 */
 
     // Point Mesh
     size_t static_point_capacity;               /**< Static VBOに同時に保持可能な総点数（1点につき1頂点） */
