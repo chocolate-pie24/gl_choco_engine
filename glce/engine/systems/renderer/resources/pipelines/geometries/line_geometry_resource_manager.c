@@ -233,7 +233,7 @@ cleanup:
     return ret;
 }
 
-resource_pipeline_result_t line_geometry_resource_manager_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_) {
+resource_pipeline_result_t line_geometry_resource_manager_resource_create(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -245,40 +245,35 @@ resource_pipeline_result_t line_geometry_resource_manager_import_from_vertices(g
     bool exists = false;
 
     // Preconditions
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(geometry_registry_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
 
-    ret_resource_registry = line_geometry_registry_exists(geometry_registry_, resource_name_, &exists);
+    ret_resource_registry = line_geometry_registry_exists(resource_manager_->registry, resource_name_, &exists);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("line_geometry_resource_manager_import_from_vertices(%s) - line_geometry_registry_exists failed.", resource_pipeline_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_create(%s) - line_geometry_registry_exists failed.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
     if(exists) {
-        ret_resource_registry = line_geometry_registry_acquire(geometry_registry_, resource_name_, &tmp_geometry_id);
-        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-            ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_vertices(%s) - line_geometry_registry_acquire failed.", resource_pipeline_result_to_str(ret));
-            goto cleanup;
-        }
-    } else {
-        ret_geometry = line_geometry_create_from_vertices(vbo_manager_, vertex_count_, vertices_, create_aabb_, &geometry);
-        if(GEOMETRY_SUCCESS != ret_geometry) {
-            ret = resource_pipeline_result_convert_geometry(ret_geometry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_vertices(%s) - Failed to import line geometry. reason=geometry_create_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
-            goto cleanup;
-        }
+        ret = RESOURCE_PIPELINE_BAD_OPERATION;
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_create(%s) - Provided resource_name_ is already registered.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_geometry = line_geometry_create_from_vertices(resource_manager_->vbo_manager, vertex_count_, vertices_, create_aabb_, &geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = resource_pipeline_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_create(%s) - Failed to create line geometry. reason=geometry_create_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
+        goto cleanup;
+    }
 
-        // Geometry Registryへ登録
-        ret_resource_registry = line_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_geometry_id);
-        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-            ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_vertices(%s) - Failed to import line geometry. reason=geometry_register_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
-            goto cleanup;
-        }
+    // Geometry Registryへ登録
+    ret_resource_registry = line_geometry_registry_register(resource_manager_->registry, resource_name_, &geometry, &tmp_geometry_id);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_create(%s) - Failed to create line geometry. reason=geometry_register_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
+        goto cleanup;
     }
 
     *out_geometry_id_ = tmp_geometry_id;
@@ -290,111 +285,16 @@ cleanup:
         return ret;
     }
     if(NULL != geometry) {
-        ret_geometry = line_geometry_destroy(vbo_manager_, &geometry);
+        ret_geometry = line_geometry_destroy(resource_manager_->vbo_manager, &geometry);
         if(GEOMETRY_SUCCESS != ret_geometry) {
-            ret = resource_pipeline_result_convert_geometry(ret_geometry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_vertices(%s) - line_geometry_destroy failed.", resource_pipeline_result_to_str(ret));
+            ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
+            ERROR_MESSAGE("line_geometry_resource_manager_resource_create(%s) - line_geometry_destroy failed.", resource_pipeline_result_to_str(ret));
         }
     }
     return ret;
 }
 
-resource_pipeline_result_t line_geometry_resource_manager_import_from_aabb(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const aabb_3d_t* aabb_, vec4u8_t color_, uint16_t* out_geometry_id_) {
-    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
-    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-    aabb_3d_result_t ret_aabb_3d = AABB_3D_INVALID_ARGUMENT;
-
-    size_t vertex_count = 0;
-    uint16_t tmp_geometry_id = 0;
-    bool exists = false;
-
-    vec3f_t aabb_vertices[8] = { 0 };
-    line_vertex_t aabb_segment_vertices[24] = { 0 };
-
-    line_geometry_t* geometry = NULL;
-
-    // Preconditions
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(geometry_registry_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(aabb_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-
-    ret_resource_registry = line_geometry_registry_exists(geometry_registry_, resource_name_, &exists);
-    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("line_geometry_resource_manager_import_from_aabb(%s) - line_geometry_registry_exists failed.", resource_pipeline_result_to_str(ret));
-        goto cleanup;
-    }
-    if(exists) {
-        ret_resource_registry = line_geometry_registry_acquire(geometry_registry_, resource_name_, &tmp_geometry_id);
-        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-            ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_aabb(%s) - line_geometry_registry_acquire failed.", resource_pipeline_result_to_str(ret));
-            goto cleanup;
-        }
-    } else {
-        ret_aabb_3d = aabb_3d_vertices_get(aabb_, aabb_vertices);
-        if(AABB_3D_SUCCESS != ret_aabb_3d) {
-            ret = resource_pipeline_result_convert_aabb_3d(ret_aabb_3d);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_aabb(%s) - aabb_3d_vertices_get failed.", resource_pipeline_result_to_str(ret));
-            goto cleanup;
-        }
-
-        aabb_segment_vertices[0].position = aabb_vertices[0];  aabb_segment_vertices[1].position = aabb_vertices[1]; // p0 - p1
-        aabb_segment_vertices[2].position = aabb_vertices[1];  aabb_segment_vertices[3].position = aabb_vertices[2]; // p1 - p2
-        aabb_segment_vertices[4].position = aabb_vertices[2];  aabb_segment_vertices[5].position = aabb_vertices[3]; // p2 - p3
-        aabb_segment_vertices[6].position = aabb_vertices[3];  aabb_segment_vertices[7].position = aabb_vertices[0]; // p3 - p0
-
-        aabb_segment_vertices[8].position = aabb_vertices[0];  aabb_segment_vertices[9].position = aabb_vertices[4]; // p0 - p4
-        aabb_segment_vertices[10].position = aabb_vertices[1]; aabb_segment_vertices[11].position = aabb_vertices[5]; // p1 - p5
-        aabb_segment_vertices[12].position = aabb_vertices[2]; aabb_segment_vertices[13].position = aabb_vertices[6]; // p2 - p6
-        aabb_segment_vertices[14].position = aabb_vertices[3]; aabb_segment_vertices[15].position = aabb_vertices[7]; // p3 - p7
-
-        aabb_segment_vertices[16].position = aabb_vertices[4]; aabb_segment_vertices[17].position = aabb_vertices[5]; // p4 - p5
-        aabb_segment_vertices[18].position = aabb_vertices[5]; aabb_segment_vertices[19].position = aabb_vertices[6]; // p5 - p6
-        aabb_segment_vertices[20].position = aabb_vertices[6]; aabb_segment_vertices[21].position = aabb_vertices[7]; // p6 - p7
-        aabb_segment_vertices[22].position = aabb_vertices[7]; aabb_segment_vertices[23].position = aabb_vertices[4]; // p7 - p4
-        for(size_t i = 0; i != 24; ++i) {
-            aabb_segment_vertices[i].color = color_;
-        }
-
-        ret_geometry = line_geometry_create_from_vertices(vbo_manager_, 24, aabb_segment_vertices, false, &geometry);
-        if(GEOMETRY_SUCCESS != ret_geometry) {
-            ret = resource_pipeline_result_convert_geometry(ret_geometry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_aabb(%s) - Failed to import line geometry. reason=geometry_create_failed, geometry_name='%s'", resource_pipeline_result_to_str(ret), resource_name_);
-            goto cleanup;
-        }
-
-        ret_resource_registry = line_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_geometry_id);
-        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-            ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_aabb(%s) - Failed to import line geometry. reason=geometry_register_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
-            goto cleanup;
-        }
-    }
-
-    *out_geometry_id_ = tmp_geometry_id;
-
-    ret = RESOURCE_PIPELINE_SUCCESS;
-
-cleanup:
-    if(RESOURCE_PIPELINE_DATA_CORRUPTED == ret || RESOURCE_PIPELINE_SUCCESS == ret) {
-        return ret;
-    }
-    if(NULL != geometry) {
-        ret_geometry = line_geometry_destroy(vbo_manager_, &geometry);
-        if(GEOMETRY_SUCCESS != ret_geometry) {
-            ret = resource_pipeline_result_convert_geometry(ret_geometry);
-            ERROR_MESSAGE("line_geometry_resource_manager_import_from_aabb(%s) - line_geometry_destroy failed.", resource_pipeline_result_to_str(ret));
-        }
-    }
-    return ret;
-}
-
-resource_pipeline_result_t line_geometry_resource_manager_acquire(line_geometry_registry_t* geometry_registry_, const char* resource_name_, uint16_t* out_geometry_id_)  {
+resource_pipeline_result_t line_geometry_resource_manager_resource_acquire(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
@@ -402,14 +302,14 @@ resource_pipeline_result_t line_geometry_resource_manager_acquire(line_geometry_
     uint16_t tmp_geometry_id = 0;
 
     // Preconditions
-    IF_ARG_NULL_GOTO_CLEANUP(geometry_registry_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
 
-    ret_resource_registry = line_geometry_registry_acquire(geometry_registry_, resource_name_, &tmp_geometry_id);
+    ret_resource_registry = line_geometry_registry_acquire(resource_manager_->registry, resource_name_, &tmp_geometry_id);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("line_geometry_resource_manager_acquire(%s) - line_geometry_registry_acquire failed.", resource_pipeline_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_acquire(%s) - line_geometry_registry_acquire failed.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
 
@@ -421,18 +321,17 @@ cleanup:
     return ret;
 }
 
-resource_pipeline_result_t line_geometry_resource_manager_release(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, uint16_t geometry_id_) {
+resource_pipeline_result_t line_geometry_resource_manager_resource_release(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(geometry_registry_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
 
-    ret_resource_registry = line_geometry_registry_release(geometry_registry_, vbo_manager_, geometry_id_);
+    ret_resource_registry = line_geometry_registry_release(resource_manager_->registry, resource_manager_->vbo_manager, geometry_id_);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("line_geometry_resource_manager_release(%s) - line_geometry_resource_manager_release failed.", resource_pipeline_result_to_str(ret));
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_release(%s) - line_geometry_registry_release failed.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
 
