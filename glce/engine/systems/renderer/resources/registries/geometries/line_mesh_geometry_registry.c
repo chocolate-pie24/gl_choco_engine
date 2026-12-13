@@ -92,8 +92,7 @@
  */
 typedef struct registry_entry {
     choco_string_t* resource_name;
-    line_mesh_geometry_t* cpu_resource;
-    gpu_buffer_range_t allocation_descriptor;
+    line_mesh_geometry_t* geometry;
     uint16_t reference_count;
 } registry_entry_t;
 
@@ -133,34 +132,7 @@ static bool find_by_name(const line_mesh_geometry_registry_t* registry_, const c
 // ============================================================
 // Public API
 // ============================================================
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - allocator_とout_registry_のNULL、および*out_registry_の
- *   NULL初期化状態を検査する。
- * - 最大登録数をuint16_tのID表現範囲に収め、
- *   Entry配列のsize計算でoverflowが発生しないことを確認する。
- * - allocator_の内部整合性とallocationの成立条件は、
- *   Subsystem Allocator側のAPI contractとvalidationに委ねる。
- *
- * Result Validation:
- * - DEBUG / TESTでは、構築したRegistry全体をcanonical validationし、
- *   全EntryがReference Count = 0のEmpty Stateであることを確認する。
- * - RELEASEでは、zero-initialized storageと構築処理のcontractを
- *   信頼し、canonical validationを省略する。
- *
- * Failure:
- * - 回復可能な構築失敗ではAllocatorをrollbackし、
- *   構築前のallocation stateを復元する。
- * - DATA_CORRUPTEDでは、内部状態の安全性を信頼できないため、
- *   rollbackを行わない。
- *
- * Postconditions:
- * - Result validation済みのRegistryをOutputするだけであり、
- *   Output後にRegistryのsemantic stateを変更しないため、
- *   同じcanonical validationを繰り返さない。
- */
+
 resource_registry_result_t line_mesh_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, line_mesh_geometry_registry_t** out_registry_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -240,39 +212,6 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_とvbo_manager_のNULLを全Build Modeで検査する。
- * - DEBUG / TESTでは、登録済みEntryのowned resourceを安全に
- *   解放できることを確認するため、Registry全体を
- *   canonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼し、
- *   canonical validationを省略する。
- * - GPU Buffer Managerの内部整合性とVBO Allocationの解放条件は、
- *   GPU Buffer Manager側のAPI contractとvalidationに委ねる。
- *
- * Deinitialization:
- * - Empty StateでないEntryに対して
- *   registry_entry_deinitialize()を実行する。
- * - Reference Countの値によって解放処理を切り替えない。
- * - 各登録ResourceのVBO Allocation、CPU Geometry、
- *   Resource Nameを一度だけ解放する。
- * - 全Entryの終了処理が成功した後、
- *   max_geometry_countを0に設定する。
- *
- * Failure:
- * - VBO Allocationの解放に失敗した場合は、
- *   Registryの内部所有関係を維持できない可能性があるため、
- *   DATA_CORRUPTED相当として処理を中断する。
- * - 解放失敗後は、残りのEntryの通常解放を継続しない。
- * - 本APIはvoidであり、失敗をResultとして返さない。
- *
- * Postconditions:
- * - 正常終了後のRegistryは利用可能なstable object modelから
- *   外れるため、通常のcanonical validationを実行しない。
- */
 void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
     if(NULL == registry_ || NULL == vbo_manager_) {
         ERROR_MESSAGE("line_mesh_geometry_registry_deinitialize(%s) - provided registry_ or vbo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
@@ -295,28 +234,6 @@ void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* reg
     registry_->max_geometry_count = 0;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_、resource_name_、out_exists_のNULLと、
- *   Resource Nameの空文字列を検査する。
- * - DEBUG / TESTでは、Entry配列と登録名を走査する前に
- *   Registry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼し、
- *   canonical validationを省略する。
- *
- * Lookup:
- * - Resource Nameの検索はfind_by_name()に委譲する。
- * - 未登録は正常な検索結果として扱う。
- * - 検索によってReference Countを変更しない。
- *
- * Result:
- * - 検索完了後にout_exists_へ結果を出力する。
- * - 失敗時はout_exists_を変更しない。
- * - Registryのstate mutationを伴わないため、
- *   Postconditions validationは行わない。
- */
 resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -349,111 +266,93 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_のNULL、Geometry IDの範囲、
- *   および対象EntryのRegistered Stateを直接検査する。
- * - 指定IDによって対象Entryへ直接アクセスし、
- *   Entry配列全体を走査しないため、
- *   Registry全体のcanonical validationは実行しない。
- * - CPU Geometry自体のcanonical validationも実行せず、
- *   登録時に確立されたinternal contractを信頼する。
- *
- * Result:
- * - 戻り値はRegistryが所有するCPU Geometryへの
- *   読み取り専用borrowである。
- * - Reference Countを変更せず、利用権を新たに取得しない。
- * - 新しいstateを構築・変更しないため、
- *   Result validationとPostconditions validationは行わない。
- */
-const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
-    if(NULL == registry_) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return NULL;
-    }
+// const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
+//     if(NULL == registry_) {
+//         ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+//         return NULL;
+//     }
+//     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
+//         ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+//         return NULL;
+//     }
+//     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
+//         ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+//         return NULL;
+//     }
+
+//     return registry_->entries[geometry_id_].cpu_resource;
+// }
+
+resource_registry_result_t line_mesh_geometry_registry_draw_range_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+
+    draw_range_t tmp_draw_range = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_draw_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
+        goto cleanup;
     }
 
-    return registry_->entries[geometry_id_].cpu_resource;
+    ret_geometry = line_mesh_geometry_draw_range_get(registry_->entries[geometry_id_].geometry, &tmp_draw_range);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = resource_registry_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - line_mesh_geometry_draw_range_get failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_draw_range_ = tmp_draw_range;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_のNULL、Geometry IDの範囲、
- *   および対象EntryのRegistered Stateを直接検査する。
- * - 指定IDによって対象Entryへ直接アクセスし、
- *   Entry配列全体を走査しないため、
- *   Registry全体のcanonical validationは実行しない。
- * - VBO Range自体のcanonical validationも実行せず、
- *   登録時に確立されたinternal contractを信頼する。
- *
- * Result:
- * - 戻り値はRegistry内部のVBO Allocation Descriptorに
- *   格納されたDraw Rangeへの読み取り専用borrowである。
- * - Reference Countを変更せず、利用権を新たに取得しない。
- * - 新しいstateを構築・変更しないため、
- *   Result validationとPostconditions validationは行わない。
- */
-const draw_range_t* line_mesh_geometry_registry_draw_range_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
-    if(NULL == registry_) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return NULL;
-    }
+resource_registry_result_t line_mesh_geometry_registry_local_aabb_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+
+    aabb_3d_t tmp_aabb = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_aabb_3d_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("line_mesh_geometry_registry_local_aabb_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
-        ERROR_MESSAGE("line_mesh_geometry_registry_draw_range_get(%s) - no allocation.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("line_mesh_geometry_registry_local_aabb_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
+        goto cleanup;
     }
 
-    return &registry_->entries[geometry_id_].allocation_descriptor.draw_range;
+    ret_geometry = line_mesh_geometry_local_aabb_get(registry_->entries[geometry_id_].geometry, &tmp_aabb);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = resource_registry_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("line_mesh_geometry_registry_local_aabb_get(%s) - line_mesh_geometry_local_aabb_get failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_aabb_3d_ = tmp_aabb;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_、resource_name_、out_geometry_id_のNULLと、
- *   Resource Nameの空文字列を検査する。
- * - DEBUG / TESTでは、Resource NameによってEntry配列を
- *   検索するため、Registry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼する。
- *
- * Preflight:
- * - find_by_name()によって対象Resourceが登録済みであることを確認する。
- * - 未登録の場合はBAD_OPERATIONとして扱う。
- * - 対象Entryのindexがuint16_tの表現範囲内であることを確認する。
- * - 対象EntryのReference CountがUINT16_MAXに達していないことを
- *   確認する。
- * - これらの条件が成立するまでReference Countを変更しない。
- *
- * Commit:
- * - 対象EntryのReference Countを1増加させる。
- * - Resource Name、CPU Geometry、VBO Allocation Descriptor、
- *   およびGeometry IDとの対応は変更しない。
- *
- * Postconditions:
- * - Commitは検証済みのReference Countに対する単一の加算であり、
- *   Registered Stateの構造を維持する。
- * - Commit後のcanonical validationは行わない。
- * - Commit後にGeometry IDを出力する。
- *
- * Failure:
- * - Commit前の失敗ではRegistryと出力先を変更しない。
- * - DATA_CORRUPTEDではRegistryの内部整合性を保証しない。
- */
 resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -502,52 +401,7 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - 入力ポインタのNULLとResource Nameの空文字列を検査する。
- * - callerから受け取るCPU GeometryとVBO Rangeは
- *   Engine API Trust Boundaryを越えるResourceであるため、
- *   全Build Modeでそれぞれcanonical validationする。
- * - invalidなCPU GeometryまたはVBO Rangeは
- *   INVALID_ARGUMENTとして扱う。
- * - 既存の登録名を検索し、Entry配列から登録可能なslotを
- *   探索するため、DEBUG / TESTではRegistry全体を
- *   canonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼し、
- *   Registryのcanonical validationを省略する。
- *
- * Preflight:
- * - Resource Nameが未登録であることを確認する。
- * - registry_entry_is_empty()によって登録可能なEntryを探索する。
- * - 登録可能なslotが確定するまでRegistryの状態を変更しない。
- * - Resource Nameの生成に成功してからCommitへ進む。
- *
- * Commit:
- * - CPU Geometryの所有ポインタを対象Entryに格納する。
- * - VBO Allocation Descriptorを対象Entryに値コピーする。
- * - Resource Nameを対象Entryに格納する。
- * - Reference Countを1に初期化する。
- * - Empty StateからRegistered Stateへの遷移を成立させる。
- *
- * Postconditions:
- * - DEBUG / TESTでは、登録後にRegistry全体をcanonical validationし、
- *   Commit後のstable stateが成立していることを確認する。
- * - RELEASEでは、PreconditionsおよびCommitのcontractを信頼し、
- *   canonical validationを省略する。
- * - caller側の所有ポインタとDescriptorの初期化、およびID出力は、
- *   Postconditions validationの成功後に行う。
- *
- * Failure:
- * - Commit前の回復可能な失敗では、生成済みの一時Resource Nameを
- *   破棄し、Registryとcaller側の所有状態を変更しない。
- * - DATA_CORRUPTED発生時は内部状態の整合性を信頼できないため、
- *   cleanupによる通常の状態復元を試みない。
- * - Commit後のPostconditions validationで失敗した場合も
- *   DATA_CORRUPTEDとなり、所有権移転状態の復元は保証しない。
- */
-resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, gpu_buffer_range_t* vbo_range_, uint16_t* out_geometry_id_) {
+resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -561,7 +415,6 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
     IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(geometry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(*geometry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
@@ -578,11 +431,6 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
     if(!line_mesh_geometry_is_valid(*geometry_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
         ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!gpu_buffer_range_is_valid(vbo_range_)) {
-        ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("line_mesh_geometry_registry_register(%s) - provided *vbo_range_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの重複チェック
@@ -615,8 +463,7 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
 
     // Commit.
     // entry登録, 所有権移動commit(allocation_descriptorはスタック領域にメモリ確保されたローカル変数の場合があるため値コピー)
-    registry_->entries[tmp_index].cpu_resource = *geometry_;
-    registry_->entries[tmp_index].allocation_descriptor = *vbo_range_;
+    registry_->entries[tmp_index].geometry = *geometry_;
     registry_->entries[tmp_index].resource_name = tmp_name;
     registry_->entries[tmp_index].reference_count = 1;
 
@@ -630,7 +477,6 @@ resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geomet
 #endif
 
     // Output.
-    memset(vbo_range_, 0, sizeof(gpu_buffer_range_t));
     *out_geometry_id_ = (uint16_t)tmp_index;
     tmp_name = NULL;
     *geometry_ = NULL;
@@ -646,48 +492,6 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_とvbo_manager_のNULLを全Build Modeで検査する。
- * - DEBUG / TESTでは、Registry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼する。
- * - Geometry IDの範囲と対象EntryのRegistered Stateを
- *   全Build Modeで直接検査する。
- * - 未登録EntryへのReleaseはBAD_OPERATIONとして扱う。
- * - GPU Buffer Managerの内部整合性とVBO Allocationの解放条件は、
- *   GPU Buffer Manager側のAPI contractとvalidationに委ねる。
- *
- * Validation Scope:
- * - ReleaseはRegistryの状態を変更するため、DEBUG / TESTでは
- *   診断範囲を広げてRegistry全体をcanonical validationする。
- * - Operationの対象は単一Entryであるため、
- *   Registry全体の検査は実行上必須の条件ではない。
- * - Validation Costが問題となる場合は、対象Entryのみの
- *   canonical validationへ変更する選択肢がある。
- *
- * Commit:
- * - Reference Countが2以上の場合は、Reference Countを
- *   1減少させ、Resourceの登録状態を維持する。
- * - Reference Countが1の場合はregistry_entry_deinitialize()へ委譲し、
- *   所有Resourceを解放してEntryをEmpty Stateへ戻す。
- * - VBO Allocationの解放をCPU Geometryおよび
- *   Resource Nameの破棄より先に実行する。
- *
- * Postconditions:
- * - Reference Countの減算のみの場合、Registered Stateを維持する。
- * - 最後の利用権の返却では、下位helperのcontractによって
- *   Empty Stateが成立することを信頼する。
- * - Commit後のcanonical validationは行わない。
- *
- * Failure:
- * - Commit前の失敗ではRegistryを変更しない。
- * - VBO Allocationの解放に失敗した場合は、
- *   対象Entryの正常な終了処理を完了できないため、
- *   DATA_CORRUPTEDとして処理を中断する。
- * - DATA_CORRUPTEDでは対象Entryの状態復元を保証しない。
- */
 resource_registry_result_t line_mesh_geometry_registry_release(line_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, uint16_t geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -729,29 +533,6 @@ cleanup:
     return ret;
 }
 
-/*
- * Canonical Validation Policy
- *
- * - Registryのcanonical validityを診断する公開Validatorであり、
- *   Build Modeによって検査内容を変更しない。
- * - RegistryのNULL、最大登録数の範囲、Entry配列ポインタを
- *   先に検査し、明らかに不正な構造を走査しない。
- * - 最大登録数を走査上限として、
- *   全Entryのcanonical validityを確認する。
- * - Entryごとの検証はregistry_entry_is_valid()に委譲する。
- * - 各EntryはReference Countを含めて、
- *   Empty StateまたはRegistered Stateのいずれかを満たす必要がある。
- * - Registered Stateでは、Resource NameとCPU Geometryの
- *   allocation-level validity、各Resourceのcanonical validity、
- *   およびVBO Rangeのcanonical validityを確認する。
- * - Resource Nameの一意性、CPU GeometryとVBO Rangeの
- *   相互整合性、VBO Allocationの実在性、
- *   Registry本体とEntry配列のallocation-level validity、
- *   およびAllocatorの内部状態は検査対象に含めない。
- *
- * - Validator自体はRegistryを変更しない。
- * - Result validationやPostconditions validationは行わない。
- */
 bool line_mesh_geometry_registry_is_valid(const line_mesh_geometry_registry_t* registry_) {
     if(NULL == registry_) {
         return false;
@@ -773,59 +554,21 @@ bool line_mesh_geometry_registry_is_valid(const line_mesh_geometry_registry_t* r
 // ============================================================
 // Lifecycle
 // ============================================================
-/*
- * Private Helper Contract
- *
- * - Registered StateのEntryが所有するResourceを解放する。
- * - VBO Allocation、CPU Geometry、Resource Nameの順で解放する。
- * - VBO Allocationの解放はvbo_manager_free()へ委譲する。
- * - VBO Allocationの解放に成功した後、
- *   Allocation Descriptorをゼロ初期化する。
- * - CPU GeometryとResource Nameをそれぞれdestroyし、
- *   Reference Countを0に設定する。
- * - 正常終了時にはEntryがEmpty Stateとなる。
- *
- * Preconditions:
- * - entry_とvbo_manager_のNULLを検査する。
- * - 対象EntryはRegistered Stateであり、
- *   所有Resourceのinternal contractが成立していることを
- *   callerが保証する。
- * - GPU Buffer Managerは対象Allocationを管理する有効なobjectであることを
- *   callerが保証する。
- * - 本HelperはEntryのcanonical validationを実行せず、
- *   callerが成立済みのcontractを信頼する。
- *
- * Failure:
- * - gpu_buffer_manager_free()が失敗した場合、
- *   DATA_CORRUPTEDを返して処理を中断する。
- * - VBO Allocationの解放失敗後は、CPU Geometryと
- *   Resource Nameの破棄を行わない。
- * - 本Helperはrollbackを行わない。
- *
- * Postconditions:
- * - 成功時にはEntryの所有Resourceが解放され、
- *   Empty Stateが成立する。
- * - 成功後のcanonical validationは行わない。
- */
 static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
-    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
 
-    if(NULL == entry_ || NULL == vbo_manager_) {
-        ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+    IF_ARG_NULL_GOTO_CLEANUP(entry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+
+    ret_geometry = line_mesh_geometry_destroy(vbo_manager_, &entry_->geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = resource_registry_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("registry_entry_deinitialize(%s) - line_mesh_geometry_destroy failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &entry_->allocation_descriptor.allocation_info);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("registry_entry_deinitialize(%s) - gpu_buffer_manager_free failed.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    memset(&entry_->allocation_descriptor, 0, sizeof(gpu_buffer_range_t));
-
-    line_mesh_geometry_destroy(&entry_->cpu_resource);
     choco_string_destroy(&entry_->resource_name);
     entry_->reference_count = 0;
 
@@ -838,15 +581,6 @@ cleanup:
 // ============================================================
 // State Queries
 // ============================================================
-/*
- * Geometry IDがRegistryのEntry配列の範囲内にあることを判定する。
- *
- * - registry_がNULLの場合はfalseを返す。
- * - geometry_id_がmax_geometry_count未満であることを確認する。
- * - 対象Entryの登録状態やcanonical validityは検査しない。
- * - Geometry ID = 0も有効なindexとして扱う。
- * - RegistryおよびEntryの状態を変更しない。
- */
 static bool geometry_id_is_in_range(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
     if(NULL == registry_) {
         return false;
@@ -857,47 +591,11 @@ static bool geometry_id_is_in_range(const line_mesh_geometry_registry_t* registr
     return true;
 }
 
-/*
- * EntryがEmpty Stateの構造的条件を満たすことを判定する。
- *
- * Empty State:
- * - Resource NameとCPU GeometryのポインタがNULLである。
- * - VBO Allocation Descriptorのallocation_infoと
- *   draw_rangeの各Fieldがゼロ状態である。
- * - Reference Countが0である。
- *
- * - NULL EntryはEmpty Stateとして扱わない。
- * - いずれかの条件が成立しない場合はfalseを返す。
- * - Resource Name、CPU Geometry、VBO Rangeの
- *   canonical validityは検査しない。
- * - 本Predicateは新規登録可能なEntryの判定にも使用する。
- *
- * - !registry_entry_is_registered()と同義ではない。
- *   Corrupted Entryは両Predicateでfalseとなる場合がある。
- */
 static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
     }
-    if(NULL != entry_->resource_name || NULL != entry_->cpu_resource) {
-        return false;
-    }
-    if(0 != entry_->allocation_descriptor.allocation_info.allocated_size) {
-        return false;
-    }
-    if(0 != entry_->allocation_descriptor.allocation_info.node_index) {
-        return false;
-    }
-    if(0 != entry_->allocation_descriptor.allocation_info.offset) {
-        return false;
-    }
-    if(NULL != entry_->allocation_descriptor.allocation_info.owner) {
-        return false;
-    }
-    if(0 != entry_->allocation_descriptor.draw_range.first) {
-        return false;
-    }
-    if(0 != entry_->allocation_descriptor.draw_range.count) {
+    if(NULL != entry_->resource_name || NULL != entry_->geometry) {
         return false;
     }
     if(0 != entry_->reference_count) {
@@ -906,40 +604,11 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     return true;
 }
 
-/*
- * EntryがRegistered Stateの構造的条件を満たすことを判定する。
- *
- * Registered State:
- * - Resource NameとCPU GeometryのポインタがNULLではない。
- * - VBO Allocation Sizeが0ではない。
- * - VBO AllocationのownerがNULLではない。
- * - Draw RangeのVertex Countが0ではない。
- * - Reference Countが1以上である。
- *
- * - NULL EntryはRegistered Stateとして扱わない。
- * - いずれかの条件が成立しない場合はfalseを返す。
- * - Resource Name、CPU Geometry、VBO Rangeの
- *   canonical validityは本Predicateの検証対象に含まない。
- * - Registered Stateの完全な整合性は
- *   registry_entry_is_valid()が検証する。
- *
- * - !registry_entry_is_empty()と同義ではない。
- *   Corrupted Entryは両Predicateでfalseとなる場合がある。
- */
 static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
     }
-    if(NULL == entry_->resource_name || NULL == entry_->cpu_resource) {
-        return false;
-    }
-    if(0 == entry_->allocation_descriptor.allocation_info.allocated_size) {
-        return false;
-    }
-    if(NULL == entry_->allocation_descriptor.allocation_info.owner) {
-        return false;
-    }
-    if(0 == entry_->allocation_descriptor.draw_range.count) {
+    if(NULL == entry_->resource_name || NULL == entry_->geometry) {
         return false;
     }
     if(0 == entry_->reference_count) {
@@ -951,33 +620,6 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
 // ============================================================
 // Validation
 // ============================================================
-/*
- * Entryのcanonical validityを判定する。
- *
- * Validation Scope:
- * - NULL Entryはinvalidとする。
- * - Empty Stateの構造的条件を満たすEntryはvalidとする。
- * - Empty StateでないEntryはRegistered Stateの
- *   構造的条件を満たす必要がある。
- * - Registered Stateでは、Resource NameがGeneral Allocator管理下の
- *   current live allocationであることを確認する。
- * - Resource NameがvalidなChoco Stringであり、
- *   空文字列ではないことを確認する。
- * - CPU GeometryがGeneral Allocator管理下の
- *   current live allocationであることを確認する。
- * - CPU GeometryとVBO Rangeのcanonical validityを検証する。
- *
- * - Empty / Registeredのどちらにも該当しないEntryはinvalidとする。
- * - Reference CountとResourceの登録状態の矛盾を検出する。
- * - Resource Nameの内部bufferの整合性は
- *   Choco Stringのcanonical validatorに委譲する。
- * - CPU Geometryの内部整合性は
- *   Line Mesh Geometryのcanonical validatorに委譲する。
- * - VBO Allocation Descriptorの内部整合性は
- *   gpu_buffer_range_is_valid()に委譲する。
- *
- * - 本ValidatorはEntryの状態を変更しない。
- */
 static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
@@ -992,10 +634,13 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     }
 
     // Registered State.
-    if(NULL == entry_->resource_name || NULL == entry_->cpu_resource) {
+    if(NULL == entry_->resource_name || NULL == entry_->geometry) {
         return false;
     }
     if(!general_allocator_ptr_is_allocated(entry_->resource_name)) {
+        return false;
+    }
+    if(!line_mesh_geometry_is_valid(entry_->geometry)) {
         return false;
     }
     if(!choco_string_is_valid(entry_->resource_name)) {
@@ -1005,42 +650,12 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
         return false;
     }
 
-    if(!general_allocator_ptr_is_allocated(entry_->cpu_resource)) {
-        return false;
-    }
-    if(!line_mesh_geometry_is_valid(entry_->cpu_resource)) {
-        return false;
-    }
-
-    if(!gpu_buffer_range_is_valid(&entry_->allocation_descriptor)) {
-        return false;
-    }
-
     return true;
 }
 
 // ============================================================
 // Lookup
 // ============================================================
-/*
- * Resource Nameに対応するRegistered Entryを検索する。
- *
- * - Entry配列を先頭から走査し、
- *   Registered Stateの構造的条件を満たすEntryのみ検索する。
- * - Resource Nameの比較はChoco Stringへ委譲する。
- * - 発見した場合、対応するEntry indexをout_index_へ出力する。
- * - 未発見の場合はfalseを返し、out_index_を変更しない。
- * - NULL引数の場合もfalseを返す。
- *
- * Validation:
- * - 本HelperはRegistry全体やEntryのcanonical validationを行わない。
- * - 検索対象のRegistryと登録済みResourceについては、
- *   callerが成立済みのinternal contractを保証する。
- * - Entryのcorruptionを診断することは本Helperの責務ではない。
- * - Registered Stateを満たさないEntryは検索対象から除外する。
- *
- * - RegistryおよびReference Countを変更しない。
- */
 static bool find_by_name(const line_mesh_geometry_registry_t* registry_, const char* name_, size_t* out_index_) {
     size_t tmp_slot = 0;
     bool found = false;

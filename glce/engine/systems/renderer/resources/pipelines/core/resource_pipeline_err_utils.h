@@ -10,6 +10,8 @@ extern "C" {
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
+#include "engine/core/geometry_primitive/aabb_3d.h"
+
 #include "engine/containers/choco_string.h"
 
 #include "engine/io_utils/fs_stream.h"
@@ -50,6 +52,8 @@ resource_pipeline_result_t resource_pipeline_result_convert_loader(loader_result
 resource_pipeline_result_t resource_pipeline_result_convert_buffer_manager(buffer_manager_result_t result_);
 
 resource_pipeline_result_t resource_pipeline_result_convert_font(font_result_t result_);
+
+resource_pipeline_result_t resource_pipeline_result_convert_aabb_3d(aabb_3d_result_t result_);
 
 #ifdef __cplusplus
 }

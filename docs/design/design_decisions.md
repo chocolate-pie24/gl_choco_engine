@@ -10987,3 +10987,84 @@ CPU Vertex DataをGeometryが永続所有しない場合、従来のようにUnt
 実施計画は `glce_builtin_texture_resource_refactoring_workplan.md` のB-08.A / B-08.Bを参照する。Line MeshからVertical Slice単位で移行し、Untextured MeshでOptional Local AABBの契約を確立する。
 
 `glce_source_context(20261212-031735).txt` に基づき、STL ViewerのCamera / Floor Grid / Axis / Debug Box、Sample Robotの同一Motor Geometry共有および複数Robot個体でのResource Map共有、test_sceneのStatic Geometry共有と既存Dynamic / Text経路を設計上確認した。変更後のBuild / 描画、未生成Bounds取得、同名Acquireの要求適合・不足、Allocation Failure / Rollback、最終Releaseは未検証であり、実装後に確認する。
+
+
+---
+
+## Decision: 名前付きResourceのLoad / Create / Acquire / Releaseを分離する
+
+**Status:** Accepted / Implementation Pending（B-08進行中）  
+**Date:** 2026-12-13  
+**Scope:** TODO-003 / Resource Pipeline / Renderer Frontend / Scene / Model Framework
+
+### Context
+
+Line GeometryのGPU Range / Optional Local AABB所有への移行がScene接続まで進んだ。現在の `import_from_vertices` 等は同名Resourceが存在すれば入力Dataや生成Optionを使用せずAcquireする。CPU側Verticesを長期保持しない設計では、登録済みResourceに対する利用権取得に初回生成用Dataを要求する意味がなく、入力と動作の不一致も生じる。
+
+### Decision
+
+- Fileベースの `import_from_file` を `load` に整理する。同一Resource Nameが同一Assetを指す契約の下、未登録時にFileを読み込み生成・登録し、登録済みの場合は要求適合を確認して既存ResourceをAcquireする。
+- 完成済みCPU Dataを受ける旧 `import_from_vertices` 等は `create_from_vertices` / `create_from_indexed_data` / `create_from_material` など生成内容に応じたCreate系へ移行する。新規生成・登録・初回利用権取得のみを担当し、同名登録済みならBAD_OPERATIONを返す。既存Resource、Reference Count、Outputを変更しない。
+- `acquire` は登録済みResourceの利用権取得を担当し、CPU生成元Dataや生成Optionを要求しない。未登録ならBAD_OPERATIONとする。 `release` は取得した利用権の解放を担当する。
+- Loadで既存Geometryが要求されたLocal Boundsを持たない場合はBAD_OPERATIONとし、後付け生成しない。Acquireを使用するCallerのBounds要求適合確認の具体的な契約は実装前に確定する。
+- FrontendのMesh Assembly / 部分失敗Rollback責務は維持し、Geometry / Material / Textureを独立したResourceとして扱う。部分的に登録済みの場合の取得APIを個別設計する。新たなMesh Registry / Mesh Pipelineを導入しない。
+- 既存Decisionに従い、AABBの数値表現とLine Geometryを分離し、AABB専用Importは独立Vertex Generatorと通常Create / Acquireへ置換する。Fontおよび非RegistryのDynamic Point / Static・Dynamic Textの名称・契約は一律変更せず実需に応じて判断する。
+
+### Rationale / Consequences
+
+生成・登録と利用権取得の契約を分け、入力Dataの生存期間を短くできる。同名Resourceに異なるDataを指定しても無視される挙動を排除し、File Assetによる共有と再読込回避は維持する。Model Resource MapのDebug Axisは初回Create後にAcquire、Debug AABBは既存共有ResourceをAcquireできるよう移行する。
+
+2026-12-12「GeometryをGPU側の形状Resourceとして再定義し、CPU入力とResource Importの責務を分離する」のうち同名Importによる暗黙AcquireはFile Loadに限定して置き換える。Resource NameのRegistry所有、GeometryのGPU Range / Optional Bounds所有、Registry登録時のOwnership Commit、最新Validation Policy、回復可能な失敗のRollbackとDATA_CORRUPTED時Fail-stopは維持する。
+
+Resource NameをGeometry等へ移す案、Collision ConsumerのGeometry参照とResource Domain配置、CPU Vertex保持Option、Topology命名再編は後続検討とする。GPU Resourceを保持することのみでRenderer内部限定とはしない。具体的な配置・外部参照契約の確定は本Decisionの対象外。
+
+### Related Work / Verification Status
+
+`glce_textured_mesh_workplan.md` §3A（旧 `glce_builtin_texture_resource_refactoring_workplan.md` のCheckpointを統合）B-08.A〜Eを実施計画とする。旧DecisionのサブWorkplan参照は同一Checkpoint IDで読み替える。
+
+`glce_source_context(20261213-012302).txt` のLine Geometry / Registry / Pipeline / Frontend / Scene、他Static Geometryの未移行状態を確認した。開発者からLine移行後のBuild / 実行可能との報告があるが、多くのSceneはUntextured未移行により未成立。新規API仕様は設計合意のみで、追加Source変更、Build / Runtime、Failure Injection、Commit / Mergeは未実施。
+
+
+---
+
+## Decision: Resource PipelineをStateful Resource Managerへ再構成し、描画実行とResource管理を分離する
+
+**Status:** Accepted / Implementation Pending（TODO-003 B-08の設計更新）  
+**Date:** 2026-12-13  
+**Scope:** Geometry / Material / Texture Resource Management / Renderer Frontend / GPU Buffer Manager / Static and Dynamic Rendering
+
+### Context
+
+直前のDecisionで名前付きResourceのLoad / Create / Acquire / Releaseを分離した。Renderer FrontendがRegistryとGPU Buffer Managerを直接所有する現行構造では、Stateless Pipelineに両Instanceを引数で渡す必要があり、FrontendからRegistryのAcquire / Releaseを直接実行することも可能である。単なる中継APIの追加では、Lifecycle Operationの窓口を統一する設計意図を構造によって表現できない。
+
+GeometryがGPU Allocation Descriptor / Draw RangeとOptional Local AABBを所有するようになったため、それらのGeometryを登録するRegistryと、対応するGPU Buffer Managerの組み合わせを一つの長寿命管理単位に固定する合理性が高まった。現行SourceのPhong MaterialはCPU ValueとShader Uniform、Textureは独立したTexture Objectを使用しており、Geometry用VBOへの直接依存はない。異なるResourceの取得と描画時の組み合わせはFrontendに残せる。
+
+### Decision
+
+1. 既存のResource Pipelineを原則としてOpaqueかつStatefulなResource Managerに置き換える。Frontendは各Managerを所有し、個別ResourceのLifecycle OperationをManager経由で行う。既存Pipelineと同等の別Managerを重複して追加しない。
+2. Registry管理のGeometry Resource Managerは対応するGeometry RegistryとGPU Buffer Manager（Indexedの場合はVBO用・EBO用）を直接所有する。Geometry自身が個別GPU Range・必要なBoundsを所有し、RegistryがName / ID / Reference Count / Geometryを所有する契約は維持する。Buffer StorageとAllocationのAuthorityはGPU Buffer Managerに残す。GeometryとManagerの対応は構築時に固定し、Frontendに内部Registry / Buffer ManagerへのPointerを公開しない。
+3. Lineを最初のVertical Sliceとし、`line_mesh_geometry` → `line_geometry`、`line_mesh_geometry_registry` → `line_geometry_registry`、`line_mesh_geometry_pipeline` → `line_geometry_resource_manager` に改称する。型・API・File・関連Call Siteを整合させる。Mesh Value・Shader・描画用Frontend APIのMesh名称まで一律に変更しない。他Geometryにも同原則を適用するが、TopologyとVertex型に基づく全面的名称再編は今回行わない。
+4. Static / DynamicはGPU Data Lifetime / Allocation Policyが異なる独立のResource管理経路として、例えば `static_point_geometry_resource_manager` / `dynamic_point_geometry_resource_manager` に分離する。同一Shader Programの共有と独立VAO / VBOを維持する。DynamicはLinear GPU Buffer Managerを所有し、CPU DataのUploadとFrame境界のResetを担う。Draw RangeはResetまで有効で、Registryや永続Geometry Object、Reference Countを新設しない。SceneによるProducer CPU Data所有を維持する。Static / Dynamic両経路をもつUI Textにも同じ分離原則を適用するが、既存の非Registry Static個別Release・Dynamic Reset・共通EBO初期化後不変契約を維持し、共通EBOの直接Owner・Fontの取り扱い・移行時期は個別設計する。
+5. Phong Material Resource ManagerとTexture Resource ManagerはGeometry Resource Managerと並列にFrontendが所有する。Phong Material ManagerはMaterial Registry、Texture ManagerはTexture Registryを所有する。Texture / Phong Materialは複数Meshから同一Managerを共用する。各Manager同士が相互に依存することや、Material ManagerがShaderに依存することは要求しない。FrontendがMesh Assembly、独立Resourceの取得・部分失敗Rollback・Releaseを統括する。TextureのUnit指定はDraw側のFrontendが決定し、ManagerはIDでTextureを解決してBindする。Fontは静的Catalog / Glyph / Atlasの既存契約を踏まえ別途評価する。
+6. **Resource ManagerはDrawを実行しない。** Shader / VAOの所有はRender Resourceに維持し、Frontendが描画を統括してBackend Draw APIを呼び出す。ManagerはVBO / EBOのBind・Unbind操作を必要に応じて提供し、VAOのAttribute設定は描画側に残す。Geometry IDに基づくDraw Range、Local AABB、Material IDに基づくPhong Material等のSemantic Getterを維持する。内部Registry / Buffer Managerを取り出すGetterは提供しない。MaterialをShaderへ適用するAPIをManagerに持たせない。
+7. 名前付きResourceのLoad / Create / Acquire / Release、既存Resource利用権、Ownership Commit、Optional Bounds、CPU入力の一時Lifetime、DATA_CORRUPTED時のFail-stopを変更しない。GPU Bufferの新規共用やInstance統合を前提とせず、具体要求が発生した場合に独立して再評価する。
+
+### Rationale / Considered Alternatives
+
+- Stateless Pipelineを維持しFrontendから直接Acquireする案は、Lifecycle API境界の一貫性を構造に反映できない。中継APIだけを追加する方式やInternal HeaderによるMutation API制限案に対し、Opaque ManagerのOwnershipによって通常の公開APIから内部RegistryやManagerに到達できない構造を選ぶ。
+- Geometry Registryと対応VBO Managerの組をConstructorで固定することで、誤ったInstanceの組み合わせを渡す余地を減らし、個別AllocationとそのBacking StorageのLifetimeを局所管理できる。
+- GPU BufferはVertex Format / Topology / Allocation Policy / Data Lifetimeに基づく現在の専用Instance構成を維持する。共有可能性を否定しないが、それだけを理由にFrontend直下の直接所有や共用Storage機構を強制しない。
+- Draw Range Getterを廃止するためにManagerがDrawを実行する案は、Resource管理と描画実行を混在させるため採用しない。Material適用のためにShader依存を導入する案も採用しない。Semantic GetterはResource内部実装の露出とは区別する。
+
+### Consequences / Supersession
+
+- 2026-12-09のRegistry / GPU Buffer Manager直接Ownership移管、2026-12-10の実装確定Decision、2026-12-12のGeometry再定義Decisionのうち、Frontend直下で個別Registry / GPU Buffer Managerを直接所有するTargetを、移行対象ManagerによるOwnershipに置き換える。当時の実装完了記録は履歴として維持する。共通Texture / Phong Materialの共有、Shader / VAO分離、Capacityの独立したSemantic、GPU Buffer Sharing Policy、Diagnosticsの成果は維持する。
+- 既存Configの論理Capacity・最大同時Allocation数・GPU Budgetを変更せず、Managerに対応するConfigの配置、checked arithmetic、Alignment / Usage決定箇所、Validator深度、具体API名、Result MappingをLineの実装前に決める。Subsystem Allocatorを使用するObjectのdeinitialize / backing storage解放契約を確認し、機械的にdestroyへ改名しない。
+- Managerを先に構築し、その実際のVBO / EBOをVAOに関連付ける。特にEBOのBind / Unbind順序、部分構築Rollback、VAOとGeometryの解放をBacking Bufferより先に完了する順序、Backend ContextのLifetimeを保証する。Frontend Canonical ValidatorはManagerを通じてChildへ委譲する。Status / DiagnosticsもManagerを通じて取得し、既存表示の意味を維持する。
+- 最新の取得API DecisionのFont / 非Registry経路の一律変更禁止を維持しつつ、Static / Dynamic管理単位の分離を設計Targetに追加する。Font・Text共通EBOのOwnerと実装時期、AcquireでBounds要求を確認する具体契約、Frontendの複合Resource取得APIは未確定。Resource DomainのDirectory移動、Registry存廃、GPU Buffer統合、Mesh Pipeline、CPU Vertex保持Option等は対象外。
+
+### Related Work / Verification Status
+
+`glce_source_context(20261213-012302).txt` の `phong_material_pipeline` / Registry / material_types、Untextured MeshのImport / Release / Draw、Shader Material Uniform設定、Texture Pipeline / Resource / Registry / GL33 Texture転送、VAO Attribute初期化を静的調査した。Phong Material・TextureからGeometry用VBOへの直接依存は確認されなかった。Textured Meshは未実装で5種IDのWorkplanと設計上整合することを確認した。新Managerは未実装であり、Build / 実機描画 / Failure Injection / 性能・コード量改善は未確認。
+
+B-08.AでLineの局所設計、変更、Review、利用可能な描画経路の確認を行い、成立を確認してB-08.B〜Eへ展開する。実装順・停止条件は `glce_textured_mesh_workplan.md` を正本とする。既存WorkのScopeを無条件に拡張せず、Lineで設計を検証した後は新規要求のないArchitecture変更を保留し、Textured Meshに戻る。

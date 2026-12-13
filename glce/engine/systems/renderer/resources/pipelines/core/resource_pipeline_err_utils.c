@@ -5,6 +5,8 @@
 
 #include "engine/base/choco_macros.h"
 
+#include "engine/core/geometry_primitive/aabb_3d.h"
+
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
@@ -332,6 +334,19 @@ resource_pipeline_result_t resource_pipeline_result_convert_font(font_result_t r
     case FONT_LIMIT_EXCEEDED:
         return RESOURCE_PIPELINE_LIMIT_EXCEEDED;
     case FONT_UNDEFINED_ERROR:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    default:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    }
+}
+
+resource_pipeline_result_t resource_pipeline_result_convert_aabb_3d(aabb_3d_result_t result_) {
+    switch(result_) {
+    case AABB_3D_SUCCESS:
+        return RESOURCE_PIPELINE_SUCCESS;
+    case AABB_3D_INVALID_ARGUMENT:
+        return RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    case AABB_3D_UNDEFINED_ERROR:
         return RESOURCE_PIPELINE_UNDEFINED_ERROR;
     default:
         return RESOURCE_PIPELINE_UNDEFINED_ERROR;

@@ -1066,16 +1066,17 @@ renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t*
 
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
-    const draw_range_t* draw_range = NULL;
+    draw_range_t draw_range = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    draw_range = line_mesh_geometry_registry_draw_range_get(renderer_frontend_->resource_registries->line_mesh_geometry_registry, mesh_->geometry_id);
-    if(NULL == draw_range) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+    ret_resource_registry = line_mesh_geometry_registry_draw_range_get(renderer_frontend_->resource_registries->line_mesh_geometry_registry, mesh_->geometry_id, &draw_range);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
         ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - line_mesh_geometry_registry_draw_range_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
@@ -1101,7 +1102,7 @@ renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t*
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_LINES, draw_range);
+    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_LINES, &draw_range);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
@@ -1150,7 +1151,7 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_line_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, line_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_line_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, line_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -1162,7 +1163,7 @@ renderer_frontend_result_t renderer_frontend_line_mesh_import_from_vertices(rend
     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_mesh_geometry_pipeline_import_from_vertices(renderer_frontend_->gpu_buffer_managers->line_mesh_vbo_manager, renderer_frontend_->resource_registries->line_mesh_geometry_registry, resource_name_, vertices_, vertex_count_, &tmp_id);
+    ret_resource_pipeline = line_mesh_geometry_pipeline_import_from_vertices(renderer_frontend_->gpu_buffer_managers->line_mesh_vbo_manager, renderer_frontend_->resource_registries->line_mesh_geometry_registry, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
         ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_vertices(%s) - line_mesh_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));

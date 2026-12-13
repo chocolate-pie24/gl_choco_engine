@@ -97,6 +97,7 @@ typedef struct line_mesh_geometry line_mesh_geometry_t;                     /**<
 typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
+typedef struct aabb_3d aabb_3d_t;
 
 /**
  * @brief Line Mesh Geometry Registryを生成する。
@@ -199,31 +200,31 @@ void line_mesh_geometry_registry_deinitialize(line_mesh_geometry_registry_t* reg
  */
 resource_registry_result_t line_mesh_geometry_registry_exists(const line_mesh_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 
-/**
- * @brief Geometry IDに対応するLine Mesh Geometryを取得する。
- *
- * @par Public API Contract
- * - 指定IDはRegistryの有効範囲内であり、登録済みである必要がある。
- * - 成功時にはRegistryが所有するCPU Geometryへのconst borrowを返す。
- * - Geometryのコピーは生成せず、所有権を移転しない。
- * - 本APIは利用権を新たに付与せず、Reference Countを変更しない。
- * - callerは取得したGeometryを変更・解放してはならない。
- * - 利用権を保持するcallerは、その利用権が有効な間、
- *   取得したborrowを利用できる。
- * - callerは自身の利用権を返却した後、その利用権に基づく
- *   borrowの利用を終了しなければならない。
- * - 最後の利用権の返却、またはRegistryの終了処理によって、
- *   対応するすべてのborrowは無効となる。
- *
- * @param[in] registry_ 検索対象のRegistry。
- * @param[in] geometry_id_ 取得するGeometryのID。
- *
- * @return 成功時はLine Mesh Geometryへのconstポインタ。
- * @return 失敗時はNULL。
- *
- * @pre registry_は利用可能状態にあるRegistryを指していること。
- */
-const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+// /**
+//  * @brief Geometry IDに対応するLine Mesh Geometryを取得する。
+//  *
+//  * @par Public API Contract
+//  * - 指定IDはRegistryの有効範囲内であり、登録済みである必要がある。
+//  * - 成功時にはRegistryが所有するCPU Geometryへのconst borrowを返す。
+//  * - Geometryのコピーは生成せず、所有権を移転しない。
+//  * - 本APIは利用権を新たに付与せず、Reference Countを変更しない。
+//  * - callerは取得したGeometryを変更・解放してはならない。
+//  * - 利用権を保持するcallerは、その利用権が有効な間、
+//  *   取得したborrowを利用できる。
+//  * - callerは自身の利用権を返却した後、その利用権に基づく
+//  *   borrowの利用を終了しなければならない。
+//  * - 最後の利用権の返却、またはRegistryの終了処理によって、
+//  *   対応するすべてのborrowは無効となる。
+//  *
+//  * @param[in] registry_ 検索対象のRegistry。
+//  * @param[in] geometry_id_ 取得するGeometryのID。
+//  *
+//  * @return 成功時はLine Mesh Geometryへのconstポインタ。
+//  * @return 失敗時はNULL。
+//  *
+//  * @pre registry_は利用可能状態にあるRegistryを指していること。
+//  */
+// const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
 
 /**
  * @brief Geometry IDに対応するDraw Rangeを取得する。
@@ -249,7 +250,9 @@ const line_mesh_geometry_t* line_mesh_geometry_registry_geometry_get(const line_
  *
  * @pre registry_は利用可能状態にあるRegistryを指していること。
  */
-const draw_range_t* line_mesh_geometry_registry_draw_range_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+resource_registry_result_t line_mesh_geometry_registry_draw_range_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_);
+
+resource_registry_result_t line_mesh_geometry_registry_local_aabb_get(const line_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);
 
 /**
  * @brief 登録済みLine Mesh Geometryの利用権を取得する。
@@ -347,7 +350,7 @@ resource_registry_result_t line_mesh_geometry_registry_acquire(line_mesh_geometr
  * @post 成功時、対象EntryのReference Countは1となり、
  *       callerは対象Resourceの利用権を1つ保持する。
  */
-resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, gpu_buffer_range_t* vbo_range_, uint16_t* out_geometry_id_);
+resource_registry_result_t line_mesh_geometry_registry_register(line_mesh_geometry_registry_t* registry_, const char* resource_name_, line_mesh_geometry_t** geometry_, uint16_t* out_geometry_id_);
 
 /**
  * @brief 指定IDのLine Mesh Geometryの利用権を返却する。

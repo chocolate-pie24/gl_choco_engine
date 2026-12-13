@@ -67,3 +67,28 @@ geometry_result_t geometry_result_convert_aabb_3d(aabb_3d_result_t result_) {
         return GEOMETRY_UNDEFINED_ERROR;
     }
 }
+
+geometry_result_t geometry_result_convert_buffer_manager(buffer_manager_result_t result_) {
+    switch(result_) {
+    case BUFFER_MANAGER_SUCCESS:
+        return GEOMETRY_SUCCESS;
+    case BUFFER_MANAGER_INVALID_ARGUMENT:
+        return GEOMETRY_INVALID_ARGUMENT;
+    case BUFFER_MANAGER_RUNTIME_ERROR:
+        return GEOMETRY_RUNTIME_ERROR;
+    case BUFFER_MANAGER_LIMIT_EXCEEDED:
+        return GEOMETRY_LIMIT_EXCEEDED;
+    case BUFFER_MANAGER_NO_MEMORY:
+        return GEOMETRY_NO_MEMORY;
+    case BUFFER_MANAGER_DATA_CORRUPTED:
+        return GEOMETRY_DATA_CORRUPTED;
+    case BUFFER_MANAGER_BAD_OPERATION:
+        return GEOMETRY_BAD_OPERATION;
+    case BUFFER_MANAGER_OVERFLOW:
+        return GEOMETRY_OVERFLOW;
+    case BUFFER_MANAGER_UNDEFINED_ERROR:
+        return GEOMETRY_UNDEFINED_ERROR;
+    default:
+        return GEOMETRY_UNDEFINED_ERROR;
+    }
+}

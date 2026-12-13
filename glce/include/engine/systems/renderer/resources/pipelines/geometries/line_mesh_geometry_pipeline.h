@@ -170,7 +170,7 @@ typedef struct aabb_3d aabb_3d_t;
  *       out_geometry_id_に登録IDが格納される。
  * @post 入力頂点配列のownershipは移転しない。
  */
-resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
 
 /**
  * @brief AABBからLine Mesh Geometryを生成し、CPU / GPU Resourceとして登録する。
@@ -248,6 +248,8 @@ resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_vertices(gpu_
  * @post 入力AABBのownershipは移転しない。
  */
 resource_pipeline_result_t line_mesh_geometry_pipeline_import_from_aabb(gpu_buffer_manager_t* vbo_manager_, line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const aabb_3d_t* aabb_, vec4u8_t color_, uint16_t* out_geometry_id_);
+
+resource_pipeline_result_t line_mesh_geometry_pipeline_acquire(line_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 /**
  * @brief Line Mesh Geometryの利用権を1つ返却する。
