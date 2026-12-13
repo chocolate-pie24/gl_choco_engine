@@ -341,6 +341,122 @@ cleanup:
     return ret;
 }
 
+resource_pipeline_result_t line_geometry_resource_manager_resource_exists(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, bool* out_exists_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    bool exists = false;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+
+    ret_resource_registry = line_geometry_registry_exists(resource_manager_->registry, resource_name_, &exists);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_exists(%s) - line_geometry_registry_exists failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_exists_ = exists;
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+resource_pipeline_result_t line_geometry_resource_manager_draw_range_get(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, draw_range_t* out_draw_range_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    draw_range_t tmp_draw_range = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_draw_range_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+
+    ret_resource_registry = line_geometry_registry_draw_range_get(resource_manager_->registry, geometry_id_, &tmp_draw_range);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("line_geometry_resource_manager_draw_range_get(%s) - line_geometry_registry_draw_range_get failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_draw_range_ = tmp_draw_range;
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+resource_pipeline_result_t line_geometry_resource_manager_local_aabb_get(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    aabb_3d_t tmp_aabb_3d = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_aabb_3d_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+
+    ret_resource_registry = line_geometry_registry_local_aabb_get(resource_manager_->registry, geometry_id_, &tmp_aabb_3d);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("line_geometry_resource_manager_local_aabb_get(%s) - line_geometry_registry_local_aabb_get failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_aabb_3d_ = tmp_aabb_3d;
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+resource_pipeline_result_t line_geometry_resource_manager_vbo_bind(line_geometry_resource_manager_t* resource_manager_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+
+    ret_buffer_manager = gpu_buffer_manager_bind(resource_manager_->vbo_manager, GPU_BUFFER_TARGET_VERTEX);
+    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+        ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
+        ERROR_MESSAGE("line_geometry_resource_manager_vbo_bind(%s) - gpu_buffer_manager_bind failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+resource_pipeline_result_t line_geometry_resource_manager_vbo_unbind(line_geometry_resource_manager_t* resource_manager_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+
+    ret_buffer_manager = gpu_buffer_manager_unbind(resource_manager_->vbo_manager, GPU_BUFFER_TARGET_VERTEX);
+    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+        ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
+        ERROR_MESSAGE("line_geometry_resource_manager_vbo_unbind(%s) - gpu_buffer_manager_unbind failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 bool line_geometry_resource_manager_is_valid(const line_geometry_resource_manager_t* resource_manager_) {
     if(NULL == resource_manager_) {
         return false;

@@ -100,6 +100,8 @@ typedef struct line_geometry_resource_manager line_geometry_resource_manager_t;
 typedef struct renderer_backend_context renderer_backend_context_t;
 typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct line_vertex line_vertex_t;
+typedef struct draw_range draw_range_t;
+typedef struct aabb_3d aabb_3d_t;
 
 typedef struct line_geometry_resource_manager_config {
     size_t max_geometry_count;      /**< 最大登録Geometry数 */
@@ -116,6 +118,16 @@ resource_pipeline_result_t line_geometry_resource_manager_resource_create(line_g
 resource_pipeline_result_t line_geometry_resource_manager_resource_acquire(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 resource_pipeline_result_t line_geometry_resource_manager_resource_release(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_);
+
+resource_pipeline_result_t line_geometry_resource_manager_resource_exists(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, bool* out_exists_);
+
+resource_pipeline_result_t line_geometry_resource_manager_draw_range_get(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, draw_range_t* out_draw_range_);
+
+resource_pipeline_result_t line_geometry_resource_manager_local_aabb_get(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);
+
+resource_pipeline_result_t line_geometry_resource_manager_vbo_bind(line_geometry_resource_manager_t* resource_manager_);
+
+resource_pipeline_result_t line_geometry_resource_manager_vbo_unbind(line_geometry_resource_manager_t* resource_manager_);
 
 bool line_geometry_resource_manager_is_valid(const line_geometry_resource_manager_t* resource_manager_);
 
