@@ -5,7 +5,6 @@
 
 #include <stdint.h>
 #include <stddef.h>
-#include <string.h> // for memset
 #include <stdbool.h>
 
 #include "engine/base/choco_macros.h"
@@ -212,26 +211,34 @@ cleanup:
     return ret;
 }
 
-void line_geometry_registry_deinitialize(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
-    if(NULL == registry_ || NULL == vbo_manager_) {
-        ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - provided registry_ or vbo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return;
-    }
+resource_registry_result_t line_geometry_registry_deinitialize(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
     if(!line_geometry_registry_is_valid(registry_)) {
-        ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - line_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
-        return;
+        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
+        ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - line_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(ret));
+        goto cleanup;
     }
 #endif
+
     for(size_t i = 0; i != registry_->max_geometry_count; ++i) {
         if(!registry_entry_is_empty(&registry_->entries[i])) {
-            if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[i], vbo_manager_)) {
-                ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
-                return;
+            ret = registry_entry_deinitialize(&registry_->entries[i], vbo_manager_);
+            if(RESOURCE_REGISTRY_SUCCESS != ret) {
+                ERROR_MESSAGE("line_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
+                goto cleanup;
             }
         }
     }
     registry_->max_geometry_count = 0;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
 }
 
 resource_registry_result_t line_geometry_registry_exists(const line_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
@@ -519,7 +526,6 @@ resource_registry_result_t line_geometry_registry_release(line_geometry_registry
     // Commit.
     if(1 == registry_->entries[geometry_id_].reference_count) {
         if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[geometry_id_], vbo_manager_)) {
-            ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
             ERROR_MESSAGE("line_geometry_registry_release(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
             goto cleanup;
         }

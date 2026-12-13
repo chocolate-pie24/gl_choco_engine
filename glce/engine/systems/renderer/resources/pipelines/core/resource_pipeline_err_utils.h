@@ -9,6 +9,7 @@ extern "C" {
 #endif
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
+#include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
 
 #include "engine/core/geometry_primitive/aabb_3d.h"
 
@@ -54,6 +55,8 @@ resource_pipeline_result_t resource_pipeline_result_convert_buffer_manager(buffe
 resource_pipeline_result_t resource_pipeline_result_convert_font(font_result_t result_);
 
 resource_pipeline_result_t resource_pipeline_result_convert_aabb_3d(aabb_3d_result_t result_);
+
+resource_pipeline_result_t resource_pipeline_result_convert_subsystem_allocator(subsystem_allocator_result_t result_);
 
 #ifdef __cplusplus
 }

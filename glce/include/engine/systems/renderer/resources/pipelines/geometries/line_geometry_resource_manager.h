@@ -3,7 +3,7 @@
 
 /** @ingroup renderer
  *
- * @file line_geometry_pipeline.h
+ * @file line_geometry_resource_manager.h
  * @author chocolate-pie24
  * @brief Line Geometryの生成、GPU頂点データ転送、
  *        Registry登録および利用権返却を提供する。
@@ -16,7 +16,7 @@
  * 本PipelineはResourceの生成・登録手順を調整するものであり、
  * 登録済みResourceやGPU Buffer Manager自体を恒久的に所有しない。
  *
- * @section line_geometry_pipeline_boundary_contract Module Boundary Contract
+ * @section line_geometry_resource_manager_boundary_contract Module Boundary Contract
  *
  * @par Resource Ownership
  * - CPU Geometryの生成はLine Geometry Moduleへ委譲する。
@@ -81,8 +81,8 @@
  *   プロジェクト作成者が実装との整合性を確認・修正した。
  * - 実装コードはプロジェクト作成者が作成した。
  */
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_GEOMETRY_PIPELINE_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_GEOMETRY_PIPELINE_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_GEOMETRY_RESOURCE_MANAGER_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_LINE_GEOMETRY_RESOURCE_MANAGER_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -95,10 +95,24 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
+typedef struct line_geometry_resource_manager line_geometry_resource_manager_t;
+
+typedef struct renderer_backend_context renderer_backend_context_t;
+typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 typedef struct line_geometry_registry line_geometry_registry_t;   /**< 線分描画用ジオメトリレジストリのopaque型 */
 typedef struct line_vertex line_vertex_t;
 typedef struct aabb_3d aabb_3d_t;
+
+typedef struct line_geometry_resource_manager_config {
+    size_t max_geometry_count;      /**< 最大登録Geometry数 */
+    size_t line_capacity;           /**< VBOに格納可能な総線分数 */
+    size_t max_allocation_count;    /**< 最大同時GPU Allocation数 */
+} line_geometry_resource_manager_config_t;
+
+resource_pipeline_result_t line_geometry_resource_manager_create(const line_geometry_resource_manager_config_t* config_, renderer_backend_context_t* backend_context_, subsystem_allocator_t* allocator_, line_geometry_resource_manager_t** out_resource_manager_);
+
+resource_pipeline_result_t line_geometry_resource_manager_deinitialize(line_geometry_resource_manager_t* resource_manager_);
 
 /**
  * @brief Line Mesh頂点配列をCPU / GPU Resourceとして登録する。
@@ -170,7 +184,7 @@ typedef struct aabb_3d aabb_3d_t;
  *       out_geometry_id_に登録IDが格納される。
  * @post 入力頂点配列のownershipは移転しない。
  */
-resource_pipeline_result_t line_geometry_pipeline_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_resource_manager_import_from_vertices(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
 
 /**
  * @brief AABBからLine Geometryを生成し、CPU / GPU Resourceとして登録する。
@@ -247,9 +261,9 @@ resource_pipeline_result_t line_geometry_pipeline_import_from_vertices(gpu_buffe
  *       out_geometry_id_に登録IDが格納される。
  * @post 入力AABBのownershipは移転しない。
  */
-resource_pipeline_result_t line_geometry_pipeline_import_from_aabb(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const aabb_3d_t* aabb_, vec4u8_t color_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_resource_manager_import_from_aabb(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, const char* resource_name_, const aabb_3d_t* aabb_, vec4u8_t color_, uint16_t* out_geometry_id_);
 
-resource_pipeline_result_t line_geometry_pipeline_acquire(line_geometry_registry_t* geometry_registry_, const char* resource_name_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_resource_manager_acquire(line_geometry_registry_t* geometry_registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 /**
  * @brief Line Geometryの利用権を1つ返却する。
@@ -295,7 +309,9 @@ resource_pipeline_result_t line_geometry_pipeline_acquire(line_geometry_registry
  * @post 返却前のReference Countが1の場合、
  *       対象EntryはEmpty Stateとなり、所有Resourceは解放される。
  */
-resource_pipeline_result_t line_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+resource_pipeline_result_t line_geometry_resource_manager_release(gpu_buffer_manager_t* vbo_manager_, line_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+
+bool line_geometry_resource_manager_is_valid(const line_geometry_resource_manager_t* resource_manager_);
 
 #ifdef __cplusplus
 }

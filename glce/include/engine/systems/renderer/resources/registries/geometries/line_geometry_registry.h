@@ -168,7 +168,7 @@ resource_registry_result_t line_geometry_registry_create(size_t max_geometry_cou
  * @post 正常終了後、取得済みのGeometry ID、利用権、
  *       およびborrowはすべて無効となる。
  */
-void line_geometry_registry_deinitialize(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_);
+resource_registry_result_t line_geometry_registry_deinitialize(line_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_);
 
 /**
  * @brief Resource Nameに対応するGeometryの登録状態を確認する。

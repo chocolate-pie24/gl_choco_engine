@@ -66,7 +66,7 @@
 #include "engine/systems/renderer/resources/registries/texture/texture_registry.h"
 #include "engine/systems/renderer/resources/registries/materials/phong_material_registry.h"
 
-#include "engine/systems/renderer/resources/pipelines/geometries/line_geometry_pipeline.h"
+#include "engine/systems/renderer/resources/pipelines/geometries/line_geometry_resource_manager.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/point_mesh_geometry_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/ui_mesh_geometry_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/untextured_mesh_geometry_pipeline.h"
@@ -483,7 +483,7 @@ cleanup:
         if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
             ret = RENDERER_FRONTEND_DATA_CORRUPTED;
             ERROR_MESSAGE("renderer_frontend_create(%s) - subsystem_allocator rollback failed.", renderer_frontend_result_to_str(ret));
-            goto cleanup;
+            return ret;
         }
     }
     return ret;
@@ -1163,10 +1163,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_import_from_vertices(rend
     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_geometry_pipeline_import_from_vertices(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
+    ret_resource_pipeline = line_geometry_resource_manager_import_from_vertices(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_vertices(%s) - line_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_vertices(%s) - line_geometry_resource_manager_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1190,10 +1190,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_import_from_aabb(renderer
     IF_ARG_NULL_GOTO_CLEANUP(aabb_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_geometry_pipeline_import_from_aabb(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, resource_name_, aabb_, color_, &tmp_id);
+    ret_resource_pipeline = line_geometry_resource_manager_import_from_aabb(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, resource_name_, aabb_, color_, &tmp_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_aabb(%s) - line_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_import_from_aabb(%s) - line_geometry_resource_manager_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1212,10 +1212,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_release(renderer_frontend
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_geometry_pipeline_release(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, mesh_->geometry_id);
+    ret_resource_pipeline = line_geometry_resource_manager_release(renderer_frontend_->gpu_buffer_managers->line_geometry_vbo_manager, renderer_frontend_->resource_registries->line_geometry_registry, mesh_->geometry_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_release(%s) - line_geometry_pipeline_release failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_release(%s) - line_geometry_resource_manager_release failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
