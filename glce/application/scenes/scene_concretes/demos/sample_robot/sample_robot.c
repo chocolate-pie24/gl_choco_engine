@@ -13,6 +13,7 @@
 
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"
+#include "engine/core/geometry_primitive/vertex.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -25,7 +26,6 @@
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
 
-#include "engine/systems/renderer/resources/geometries/line_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
@@ -761,10 +761,10 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_line_mesh_import_from_vertices(renderer_frontend_, "floor_grid_line", tmp_vertices, tmp_vertex_count, false, &tmp_mesh);
+    ret_renderer_frontend = renderer_frontend_line_mesh_create(renderer_frontend_, "floor_grid_line", tmp_vertices, tmp_vertex_count, false, &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("floor_grid_mesh_create(%s) - renderer_frontend_line_mesh_import_from_vertices failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("floor_grid_mesh_create(%s) - renderer_frontend_line_mesh_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 

@@ -61,28 +61,22 @@ extern "C" {
 #include <stddef.h>
 #include <stdbool.h>
 
-
-#include "engine/core/geometry_primitive/vertex.h"
-#include "engine/core/geometry_primitive/aabb_3d.h"
-
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 
 typedef struct line_geometry line_geometry_t;   /**< line_geometryモジュール内部状態管理構造体 */
 
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 typedef struct draw_range draw_range_t;
+typedef struct line_vertex line_vertex_t;
+typedef struct aabb_3d aabb_3d_t;
 
 geometry_result_t line_geometry_create_from_vertices(gpu_buffer_manager_t* vbo_manager_, size_t vertex_count_, const line_vertex_t* vertices_, bool create_aabb_, line_geometry_t** out_geometry_);
-
-// geometry_result_t line_geometry_create_from_aabbs(size_t aabb_count_, const aabb_3d_t* aabbs_, vec4u8_t color_, line_geometry_t** out_geometry_);
 
 geometry_result_t line_geometry_destroy(gpu_buffer_manager_t* vbo_manager_, line_geometry_t** geometry_);
 
 geometry_result_t line_geometry_local_aabb_get(const line_geometry_t* geometry_, aabb_3d_t* out_aabb_);
 
 geometry_result_t line_geometry_draw_range_get(const line_geometry_t* geometry_, draw_range_t* out_draw_range_);
-
-// geometry_result_t line_geometry_vertices_get(const line_geometry_t* geometry_, const line_vertex_t** out_vertices_, size_t* out_vertex_count_);
 
 bool line_geometry_is_valid(const line_geometry_t* geometry_);
 

@@ -14,12 +14,12 @@
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
 
+#include "engine/core/geometry_primitive/aabb_3d.h"
+
 #include "engine/containers/choco_string.h"
 
 #include "engine/systems/renderer/core/renderer_types.h"
 
-#include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
-#include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
 #include "engine/systems/renderer/resources/geometries/line_geometry.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
@@ -273,23 +273,6 @@ cleanup:
     return ret;
 }
 
-// const line_geometry_t* line_geometry_registry_geometry_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_) {
-//     if(NULL == registry_) {
-//         ERROR_MESSAGE("line_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-//         return NULL;
-//     }
-//     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
-//         ERROR_MESSAGE("line_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-//         return NULL;
-//     }
-//     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
-//         ERROR_MESSAGE("line_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-//         return NULL;
-//     }
-
-//     return registry_->entries[geometry_id_].cpu_resource;
-// }
-
 resource_registry_result_t line_geometry_registry_draw_range_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -525,7 +508,8 @@ resource_registry_result_t line_geometry_registry_release(line_geometry_registry
 
     // Commit.
     if(1 == registry_->entries[geometry_id_].reference_count) {
-        if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[geometry_id_], vbo_manager_)) {
+        ret = registry_entry_deinitialize(&registry_->entries[geometry_id_], vbo_manager_);
+        if(RESOURCE_REGISTRY_SUCCESS != ret) {
             ERROR_MESSAGE("line_geometry_registry_release(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
             goto cleanup;
         }

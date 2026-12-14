@@ -14,6 +14,7 @@
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"
 #include "engine/core/geometry_primitive/aabb_3d.h"
+#include "engine/core/geometry_primitive/vertex.h"
 
 #include "engine/core/event/keyboard_event.h"
 #include "engine/core/event/mouse_event.h"
@@ -29,7 +30,7 @@
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
-#include "engine/systems/renderer/resources/geometries/line_geometry.h"
+#include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
@@ -863,10 +864,10 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_line_mesh_import_from_vertices(renderer_frontend_, "floor_grid_line", tmp_vertices, tmp_vertex_count, false, &tmp_mesh);
+    ret_renderer_frontend = renderer_frontend_line_mesh_create(renderer_frontend_, "floor_grid_line", tmp_vertices, tmp_vertex_count, false, &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - renderer_frontend_line_mesh_import_from_vertices failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - renderer_frontend_line_mesh_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
@@ -890,9 +891,11 @@ static scene_result_t debug_aabb_mesh_initialize(renderer_frontend_t* renderer_f
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
 
     choco_string_t* tmp_resource_name = NULL;
     line_mesh_t tmp_debug_aabb_mesh = { 0 };
+    line_vertex_t aabb_vertices[AABB_LINE_VERTEX_COUNT] = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(src_resource_name_, ret, SCENE_INVALID_ARGUMENT);
@@ -913,10 +916,17 @@ static scene_result_t debug_aabb_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_line_mesh_import_from_aabb(renderer_frontend_, choco_string_c_str(tmp_resource_name), model_aabb_, vec4u8_initialize(255, 0, 0, 0), &tmp_debug_aabb_mesh);
+    ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(model_aabb_, vec4u8_initialize(255, 0, 0, 0), aabb_vertices);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = scene_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_frontend = renderer_frontend_line_mesh_create(renderer_frontend_, choco_string_c_str(tmp_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &tmp_debug_aabb_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - renderer_frontend_line_mesh_import_from_aabb failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - renderer_frontend_line_mesh_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
     choco_string_destroy(&tmp_resource_name);

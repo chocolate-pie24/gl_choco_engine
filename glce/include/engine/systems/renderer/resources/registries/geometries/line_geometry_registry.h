@@ -94,7 +94,6 @@ typedef struct line_geometry_registry line_geometry_registry_t;   /**< 線分描
 
 typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct line_geometry line_geometry_t;                     /**< 線分描画用ジオメトリのopaque型 */
-typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 typedef struct aabb_3d aabb_3d_t;
@@ -199,32 +198,6 @@ resource_registry_result_t line_geometry_registry_deinitialize(line_geometry_reg
  * @post Registryの登録状態およびReference Countは変更されない。
  */
 resource_registry_result_t line_geometry_registry_exists(const line_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
-
-// /**
-//  * @brief Geometry IDに対応するLine Geometryを取得する。
-//  *
-//  * @par Public API Contract
-//  * - 指定IDはRegistryの有効範囲内であり、登録済みである必要がある。
-//  * - 成功時にはRegistryが所有するCPU Geometryへのconst borrowを返す。
-//  * - Geometryのコピーは生成せず、所有権を移転しない。
-//  * - 本APIは利用権を新たに付与せず、Reference Countを変更しない。
-//  * - callerは取得したGeometryを変更・解放してはならない。
-//  * - 利用権を保持するcallerは、その利用権が有効な間、
-//  *   取得したborrowを利用できる。
-//  * - callerは自身の利用権を返却した後、その利用権に基づく
-//  *   borrowの利用を終了しなければならない。
-//  * - 最後の利用権の返却、またはRegistryの終了処理によって、
-//  *   対応するすべてのborrowは無効となる。
-//  *
-//  * @param[in] registry_ 検索対象のRegistry。
-//  * @param[in] geometry_id_ 取得するGeometryのID。
-//  *
-//  * @return 成功時はLine Geometryへのconstポインタ。
-//  * @return 失敗時はNULL。
-//  *
-//  * @pre registry_は利用可能状態にあるRegistryを指していること。
-//  */
-// const line_geometry_t* line_geometry_registry_geometry_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_);
 
 /**
  * @brief Geometry IDに対応するDraw Rangeを取得する。

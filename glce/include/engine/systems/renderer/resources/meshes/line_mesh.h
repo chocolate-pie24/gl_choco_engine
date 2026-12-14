@@ -10,21 +10,6 @@ extern "C" {
 
 #include <stdint.h>
 
-/*
- * line_mesh_config_t
- *
- * 各文字列はBorrowed Pointerであり、Configは所有しない。
- * 呼び出し側は、Configの利用期間中、参照先文字列の
- * Lifetimeを保証する。
- *
- * extensionがNULLの場合、拡張子なしを意味する。
- */
-typedef struct line_mesh_config {
-    const char* geometry_subdirectory;  // assetsからの相対パス
-    const char* geometry_resource_name;
-    const char* geometry_extension;
-} line_mesh_config_t;
-
 typedef struct line_mesh {
     uint16_t geometry_id;
 } line_mesh_t;

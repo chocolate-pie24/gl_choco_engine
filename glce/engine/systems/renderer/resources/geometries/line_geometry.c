@@ -9,7 +9,6 @@
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/intmath.h"
-#include "engine/base/linmath.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -166,120 +165,10 @@ cleanup:
     return ret;
 }
 
-// geometry_result_t line_geometry_create_from_aabbs(size_t aabb_count_, const aabb_3d_t* aabbs_, vec4u8_t color_, line_geometry_t** out_geometry_) {
-//     geometry_result_t ret = GEOMETRY_INVALID_ARGUMENT;
-
-//     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
-//     aabb_3d_result_t ret_aabb_3d = AABB_3D_INVALID_ARGUMENT;
-
-//     line_geometry_t* tmp_geometry = NULL;
-//     line_vertex_t* tmp_vertices = NULL;
-
-//     size_t vertex_count = 0;
-//     size_t allocation_size = 0;
-
-//     // Preconditions.
-//     IF_ARG_NULL_GOTO_CLEANUP(aabbs_, ret, GEOMETRY_INVALID_ARGUMENT);
-//     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_, ret, GEOMETRY_INVALID_ARGUMENT);
-//     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_geometry_, ret, GEOMETRY_BAD_OPERATION);
-//     if(0 == aabb_count_) {
-//         ret = GEOMETRY_INVALID_ARGUMENT;
-//         ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - Provided aabb_count_ is not valid.", geometry_result_to_str(ret));
-//         goto cleanup;
-//     }
-//     if(!size_mul_checked(aabb_count_, 24, &vertex_count)) {
-//         ret = GEOMETRY_OVERFLOW;
-//         ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - CPU-side vertex array size overflow. aabb_count = %zu.", geometry_result_to_str(ret), aabb_count_);
-//         goto cleanup;
-//     }
-//     if(!size_mul_checked(vertex_count, sizeof(line_vertex_t), &allocation_size)) {
-//         ret = GEOMETRY_OVERFLOW;
-//         ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - CPU-side vertex array size overflow. vertex_count = %zu, vertex_size = %zu.", geometry_result_to_str(ret), vertex_count, sizeof(line_vertex_t));
-//         goto cleanup;
-//     }
-
-//     // Prepare.
-//     // 一時リソース確保
-//     ret_general_allocator = general_allocator_allocate(sizeof(line_geometry_t), GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY, (void**)&tmp_geometry);
-//     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
-//         ret = geometry_result_convert_general_allocator(ret_general_allocator);
-//         ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - general_allocator_allocate failed.", geometry_result_to_str(ret));
-//         goto cleanup;
-//     }
-
-//     ret_general_allocator = general_allocator_allocate(allocation_size, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY, (void**)&tmp_vertices);
-//     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
-//         ret = geometry_result_convert_general_allocator(ret_general_allocator);
-//         ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - general_allocator_allocate failed.", geometry_result_to_str(ret));
-//         goto cleanup;
-//     }
-
-//     // 頂点情報ビルド
-//     for(size_t i = 0, ii = 0; i != aabb_count_; ++i, ii += 24) {
-//         vec3f_t aabb_vertices[8] = { 0 };
-//         ret_aabb_3d = aabb_3d_vertices_get(&aabbs_[i], aabb_vertices);
-//         if(AABB_3D_SUCCESS != ret_aabb_3d) {
-//             ret = geometry_result_convert_aabb_3d(ret_aabb_3d);
-//             ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - Failed to get AABB vertices from aabbs_[%zu].", geometry_result_to_str(ret), i);
-//             goto cleanup;
-//         }
-
-//         tmp_vertices[ii].position = aabb_vertices[0]; tmp_vertices[ii + 1].position = aabb_vertices[1]; // p0 - p1
-//         tmp_vertices[ii + 2].position = aabb_vertices[1]; tmp_vertices[ii + 3].position = aabb_vertices[2]; // p1 - p2
-//         tmp_vertices[ii + 4].position = aabb_vertices[2]; tmp_vertices[ii + 5].position = aabb_vertices[3]; // p2 - p3
-//         tmp_vertices[ii + 6].position = aabb_vertices[3]; tmp_vertices[ii + 7].position = aabb_vertices[0]; // p3 - p0
-
-//         tmp_vertices[ii + 8].position = aabb_vertices[0]; tmp_vertices[ii + 9].position = aabb_vertices[4]; // p0 - p4
-//         tmp_vertices[ii + 10].position = aabb_vertices[1]; tmp_vertices[ii + 11].position = aabb_vertices[5]; // p1 - p5
-//         tmp_vertices[ii + 12].position = aabb_vertices[2]; tmp_vertices[ii + 13].position = aabb_vertices[6]; // p2 - p6
-//         tmp_vertices[ii + 14].position = aabb_vertices[3]; tmp_vertices[ii + 15].position = aabb_vertices[7]; // p3 - p7
-
-//         tmp_vertices[ii + 16].position = aabb_vertices[4]; tmp_vertices[ii + 17].position = aabb_vertices[5]; // p4 - p5
-//         tmp_vertices[ii + 18].position = aabb_vertices[5]; tmp_vertices[ii + 19].position = aabb_vertices[6]; // p5 - p6
-//         tmp_vertices[ii + 20].position = aabb_vertices[6]; tmp_vertices[ii + 21].position = aabb_vertices[7]; // p6 - p7
-//         tmp_vertices[ii + 22].position = aabb_vertices[7]; tmp_vertices[ii + 23].position = aabb_vertices[4]; // p7 - p4
-
-//         for(size_t j = 0; j != 24; ++j) {
-//             tmp_vertices[ii + j].color = color_;
-//         }
-//     }
-
-//     // geometry初期化
-//     tmp_geometry->vertices = tmp_vertices;
-//     tmp_geometry->vertex_count = vertex_count;
-
-//     // Postconditions.
-// #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-//     if(!line_geometry_is_valid(tmp_geometry)) {
-//         ret = GEOMETRY_DATA_CORRUPTED;
-//         ERROR_MESSAGE("line_geometry_create_from_aabbs(%s) - Postcondition validation failed for 'tmp_geometry'.", geometry_result_to_str(ret));
-//         goto cleanup;
-//     }
-// #endif
-
-//     // Output.
-//     *out_geometry_ = tmp_geometry;
-//     tmp_geometry = NULL;
-//     tmp_vertices = NULL;
-
-//     ret = GEOMETRY_SUCCESS;
-
-// cleanup:
-//     if(GEOMETRY_DATA_CORRUPTED != ret) {
-//         if(NULL != tmp_vertices) {
-//             general_allocator_free((void**)&tmp_vertices, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
-//         }
-//         if(NULL != tmp_geometry) {
-//             general_allocator_free((void**)&tmp_geometry, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
-//         }
-//     }
-//     return ret;
-// }
-
 geometry_result_t line_geometry_destroy(gpu_buffer_manager_t* vbo_manager_, line_geometry_t** geometry_) {
     geometry_result_t ret = GEOMETRY_INVALID_ARGUMENT;
 
-    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;;
+    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, GEOMETRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(geometry_, ret, GEOMETRY_INVALID_ARGUMENT);
@@ -343,32 +232,6 @@ geometry_result_t line_geometry_draw_range_get(const line_geometry_t* geometry_,
 cleanup:
     return ret;
 }
-
-// geometry_result_t line_geometry_vertices_get(const line_geometry_t* geometry_, const line_vertex_t** out_vertices_, size_t* out_vertex_count_) {
-//     geometry_result_t ret = GEOMETRY_INVALID_ARGUMENT;
-
-//     // Preconditions.
-//     IF_ARG_NULL_GOTO_CLEANUP(geometry_, ret, GEOMETRY_INVALID_ARGUMENT);
-//     IF_ARG_NULL_GOTO_CLEANUP(out_vertices_, ret, GEOMETRY_INVALID_ARGUMENT);
-//     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_vertices_, ret, GEOMETRY_BAD_OPERATION);
-//     IF_ARG_NULL_GOTO_CLEANUP(out_vertex_count_, ret, GEOMETRY_INVALID_ARGUMENT);
-// #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-//     if(!line_geometry_is_valid(geometry_)) {
-//         ret = GEOMETRY_DATA_CORRUPTED;
-//         ERROR_MESSAGE("line_geometry_vertices_get(%s) - Precondition validation failed for 'geometry_'.", geometry_result_to_str(ret));
-//         goto cleanup;
-//     }
-// #endif
-
-//     // Output.
-//     *out_vertices_ = geometry_->vertices;
-//     *out_vertex_count_ = geometry_->vertex_count;
-
-//     ret = GEOMETRY_SUCCESS;
-
-// cleanup:
-//     return ret;
-// }
 
 bool line_geometry_is_valid(const line_geometry_t* geometry_) {
     if(NULL == geometry_) {

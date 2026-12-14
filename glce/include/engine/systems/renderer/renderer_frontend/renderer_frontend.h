@@ -184,6 +184,8 @@ renderer_frontend_result_t renderer_frontend_line_mesh_create(renderer_frontend_
 
 renderer_frontend_result_t renderer_frontend_line_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, line_mesh_t* out_mesh_);
 
+renderer_frontend_result_t renderer_frontend_line_geometry_resource_exists(renderer_frontend_t* renderer_frontend_, const char* resource_name_, bool* out_exists_);
+
 renderer_frontend_result_t renderer_frontend_line_mesh_release(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_);
 
 //////////////////////////////////////////////////////////////////////////////////////////

@@ -90,8 +90,7 @@ extern "C" {
 
 #include <stdint.h>
 #include <stddef.h>
-
-#include "engine/base/linmath.h"
+#include <stdbool.h>
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
