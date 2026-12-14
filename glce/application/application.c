@@ -585,7 +585,7 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     config_->registry_config.max_line_geometry_count = 128;
     config_->registry_config.max_point_mesh_geometry_count = 1024;
     config_->registry_config.max_ui_mesh_geometry_count = 16;
-    config_->registry_config.max_untextured_mesh_geometry_count = 128;
+    config_->registry_config.max_point_normal_geometry_count = 128;
     config_->registry_config.max_texture_count = 16;
     config_->registry_config.max_phong_material_count = 128;
     config_->registry_config.max_font_count = 8;
@@ -628,8 +628,8 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // 複数のModelを同時に保持する場合は、各Modelの頂点数の合計を考慮する。
     // VBO Size = vertex_capacity * sizeof(point_normal_vertex_t)
     // Geometry数やMaterial数とは独立してGPU Buffer容量を設定する。
-    config_->gpu_buffer_config.untextured_max_allocation_count = 512;
-    config_->gpu_buffer_config.untextured_vertex_capacity = 32 * 1024 * 1024;
+    config_->gpu_buffer_config.point_normal_max_allocation_count = 512;
+    config_->gpu_buffer_config.point_normal_triangle_capacity = 32 * 1024 * 1024;
 
     // UI Text Mesh
     // 固定文字列、FPS表示、センサー値等の文字描画に使用する。

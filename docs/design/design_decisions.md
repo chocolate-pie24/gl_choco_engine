@@ -11068,3 +11068,38 @@ GeometryがGPU Allocation Descriptor / Draw RangeとOptional Local AABBを所有
 `glce_source_context(20261213-012302).txt` の `phong_material_pipeline` / Registry / material_types、Untextured MeshのImport / Release / Draw、Shader Material Uniform設定、Texture Pipeline / Resource / Registry / GL33 Texture転送、VAO Attribute初期化を静的調査した。Phong Material・TextureからGeometry用VBOへの直接依存は確認されなかった。Textured Meshは未実装で5種IDのWorkplanと設計上整合することを確認した。新Managerは未実装であり、Build / 実機描画 / Failure Injection / 性能・コード量改善は未確認。
 
 B-08.AでLineの局所設計、変更、Review、利用可能な描画経路の確認を行い、成立を確認してB-08.B〜Eへ展開する。実装順・停止条件は `glce_textured_mesh_workplan.md` を正本とする。既存WorkのScopeを無条件に拡張せず、Lineで設計を検証した後は新規要求のないArchitecture変更を保留し、Textured Meshに戻る。
+
+---
+
+## Decision: Line Geometry Resource Managerの実装を基準にResource LifecycleとAABB可視化の契約を具体化する
+
+**Status:** Accepted / Line実装・基本描画確認済み（他Sliceへの展開・横断整備は継続）  
+**Date:** 2026-12-14  
+**Scope:** Line Geometry / Registry / Resource Manager / Renderer Frontend / Geometry Conversion / Scene
+
+### Context
+
+先行DecisionでGeometryのGPU Range / Optional Local AABB所有、名前付きResourceの操作分離、Opaque Stateful Resource ManagerへのOwner移管を決定した。本DecisionはLine Vertical Sliceでの具体化および移行中の設計判断を記録する。先行Decisionの当時の未実装記録は履歴として残す。
+
+### Decision
+
+1. `line_geometry_resource_manager` は対応するRegistryとVBO用GPU Buffer Managerを所有する。FrontendはResource ManagerとShader / VAOを所有するRender Resourceを別々に管理する。VAO初期化時には構築済みManagerのVBOをBindしAttributeを設定する。Resource ManagerはDrawを行わず、Draw Range / Local AABBのSemantic GetterおよびVBO Bind / Unbindを提供する。内部Registry / Buffer ManagerのPointerは公開しない。
+2. LineのManager Lifecycleは `line_geometry_resource_manager_create()` / `line_geometry_resource_manager_deinitialize()` とする。Subsystem Allocator由来のObjectについて論理的DeinitializeとBacking Storageの解放を区別する。VAO・登録Geometryの解放とBuffer Managerの終了順序、BackendのLifetimeを維持する。Frontendの既存ConfigのRegistry Capacity、Line数によるVBO Capacity、最大同時Allocation数の意味を維持し、ManagerでLine数からByte Sizeへchecked arithmeticで変換する。
+3. Managerの個別Resource操作は `resource_create` / `resource_acquire` / `resource_release` / `resource_exists` に分離する。Createは完成済みVerticesを受けて新規登録し、同名登録済みならBAD_OPERATIONとする。Acquireは既存Resourceの利用権を取得し、未登録ならBAD_OPERATIONとする。Existsは名前による存在判定に成功しても利用権を取得せず、未登録は正常なfalseとして扱う。RegistryがName / ID / Reference Count / Geometryを管理し、最終ReleaseでGeometryのGPU Range等を解放する。登録成功をOwnership Commitとする。FrontendのLine Mesh Create / Acquire / Releaseおよび `renderer_frontend_line_geometry_resource_exists()` からこれらを利用する。
+4. AABBの数値表現から描画用Vertexへの変換は既存 `geometries/conversion` に置く。 `geometry_conversion_aabb_3d_to_line_vertices()` はCallerが用意した24 Vertex（12 Edge）の配列へ変換する。Managerの `import_from_aabb` は廃止し、Callerが変換して通常Resource Createを呼ぶ。既存のDebug AABBを共有する場合は変換を省略し、必ずAcquireして利用権を取得する。Existsの結果からIDを推定したりAcquireを省略したりしない。Local座標のAABBに対象MeshのTransformを適用する既存表示契約は維持する。
+5. RegistryはOperationに対応したResultを返す。Managerの成立済み内部Objectを終了する際の想定外の失敗は、複合的な内部状態の破損としてDATA_CORRUPTEDへ集約する。通常のResource取得・生成の回復可能な失敗と区別し、回復可能な失敗に対してRollback、DATA_CORRUPTED確定後はFail-stopの既存方針を維持する。
+6. Manager Validatorは自身の状態と下位ObjectのCanonical Validatorを用い、意味のある別のShallow Validatorを設ける必要がない場合は分離しない。これは今回のManagerの判断であって全Moduleの一律変更ではない。Registry Entryと特定Buffer ManagerのAllocation所属・範囲相互関係を横断検査する方針や `general_allocator_ptr_is_allocated()` の使用基準の統一、既存void Destroy / DeinitializeのResult化は独立TODO-025に残す。
+7. 現時点でVertex配列の数値はTrusted Dataとする。Pointer / Count / checked arithmetic / Upload等の既存契約は維持するが、各Vertex成分のNaN / Inf検査はPolicy未確定につき今回追加しない。これは全Geometryの有限値Policyを確定する判断ではない。
+8. GPU BufferのStatusはManagerの `line_geometry_resource_manager_vbo_status_get()` から値として取得する。診断のために内部Buffer Managerを取り出さない。FrontendのLine Status再接続と既存Line単位の表示の整合、変更した公開契約・Doxygenの更新は他Geometry移行後にまとめる。Registry全体・Resource Manager全体のStatus APIやCreate-on-miss付きAcquireの追加は今回は行わない。
+
+### Rationale / Consequences
+
+- 形状生成とGPU Resource管理を切り離し、完成済みVertex入力のCreate経路をAABB可視化にも再利用する。AABB専用Resource APIや新しいConversion階層を必要としない。
+- ExistsとAcquireを別々の操作として扱うことで、描画用Debug Boxの共有とReference Countの契約を明確にする。Existsのみでは参照先IDが得られず、利用権も成立しない。Sample Robotで発生したAABBの位置・姿勢の異常は、既存Resource分岐でAcquireするよう修正し開発者が復旧を確認した。
+- Lineを他Sliceの実装基準にする。ただしUntexturedのGeometry / Phong Materialの複合取得、Indexed Buffer、Static / Dynamic、Texture / Font固有の契約は各Sliceで設計する。Lineで採用したAPIやValidationを機械的に横展開しない。
+
+### Related Work / Verification Status
+
+`glce_source_context(20261214-001106).txt` までのSourceと開発者報告に基づく。Line Geometry / Registry / Manager / Frontend / Sceneの総合静的Reviewを行い、開発者によるBuild、STL Viewerおよび修正後のSample Robotの基本描画成功を確認した。対象Cファイルの複数Build Mode / Deep Validation設定での構文確認は実施済みだが、全モードのClean Build / Link、Failure Injection、全Scene回帰、終了時解放の実機確認は未確認。最終Reviewの局所指摘（Registry ReleaseのResult伝播、Include整理等）の反映は最終Commit後のSourceで確認する。
+
+実装順・残検証・横断整備の正本は `glce_textured_mesh_workplan.md` B-08.B〜E / V-B03とする。追加のArchitecture変更でTextured Mesh着手を遅らせない。

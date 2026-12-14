@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#include "engine/systems/renderer/resources/pipelines/materials/phong_material_pipeline.h"
+#include "engine/systems/renderer/resources/pipelines/materials/phong_material_resource_manager.h"
 
 #include <stdint.h>
 #include <stddef.h>

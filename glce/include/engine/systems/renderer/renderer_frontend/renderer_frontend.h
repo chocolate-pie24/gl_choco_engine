@@ -50,7 +50,7 @@ typedef struct {
     size_t max_point_mesh_geometry_count;       // Point Mesh Geometry Registryに登録可能な最大point_mesh_geometryの数
     size_t max_ui_mesh_geometry_count;          // UI Mesh Geometry Registryに登録可能な最大ui_mesh_geometryの数
     size_t max_texture_count;                   // Texture Registryに登録可能な最大texture数
-    size_t max_untextured_mesh_geometry_count;  // Untextured Mesh Geometry Registryに登録可能な最大untextured_mesh_geometryの数
+    size_t max_point_normal_geometry_count;  // Point Normal Geometry Registryに登録可能な最大point_normal_geometryの数
     size_t max_phong_material_count;            // Phong Material Registryに登録可能な最大phong_materialの数
     size_t max_font_count;                      // Font Registryに登録可能なfont_atlas_asset_tの数
 } renderer_registry_config_t;
@@ -81,8 +81,8 @@ typedef struct {
     size_t ui_max_allocation_count;             /**< UI Mesh VBOおよびEBOそれぞれの最大同時Allocation数 */
 
     // Untextured Mesh
-    size_t untextured_vertex_capacity;          /**< VBOに同時に保持可能なpoint_normal_vertex_tの総頂点数 */
-    size_t untextured_max_allocation_count;      /**< Untextured Mesh VBOの最大同時Allocation数 */
+    size_t point_normal_triangle_capacity;       /**< VBOに同時に保持可能な総三角形数 */
+    size_t point_normal_max_allocation_count;      /**< Untextured Mesh VBOの最大同時Allocation数 */
 
     // UI Text Mesh
     size_t static_glyph_capacity;               /**< Static VBOに同時に保持可能な総Glyph数（上限16384） */
@@ -164,13 +164,15 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_draw(renderer_front
  */
 renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_, const directional_light_t* directional_light_, const ambient_light_t* ambient_light_);
 
-renderer_frontend_result_t renderer_frontend_untextured_mesh_import(renderer_frontend_t* renderer_frontend_, const untextured_mesh_config_t* config_, const char* asset_root_path_, untextured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_point_normal_mesh_create(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, untextured_mesh_t* out_mesh_);
 
-renderer_frontend_result_t renderer_frontend_untextured_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, const phong_material_t* material_, untextured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_point_normal_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, untextured_mesh_t* out_mesh_);
+
+renderer_frontend_result_t renderer_frontend_point_normal_geometry_resource_exists(renderer_frontend_t* renderer_frontend_, const char* resource_name_, bool* out_exists_);
 
 renderer_frontend_result_t renderer_frontend_untextured_mesh_release(renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_);
 
-renderer_frontend_result_t renderer_frontend_untextured_mesh_local_aabb_get(const renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_, aabb_3d_t* out_aabb_);
+renderer_frontend_result_t renderer_frontend_point_normal_geometry_local_aabb_get(const renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_, aabb_3d_t* out_aabb_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // for Line Mesh

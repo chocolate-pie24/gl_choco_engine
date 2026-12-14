@@ -145,7 +145,7 @@ resource_pipeline_result_t point_mesh_geometry_pipeline_import_from_vertices(gpu
         ret_buffer_manager = gpu_buffer_manager_write(vbo_manager_, write_size, vertices_, &tmp_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
-            ERROR_MESSAGE("point_mesh_geometry_pipeline_import_from_vertices(%s) - Failed to import untextured mesh geometry. reason=vbo_write_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
+            ERROR_MESSAGE("point_mesh_geometry_pipeline_import_from_vertices(%s) - Failed to import point mesh geometry. reason=vbo_write_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);
             goto cleanup;
         }
         vbo_written = true;

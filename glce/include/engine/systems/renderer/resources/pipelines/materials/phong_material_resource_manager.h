@@ -3,7 +3,7 @@
 
 /** @ingroup renderer
  *
- * @file phong_material_pipeline.h
+ * @file phong_material_resource_manager.h
  * @author chocolate-pie24
  * @brief Phong MaterialのConfiguration Fileからの生成、
  *        Registry登録および利用権返却を提供する。
@@ -16,7 +16,7 @@
  * 本PipelineはResourceの生成・登録手順を調整するものであり、
  * 登録済みMaterialの状態やReference Countを直接管理しない。
  *
- * @section phong_material_pipeline_boundary_contract Module Boundary Contract
+ * @section phong_material_resource_manager_boundary_contract Module Boundary Contract
  *
  * @par Resource Ownership
  * - Configuration Fileの読み込みと解析はPhong Material Config Loaderへ委譲する。
@@ -96,8 +96,8 @@
  *   プロジェクト作成者が実装との整合性を確認・修正した。
  * - 実装コードはプロジェクト作成者が作成した。
  */
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_MATERIALS_PHONG_MATERIAL_PIPELINE_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_MATERIALS_PHONG_MATERIAL_PIPELINE_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_MATERIALS_PHONG_MATERIAL_RESOURCE_MANAGER_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_MATERIALS_PHONG_MATERIAL_RESOURCE_MANAGER_H
 
 #ifdef __cplusplus
 extern "C" {
