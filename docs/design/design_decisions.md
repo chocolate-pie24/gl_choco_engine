@@ -11103,3 +11103,94 @@ B-08.AでLineの局所設計、変更、Review、利用可能な描画経路の�
 `glce_source_context(20261214-001106).txt` までのSourceと開発者報告に基づく。Line Geometry / Registry / Manager / Frontend / Sceneの総合静的Reviewを行い、開発者によるBuild、STL Viewerおよび修正後のSample Robotの基本描画成功を確認した。対象Cファイルの複数Build Mode / Deep Validation設定での構文確認は実施済みだが、全モードのClean Build / Link、Failure Injection、全Scene回帰、終了時解放の実機確認は未確認。最終Reviewの局所指摘（Registry ReleaseのResult伝播、Include整理等）の反映は最終Commit後のSourceで確認する。
 
 実装順・残検証・横断整備の正本は `glce_textured_mesh_workplan.md` B-08.B〜E / V-B03とする。追加のArchitecture変更でTextured Mesh着手を遅らせない。
+
+
+---
+
+## Decision: Untextured Geometryの名称をVertex構成に基づくPoint Normal Geometryへ変更する
+
+**Status:** Accepted / Geometry Vertical Sliceの名称変更・基盤移行実装済み（Scene / Material接続は未完了）  
+**Date:** 2026-12-15  
+**Scope:** TODO-003 B-08.B / Geometry / Registry / Resource Manager / FrontendのGeometry関連API
+
+### Context / Decision
+
+Lineで採用したGeometry、Registry、Stateful Resource Managerの責務分離をUntextured Mesh側へ展開する際、Geometry自体の名称としてUntexturedを用いる妥当性を再評価した。UntexturedはTextureを使用しない描画・Mesh構成を表す側面が強く、Geometry自身のVertex構成や保持する形状Dataの意味を直接表していない。
+
+- 位置と法線を持つ `point_normal_vertex_t` の非Indexed Triangle Geometryを `point_normal_geometry` とする。RegistryとManagerも `point_normal_geometry_registry` / `point_normal_geometry_resource_manager` とし、対応する型、File、API、呼び出し箇所を整合する。
+- GeometryはGPU Rangeと生成要求に応じたOptional Local AABBを所有し、CPU Vertex Arrayを永続保持しない。RegistryのName / ID / Reference Count / Geometry所有、ManagerのRegistry / VBO Manager所有、Frontendの描画統括は先行Decisionに従う。
+- Geometryの命名はそのSemanticを表し、Mesh / Material / Shader / 描画の名称とは区別する。既存の `untextured_mesh_t` やShader等を一律に改称する判断ではない。他のGeometryの全面的な命名再編は個別の必要性に応じて検討する。
+
+### Rationale / Consequences
+
+GeometryのIdentityを現在の描画用途に固定しないため、位置・法線という実際のVertex構成に基づく名称を選ぶ。責務やVertex Formatの異なる将来のGeometryを区別しやすくする。先行Decisionで保留した全面的名称再編を開始するものではなく、Point Normal Geometryへの局所改称を確定する。
+
+### Related Work / Verification Status
+
+`glce_source_context(20261214-070321).txt` および `glce_source_context(20261215-001637).txt` でGeometry / Registry / Manager / Frontend関連の移行を確認した。Geometry関連のFrontend基盤まで実装されているが、Scene接続・Phong Material移行・次DecisionのFile Importは未完了。全Build ModeのClean Build / Link、GPU描画、Scene回帰、最終Commit / Mergeはここでは完了認定しない。
+
+---
+
+## Decision: GeometryのFile LoadingをRenderer Frontendへ配置し、新規Resource登録をImportと呼ぶ
+
+**Status:** Accepted / Point Normal Geometryの既存Resource Create実装あり、名称変更・Frontend Import / File Loadingは未実装  
+**Date:** 2026-12-15  
+**Scope:** TODO-003 B-08.B / Geometry Resource Manager / Renderer Frontend / Resource Acquisition
+
+### Context
+
+2026-12-13のDecisionでFile Loadと完成済みDataのCreate、既存ResourceのAcquire、Releaseを分離した。しかし、File読込の有無は登録するGeometryの種類やRegistryによるLifetime管理とは別の責務であり、File Loadingを個別Resource Managerに含めるとLoaderの有無によってInterfaceが異なる。
+
+### Decision
+
+1. GeometryのFile LoadingはRenderer Frontend側のImport処理で統括する。LoaderはFile Formatの読み込み・解析とCPU Vertex / Index Dataの生成を担当する。Geometry Resource ManagerはLoaderやImport Configに依存せず、完成済みCPU Dataを受けて新規Geometryの生成・GPU Upload・Registry登録を統括する。
+2. 管理対象のResourceを新規生成・登録する操作は `resource_create` から `resource_import` へ整理する。Frontend側も名前付きGeometryの取得入口をImportとし、入力方式の分岐は次DecisionのConfigで表現する。Object自身の生成・破棄はCreate / Destroy（Storage契約に応じたDeinitialize）、Registryへの登録はRegister、Fileの読み込みはLoad、既存利用権はAcquire、利用権返却はRelease、存在判定はExistsとして区別する。
+3. File由来のFrontend Importは同一Resource Nameが同一Assetを指す契約の下、未登録ならLoad・新規Import、登録済みなら既存Resourceの要求適合を確認してAcquireする。再読込しない。必要なLocal AABBを持たない既存Geometryには後付け生成やReference Count増加を行わずBAD_OPERATIONとする。具体的な既存Bounds確認のAPI／実装経路は接続時に決める。
+4. 完成済みVertex / Index由来のImportは新規登録のみ。同名登録済みならBAD_OPERATIONとし、既存Data、Reference Count、Outputを変更しない。ManagerのImportは新規登録のみであり、File由来の既存Resource再利用はFrontend側で明示的に分岐する。Exists自体は利用権を取得しない。
+5. File Loaderの出力CPU Dataは一時Resourceであり、正常なUpload / Register後にFrontend Import処理のOwnerが解放する。回復可能な途中失敗時はOwnershipに従ってRollbackし、DATA_CORRUPTED確定後のFail-stopは維持する。SceneからのLocal Bounds生成要求、FrontendのMesh Assembly / Draw / Rollback責務も維持する。
+
+### Rationale / Considered Alternatives
+
+File LoadをManagerへ組み込む方式では、ResourceのLifetime管理にFile取得方法の差が入り込む。完成済みCPU DataをManagerの入口に揃えることで、Fileを伴わないGeometryにも同じ操作契約を適用しやすくし、Loaderに依存する必要がなくなる。Createの語はObjectの構築には自然だが、名前付きResourceを管理系へ取り込み登録する意図はImportの方が明確である。
+
+FrontendでFileとVertexの取得入口を別々に公開する方式ではなく、型付きConfigで入力方式を表現し一つのImport入口へ集約する。これは2026-12-13のLoad / Createの**外部API名称と責務配置**を更新する判断であり、File共有、Data由来の重複拒否、Acquire / Releaseの契約を変更しない。
+
+### Consequences / Verification Status
+
+Point Normal Geometryを最初の適用対象とする。既存LineのCreate系APIは実装済みの履歴・現状として維持し、他Geometryへの展開・既存名称の整合はB-08内で進める。Material / Texture / Fontおよび非Registry経路の具体的なImport Interfaceを一律に確定するものではない。
+
+最新SnapshotではPoint Normal Geometry Managerの `resource_create` と対応Frontend Create / Acquireは実装されている。新名称・File Loading・FrontendのConfigによる分岐・Scene接続は次工程とする。詳細な実施順と検証は `glce_textured_mesh_workplan.md` B-08を正本とする。
+
+---
+
+## Decision: GeometryごとのResource Import Configを独立Moduleとし、Frontend Importの入力経路を統一する
+
+**Status:** Accepted / Point Normal Geometry Import Config実装・局所Review完了、Frontendへの接続は未実装  
+**Date:** 2026-12-15  
+**Scope:** TODO-003 B-08.B / Resource Pipeline / Import Config / ApplicationからのHeader境界
+
+### Context / Decision
+
+File由来と完成済みVertex由来の入力では必要なDataが異なる一方、いずれもGeometry Resourceを取り込むというFrontend Operationは共通である。取得方法ごとにFrontend APIを増やさず、入力方式をConfigに集約する。
+
+- Config型はGeometryごとに設ける。汎用の `void*` Payloadや全Geometry共通の可変型Configを採用しない。Point Normal Geometryでは `point_normal_geometry_import_config_t` を使用する。
+- ConfigはRenderer Frontend内の一時的なhelperではなく、`resources/pipelines/import_configs` の独立Moduleとする。公開Headerは `glce/include/engine/systems/renderer/resources/pipelines/import_configs/`、実装とInternal Headerは対応する `glce/engine/` 以下に配置する。共通Resultと入力方式のenumは `pipelines/core/resource_pipeline_types.h` の `resource_pipeline_result_t` / `resource_import_source_t` を使用する。
+- Application向けHeaderはConfigの前方宣言とConstructor / Destroy / Validatorを公開する。構造体定義は `point_normal_geometry_import_config_internal.h` に置く。Engine内部ではFrontendが内部表現を直接参照できるようにし、Config fieldを取得するためだけのGetterを追加しない。Applicationからは内部表現を隠蔽する。Configの構築・破棄はConfig Moduleの責務とする。
+- APIは `point_normal_geometry_import_config_create_for_file_import()` / `point_normal_geometry_import_config_create_for_vertex_import()` / `point_normal_geometry_import_config_destroy()` / `point_normal_geometry_import_config_is_valid()` とする。Constructorは完成したConfigのみをOutputへCommitする。
+- 内部表現は `RESOURCE_IMPORT_SOURCE_FILE` / `RESOURCE_IMPORT_SOURCE_VERTICES` をtagとするTagged Union。本体にResource NameとLocal AABB生成要求を持ち、File側は完成済みFull Path、Vertex側は頂点配列へのconst pointerとCountを持つ。Frontend ImportはConfigのtagで処理を切り分ける。
+
+### Ownership / Lifetime
+
+- Config本体はGeneral Allocatorで確保され、生成したCallerが所有しDestroyする。Frontend ImportはConfigを借用し、消費・所有権移転するOperationとしない。
+- Resource NameおよびFile Full PathはConfigが所有する `choco_string_t` の独立したコピーとする。File Constructorは `fs_path_create()` でPath ComponentからFull Pathを構築し、その文字列をConfigにコピーした後、一時FS Pathを解放する。Fileの読み込み自体はConstructorの責務ではない。
+- Vertex配列はCallerからのborrowとし、Configはコピー・解放しない。CallerはConfigのLifetime中、必要なVertex配列のLifetimeを維持する。Countと生成Optionは値として保持する。
+- ConfigのCanonical Validatorは自身のAllocation Validity、tagとactive member、Owned Childの存在・関係およびChild Validatorへの委譲、Borrowed Vertexのpointer / countの構造条件を扱う。Choco String自身のAllocation Validityは将来 `choco_string_is_valid()` 内へ移すため親でAllocator queryを追加しない（TODO-025 V2）。
+- Resource Nameとして空文字列を許容するか否かはRegistry側のSemantic ResponsibilityとしConfigでは重複検査しない。Triangle Topology、Upload Size等のGeometry固有条件もGeometry側へ委譲する。成功済みの `fs_path_create()` のContractを後続のFull Path取得で信頼し、同じ成立条件を再認証するための追加チェックは行わない。既存Validation Policyを適用する局所判断であり、一般のError Handlingを省略する規則ではない。
+
+### Rationale / Consequences
+
+型付きConfigとtagによって入力方式ごとのData構造を明確にし、Frontendの公開Import入口を単純化できる。内部表現をEngine内部で共有できるためGetter群が不要となり、ApplicationはConfig lifecycle APIだけに依存できる。File PathとNameはCallerの一時文字列に依存せず保持し、Vertex配列は大きなDataを無用に複製しない。Resource ManagerはConfigを認識せず、完成済みDataのみを受け取る責務を維持する。
+
+### Related Work / Verification Status
+
+`glce_source_context(20261215-001637).txt` と修正版 `貼り付けたテキスト（1）(20261215-003502).txt` を照合した。File Constructorの回復可能な失敗時に一時FS Pathが残る問題を修正し、Canonical Validatorに自身のAllocation Validity、Owned ChildのValidatorとAlias検査を追加した。抽出した対象Moduleと依存ModuleをGCCでDEBUG / RELEASE / TESTについてコンパイル・リンクし、両Constructorの正常生成・破棄、Nameコピー、Vertex borrow、不正拡張子およびName生成時にNO_MEMORYを返すFailure Injectionを確認した。修正後はこの失敗経路でGeneral Allocatorの未解放Sizeが0であることを確認済み。全Failure Path・全体Clean Build / Link・GPU描画・Scene回帰は未確認。Frontend ImportのConfig消費経路とFile Loadingは次工程とする。

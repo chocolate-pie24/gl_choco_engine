@@ -16,6 +16,7 @@ extern "C" {
 #include "engine/containers/choco_string.h"
 
 #include "engine/io_utils/fs_stream.h"
+#include "engine/io_utils/fs_path.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
@@ -57,6 +58,8 @@ resource_pipeline_result_t resource_pipeline_result_convert_font(font_result_t r
 resource_pipeline_result_t resource_pipeline_result_convert_aabb_3d(aabb_3d_result_t result_);
 
 resource_pipeline_result_t resource_pipeline_result_convert_subsystem_allocator(subsystem_allocator_result_t result_);
+
+resource_pipeline_result_t resource_pipeline_result_convert_fs_path(fs_path_result_t result_);
 
 #ifdef __cplusplus
 }

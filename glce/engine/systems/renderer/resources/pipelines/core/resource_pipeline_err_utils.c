@@ -10,6 +10,11 @@
 
 #include "engine/core/geometry_primitive/aabb_3d.h"
 
+#include "engine/containers/choco_string.h"
+
+#include "engine/io_utils/fs_stream.h"
+#include "engine/io_utils/fs_path.h"
+
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
@@ -371,6 +376,31 @@ resource_pipeline_result_t resource_pipeline_result_convert_subsystem_allocator(
     case SUBSYSTEM_ALLOCATOR_LIMIT_EXCEEDED:
         return RESOURCE_PIPELINE_LIMIT_EXCEEDED;
     case SUBSYSTEM_ALLOCATOR_UNDEFINED_ERROR:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    default:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    }
+}
+
+resource_pipeline_result_t resource_pipeline_result_convert_fs_path(fs_path_result_t result_) {
+    switch(result_) {
+    case FS_PATH_SUCCESS:
+        return RESOURCE_PIPELINE_SUCCESS;
+    case FS_PATH_INVALID_ARGUMENT:
+        return RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    case FS_PATH_BAD_OPERATION:
+        return RESOURCE_PIPELINE_BAD_OPERATION;
+    case FS_PATH_DATA_CORRUPTED:
+        return RESOURCE_PIPELINE_DATA_CORRUPTED;
+    case FS_PATH_NO_MEMORY:
+        return RESOURCE_PIPELINE_NO_MEMORY;
+    case FS_PATH_LIMIT_EXCEEDED:
+        return RESOURCE_PIPELINE_LIMIT_EXCEEDED;
+    case FS_PATH_OVERFLOW:
+        return RESOURCE_PIPELINE_OVERFLOW;
+    case FS_PATH_RUNTIME_ERROR:
+        return RESOURCE_PIPELINE_RUNTIME_ERROR;
+    case FS_PATH_UNDEFINED_ERROR:
         return RESOURCE_PIPELINE_UNDEFINED_ERROR;
     default:
         return RESOURCE_PIPELINE_UNDEFINED_ERROR;
