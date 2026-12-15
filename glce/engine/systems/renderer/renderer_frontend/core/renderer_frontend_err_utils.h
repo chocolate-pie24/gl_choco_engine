@@ -17,6 +17,7 @@ extern "C" {
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
+#include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/textures/texture_resource.h"
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
@@ -39,6 +40,7 @@ renderer_frontend_result_t renderer_frontend_result_convert_shader(shader_result
 renderer_frontend_result_t renderer_frontend_result_convert_geometry(geometry_result_t result_);
 renderer_frontend_result_t renderer_frontend_result_convert_render_packet(render_packet_result_t result_);
 renderer_frontend_result_t renderer_frontend_result_convert_texture(texture_result_t result_);
+renderer_frontend_result_t renderer_frontend_result_convert_loader(loader_result_t result_);
 
 #ifdef __cplusplus
 }

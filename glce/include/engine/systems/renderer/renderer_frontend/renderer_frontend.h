@@ -45,6 +45,8 @@ typedef struct phong_material phong_material_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
 
+typedef struct point_normal_geometry_import_config point_normal_geometry_import_config_t;
+
 typedef struct {
     size_t max_line_geometry_count;        // Line Geometry Registryに登録可能な最大line_geometryの数
     size_t max_point_mesh_geometry_count;       // Point Mesh Geometry Registryに登録可能な最大point_mesh_geometryの数
@@ -164,9 +166,9 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_draw(renderer_front
  */
 renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_, const directional_light_t* directional_light_, const ambient_light_t* ambient_light_);
 
-renderer_frontend_result_t renderer_frontend_point_normal_mesh_create(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, untextured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_untextured_mesh_import(renderer_frontend_t* renderer_frontend_,  const point_normal_geometry_import_config_t* import_config_, untextured_mesh_t* out_mesh_);
 
-renderer_frontend_result_t renderer_frontend_point_normal_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, untextured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_untextured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, untextured_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_point_normal_geometry_resource_exists(renderer_frontend_t* renderer_frontend_, const char* resource_name_, bool* out_exists_);
 
