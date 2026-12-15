@@ -25,7 +25,8 @@ typedef enum {
 
 typedef enum {
     RESOURCE_IMPORT_SOURCE_FILE,
-    RESOURCE_IMPORT_SOURCE_VERTICES
+    RESOURCE_IMPORT_SOURCE_VERTICES,
+    RESOURCE_IMPORT_SOURCE_MATERIAL,
 } resource_import_source_t;
 
 #ifdef __cplusplus

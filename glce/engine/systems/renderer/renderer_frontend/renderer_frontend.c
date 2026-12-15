@@ -102,7 +102,6 @@ typedef struct {
 
     // Other Registries
     texture_registry_t* texture_registry;
-    phong_material_registry_t* phong_material_registry;
     font_registry_t* font_registry;
 } resource_registries_t;
 
@@ -266,6 +265,7 @@ struct renderer_frontend {
 
     line_geometry_resource_manager_t* line_geometry_resource_manager;
     point_normal_geometry_resource_manager_t* point_normal_geometry_resource_manager;
+    phong_material_registry_t* phong_material_registry;
 
     line_mesh_render_resource_t* line_mesh_render_resource;
     point_mesh_render_resource_t* point_mesh_render_resource;
@@ -332,6 +332,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
 
     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     subsystem_allocator_rollback_point_t rollback_point = { 0 };
     renderer_frontend_t* tmp_renderer_frontend = NULL;
@@ -347,6 +348,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
 
     line_geometry_resource_manager_t* tmp_line_geometry_resource_manager = NULL;
     point_normal_geometry_resource_manager_t* tmp_point_normal_geometry_resource_manager = NULL;
+    phong_material_registry_t* tmp_phong_material_registry = NULL;
 
     bool rollback_point_created = false;
 
@@ -384,6 +386,13 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
     ret = resource_managers_create(tmp_renderer_backend, allocator_, config_, &tmp_line_geometry_resource_manager, &tmp_point_normal_geometry_resource_manager);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_frontend_create(%s) - resource_managers_create failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_resource_registry = phong_material_registry_create(config_->registry_config.max_phong_material_count, allocator_, &tmp_phong_material_registry);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("renderer_frontend_create(%s) - phong_material_registry_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -439,6 +448,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
     tmp_renderer_frontend->gpu_buffer_managers = tmp_gpu_buffer_managers;
     tmp_renderer_frontend->line_geometry_resource_manager = tmp_line_geometry_resource_manager;
     tmp_renderer_frontend->point_normal_geometry_resource_manager = tmp_point_normal_geometry_resource_manager;
+    tmp_renderer_frontend->phong_material_registry = tmp_phong_material_registry;
 
     tmp_renderer_backend = NULL;
     tmp_line_mesh_render_resource = NULL;
@@ -450,6 +460,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
     tmp_gpu_buffer_managers = NULL;
     tmp_line_geometry_resource_manager = NULL;
     tmp_point_normal_geometry_resource_manager = NULL;
+    tmp_phong_material_registry = NULL;
 
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
     if(!renderer_frontend_is_valid(tmp_renderer_frontend)) {
@@ -487,6 +498,9 @@ cleanup:
     }
     if(NULL != tmp_gpu_buffer_managers) {
         gpu_buffer_managers_deinitialize(tmp_gpu_buffer_managers);
+    }
+    if(NULL != tmp_phong_material_registry) {
+        phong_material_registry_deinitialize(tmp_phong_material_registry);
     }
     if(NULL != tmp_point_normal_geometry_resource_manager) {
         if(RESOURCE_PIPELINE_SUCCESS != point_normal_geometry_resource_manager_deinitialize(tmp_point_normal_geometry_resource_manager)) {
@@ -546,6 +560,9 @@ void renderer_frontend_deinitialize(renderer_frontend_t* renderer_frontend_) {
     }
     if(NULL != renderer_frontend_->gpu_buffer_managers) {
         gpu_buffer_managers_deinitialize(renderer_frontend_->gpu_buffer_managers);
+    }
+    if(NULL != renderer_frontend_->phong_material_registry) {
+        phong_material_registry_deinitialize(renderer_frontend_->phong_material_registry);
     }
     if(RENDERER_FRONTEND_SUCCESS != resource_managers_deinitialize(renderer_frontend_)) {
         ERROR_MESSAGE("renderer_frontend_deinitialize(%s) - resource_managers_deinitialize failed.", renderer_frontend_result_to_str(RENDERER_FRONTEND_DATA_CORRUPTED));
@@ -769,7 +786,7 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_draw(renderer_front
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    material = phong_material_registry_material_get(renderer_frontend_->resource_registries->phong_material_registry, mesh_->material_id);
+    material = phong_material_registry_material_get(renderer_frontend_->phong_material_registry, mesh_->material_id);
     if(NULL == material) {
         ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
         ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - phong_material_registry_material_get failed.", renderer_frontend_result_to_str(ret));
@@ -2306,6 +2323,9 @@ bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_) {
     if(!point_normal_geometry_resource_manager_is_valid(renderer_frontend_->point_normal_geometry_resource_manager)) {
         return false;
     }
+    if(!phong_material_registry_is_valid(renderer_frontend_->phong_material_registry)) {
+        return false;
+    }
 
     if(!gpu_buffer_managers_is_valid(renderer_frontend_->gpu_buffer_managers)) {
         return false;
@@ -2479,7 +2499,6 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
     ui_mesh_geometry_registry_t* tmp_ui_mesh_geometry_registry = NULL;
 
     texture_registry_t* tmp_texture_registry = NULL;
-    phong_material_registry_t* tmp_phong_material_registry = NULL;
     font_registry_t* tmp_font_registry = NULL;
 
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -2515,13 +2534,6 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
         goto cleanup;
     }
 
-    ret_resource_registry = phong_material_registry_create(config_->max_phong_material_count, allocator_, &tmp_phong_material_registry);
-    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("resource_registries_create(%s) - phong_material_registry_create failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
     ret_resource_registry = font_registry_create(config_->max_font_count, allocator_, &tmp_font_registry);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
@@ -2532,7 +2544,6 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
     tmp_registries->point_mesh_geometry_registry = tmp_point_mesh_geometry_registry;
     tmp_registries->ui_mesh_geometry_registry = tmp_ui_mesh_geometry_registry;
     tmp_registries->texture_registry = tmp_texture_registry;
-    tmp_registries->phong_material_registry = tmp_phong_material_registry;
     tmp_registries->font_registry = tmp_font_registry;
 
     *out_registries_ = tmp_registries;
@@ -2540,7 +2551,6 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
     tmp_point_mesh_geometry_registry = NULL;
     tmp_ui_mesh_geometry_registry = NULL;
     tmp_texture_registry = NULL;
-    tmp_phong_material_registry = NULL;
     tmp_font_registry = NULL;
 
     ret = RENDERER_FRONTEND_SUCCESS;
@@ -2564,7 +2574,6 @@ static void resource_registries_deinitialize(renderer_frontend_t* renderer_front
         renderer_frontend_->gpu_buffer_managers->ui_mesh_ebo_manager);
 
     texture_registry_deinitialize(renderer_frontend_->resource_registries->texture_registry);
-    phong_material_registry_deinitialize(renderer_frontend_->resource_registries->phong_material_registry);
     font_registry_deinitialize(renderer_frontend_->resource_registries->font_registry);
 }
 
@@ -4078,9 +4087,6 @@ static bool resource_registries_is_valid(const resource_registries_t* registry_)
         return false;
     }
     if(!texture_registry_is_valid(registry_->texture_registry)) {
-        return false;
-    }
-    if(!phong_material_registry_is_valid(registry_->phong_material_registry)) {
         return false;
     }
     if(!font_registry_is_valid(registry_->font_registry)) {

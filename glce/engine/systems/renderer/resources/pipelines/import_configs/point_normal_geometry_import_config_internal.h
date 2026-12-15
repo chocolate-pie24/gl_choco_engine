@@ -15,7 +15,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
-#include "engine/containers/choco_string.h"
+typedef struct choco_string choco_string_t;
 
 typedef struct point_normal_geometry_import_config {
     resource_import_source_t source_type;

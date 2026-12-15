@@ -212,9 +212,9 @@ typedef struct phong_material phong_material_t;
  *       out_material_id_に登録IDが格納される。
  * @post 入力文字列のownershipは移転しない。
  */
-resource_pipeline_result_t phong_material_pipeline_import_from_file(phong_material_registry_t* material_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_material_id_);
+// resource_pipeline_result_t phong_material_pipeline_import_from_file(phong_material_registry_t* material_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_material_id_);
 
-resource_pipeline_result_t phong_material_pipeline_import_from_material(phong_material_registry_t* material_registry_, const char* resource_name_, const phong_material_t* material_, uint16_t* out_material_id_);
+// resource_pipeline_result_t phong_material_pipeline_import_from_material(phong_material_registry_t* material_registry_, const char* resource_name_, const phong_material_t* material_, uint16_t* out_material_id_);
 
 /**
  * @brief Phong Materialの利用権を1つ返却する。
@@ -265,7 +265,7 @@ resource_pipeline_result_t phong_material_pipeline_import_from_material(phong_ma
  * @post 返却前のReference Countが1の場合、
  *       対象EntryはEmpty Stateとなり、Resource Nameは解放済みとなる。
  */
-resource_pipeline_result_t phong_material_pipeline_release(phong_material_registry_t* material_registry_, uint16_t material_id_);
+// resource_pipeline_result_t phong_material_pipeline_release(phong_material_registry_t* material_registry_, uint16_t material_id_);
 
 #ifdef __cplusplus
 }

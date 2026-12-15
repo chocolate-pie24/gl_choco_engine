@@ -80,6 +80,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
+typedef struct phong_material_resource_manager phong_material_resource_manager_t;
 typedef struct phong_material_registry phong_material_registry_t;
 
 typedef struct subsystem_allocator subsystem_allocator_t;
