@@ -68,6 +68,8 @@
 #include "engine/systems/renderer/resources/registries/texture/texture_registry.h"
 #include "engine/systems/renderer/resources/registries/materials/phong_material_registry.h"
 
+#include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
+#include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config_internal.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config_internal.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
@@ -294,6 +296,7 @@ static void gpu_buffer_managers_deinitialize(gpu_buffer_managers_t* buffer_manag
 static renderer_frontend_result_t line_mesh_render_resource_create(subsystem_allocator_t* allocator_, line_geometry_resource_manager_t* resource_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, line_mesh_render_resource_t** out_render_resource_);
 static void line_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, line_mesh_render_resource_t* render_resource_);
 static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, line_geometry_resource_manager_t* resource_manager_);
+static renderer_frontend_result_t line_geometry_import_or_acquire(line_geometry_resource_manager_t* resource_manager_, const line_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_);
 
 static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_allocator_t* allocator_, gpu_buffer_manager_t* static_vbo_manager_, linear_gpu_buffer_manager_t* dynamic_vbo_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, point_mesh_render_resource_t** out_render_resource_);
 static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, point_mesh_render_resource_t* render_resource_);
@@ -1348,6 +1351,29 @@ cleanup:
     return ret;
 }
 
+renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    line_mesh_t tmp_mesh = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(geometry_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    ret = line_geometry_import_or_acquire(renderer_frontend_->line_geometry_resource_manager, geometry_config_, &tmp_mesh.geometry_id);
+    if(RENDERER_FRONTEND_SUCCESS != ret) {
+        ERROR_MESSAGE("renderer_frontend_line_mesh_import(%s) - line_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_mesh_ = tmp_mesh;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 renderer_frontend_result_t renderer_frontend_line_mesh_create(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, line_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
@@ -1360,10 +1386,10 @@ renderer_frontend_result_t renderer_frontend_line_mesh_create(renderer_frontend_
     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = line_geometry_resource_manager_resource_create(renderer_frontend_->line_geometry_resource_manager, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
+    ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_create(%s) - line_geometry_resource_manager_resource_create failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_create(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -3189,6 +3215,62 @@ cleanup:
             return ret;
         }
     }
+    return ret;
+}
+
+static renderer_frontend_result_t line_geometry_import_or_acquire(line_geometry_resource_manager_t* resource_manager_, const line_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    uint16_t tmp_id = 0;
+
+    bool exists = false;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(import_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!line_geometry_import_config_is_valid(import_config_)) {
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("line_geometry_import_or_acquire(%s) - Provided import_config_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+#endif
+
+    ret_resource_pipeline = line_geometry_resource_manager_resource_exists(resource_manager_, choco_string_c_str(import_config_->resource_name), &exists);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("line_geometry_import_or_acquire(%s) - line_geometry_resource_manager_resource_exists failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(exists) {
+        ret_resource_pipeline = line_geometry_resource_manager_resource_acquire(resource_manager_, choco_string_c_str(import_config_->resource_name), &tmp_id);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("line_geometry_import_or_acquire(%s) - line_geometry_resource_manager_resource_acquire failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    } else {
+        if(RESOURCE_IMPORT_SOURCE_VERTICES == import_config_->source_type) {
+            ret_resource_pipeline = line_geometry_resource_manager_resource_import(resource_manager_, choco_string_c_str(import_config_->resource_name), import_config_->source.vertices.vertices, import_config_->source.vertices.vertex_count, import_config_->create_aabb, &tmp_id);
+            if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+                ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+                ERROR_MESSAGE("line_geometry_import_or_acquire(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
+                goto cleanup;
+            }
+        } else {
+            ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+            ERROR_MESSAGE("line_geometry_import_or_acquire(%s) - Provided import source type is not valid.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    }
+
+    *out_geometry_id_ = tmp_id;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
     return ret;
 }
 

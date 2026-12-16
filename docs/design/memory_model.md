@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-12
+最終更新: 2026-12-16
 
 ## 1. Purpose
 
@@ -533,7 +533,38 @@ Managerは対応するGPU AllocatorとRenderer Backend GPU Bufferを所有する
 
 Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
 
-現行Renderer FrontendはBackend Context、Resource Registries（`resource_registries_t`）、GPU Buffer Managers（`gpu_buffer_managers_t`）、各Render Resourceを直接所有する。Render Resourceの所有対象はShader ProgramとVAOに限定する。RegistryとManagerはRender Resourceから独立したlifetime管理対象である。
+現行Renderer FrontendはBackend Context、Line Geometry / Point Normal Geometry Resource Manager、Phong Material Registry、未移行SliceのResource Registries（`resource_registries_t`）およびGPU Buffer Managers（`gpu_buffer_managers_t`）、各Render Resourceを所有する。Render Resourceの所有対象はShader ProgramとVAOに限定する。Registry / ManagerはRender Resourceから独立したlifetime管理対象である。2026-12-16時点の構成は以下の通り。
+
+```text
+Renderer Frontend
+    ├─ Backend Context
+    ├─ Line Geometry Resource Manager
+    │    ├─ Line Geometry Registry
+    │    │    └─ Entry → Line Geometry (VBO Range / Optional Local AABB)
+    │    └─ GPU Buffer Manager (Line VBO)
+    ├─ Point Normal Geometry Resource Manager
+    │    ├─ Point Normal Geometry Registry
+    │    │    └─ Entry → Point Normal Geometry (VBO Range / Optional Local AABB)
+    │    └─ GPU Buffer Manager (Point Normal VBO)
+    ├─ Phong Material Registry (直接所有)
+    │    └─ Entry → Material Value
+    ├─ Resource Registries (未移行Slice)
+    │    ├─ Point Mesh Geometry Registry
+    │    ├─ UI Mesh Geometry Registry
+    │    ├─ Texture Registry
+    │    └─ Font Registry
+    ├─ GPU Buffer Managers (未移行Slice)
+    │    ├─ Static Point VBO / Dynamic Point VBO
+    │    ├─ UI Mesh VBO / EBO
+    │    └─ Static / Dynamic UI Text VBO / Shared EBO
+    └─ 各Render Resource → Shader Program / VAO
+```
+
+移行済みのLine / Point Normal Geometryは、Geometry Resource Managerが対応RegistryとVBO Managerを直接所有する。RegistryがResource Name、Reference Count、Geometry Objectを所有・管理し、Geometry ObjectがVBO Rangeと生成要求に応じたOptional Local AABBを管理する。CPU Vertex Arrayは永続所有しない。GPU Buffer Object / Range AllocatorはVBO Managerの所有対象であり、GeometryがBuffer Objectを所有するわけではない。Geometryの最終Release時にはRegistryを通じて対応ManagerのRangeを解放し、Geometry Objectおよび所有するOptional Boundsを破棄する。Registry終了はVBO Managerのlifetime内に行う。
+
+Point Normal GeometryのFILE ImportではFrontendがLoader出力のCPU Vertex Dataを一時所有し、完成済みDataをManagerに渡す。VERTICES ImportではCallerが保持する配列を借用する。Import ConfigはCallerが所有し、Resource Name / File Pathのコピーを保持するが、借用Vertex Arrayを解放しない。Phong Material Import ConfigはMaterial Valueをコピーして保持する。成功した登録ではRegistryがそれぞれのResourceを独立して所有する。Mesh ValueはGeometry ID / Material IDを保持し、各Resourceの利用権をCallerが管理する。Mesh自身のRegistryやBacking Storageの所有を追加しない。登録済みResourceは名前によりAcquireし、回復可能な部分取得失敗では今回取得した利用権だけを返却する。DATA_CORRUPTED確定後は通常Cleanupを行わない。
+
+以下のUI Mesh / UI Text Meshの説明は現在も成立している未移行Sliceの構成を示す。
 
 現行UI MeshではVBO用・EBO用GPU Buffer ManagerとGeometry RegistryをFrontendがそれぞれの集約構造を通じて所有する。VBOとEBOのStorageおよびRange管理のownerはそれぞれのManagerである。Geometry Registryは登録されたCPU Geometryと、そのGeometryに対応するVBO / EBOの両Allocation DescriptorおよびDraw Rangeを保持し、Geometryの利用上のlifetimeをReference Countで管理する。
 
@@ -581,13 +612,13 @@ Static MeshのAllocation DescriptorとDraw RangeはMesh Valueにあり、Scene�
 
 ### 12.3 Renderer FrontendのResource LifetimeとConfig
 
-Frontendの生成順序はBackend Context、GPU Buffer Managers、Render Resources、Resource Registriesとし、終了時は逆順とする。Geometry Registryの終了処理は対応するManagerを利用してRangeを解放するため、Managerのlifetime内で行う。VAOも対応するBuffer Objectの破棄前に終了する。ManagerがborrowするBackend ContextはManagerの終了まで生存させる。
+Frontendの生成順序はBackend Context → Line / Point Normal Geometry Resource Managers → Phong Material Registry → 未移行SliceのGPU Buffer Managers → Render Resources → 未移行SliceのResource Registriesとする。終了時は逆側の依存順序を維持する（未移行Registry → Render Resource → 未移行GPU Buffer Manager → Phong Material Registry → Geometry Resource Managers → Backend）。同階層内の独立Objectの終了順は厳密な逆順を要求するものではない。各Geometry Resource Managerは内部Registryを終了してから対応VBO Managerを破棄する。Geometry Registryの終了処理は対応するManagerを利用してRangeを解放するため、Managerのlifetime内に行う。VAOも対応するBuffer Objectの破棄前に終了する。ManagerがborrowするBackend ContextはManagerの終了まで生存させる。
 
-Registry生成時のCPU-side subsystem allocationは上位のSubsystem Allocator Rollbackで処理する。一方、GPU Buffer Manager生成途中のRecoverable Failureでは、生成済みManagerを共通のDeinitialize処理で終了する。Subsystem AllocatorのRollbackだけでは独立したGPU ResourceやManager内部のResourceは解放されない。生成完了後の上位処理の失敗はFrontendのRollbackで処理する。DATA_CORRUPTED確定後は通常のRollbackを行わない。
+Registry / Geometry Resource Manager生成時のCPU-side subsystem allocationは適切なSubsystem Allocator Rollbackで処理する。一方、GPU Buffer ManagerおよびResource Manager生成途中のRecoverable Failureでは、生成済みの独立Resourceを各OwnerのDestroy / Deinitialize契約に従って終了する。Subsystem AllocatorのRollbackだけでは独立したGPU ResourceやManager内部のResourceは解放されない。生成完了後の上位処理の失敗はFrontendのRollbackで処理する。DATA_CORRUPTED確定後は通常のRollbackを行わない。
 
 Application向け`renderer_frontend_config_t`は`renderer_registry_config_t`と`renderer_gpu_buffer_config_t`から構成する。GPU Buffer ConfigではLine、Point、UI Quad、Untextured Vertex、Glyph等の論理Capacityと、通常Managerの最大個別Allocation数を明示する。Frontendは要素Layoutに基づきByte Sizeをoverflow検査付きで算出し、AlignmentとBuffer Usageを内部Manager Configに設定する。UI TextのShared EBOはStatic / Dynamic Glyph Capacityの大きい方に対応するIndex容量を持つ。Registry CapacityとGPU Bufferの最大Allocation数は独立した設定値とする。
 
-今回のOwnership移管では既存9 ManagerのInstance構成、Range Allocation方式、容量およびStatic / Dynamicの区分を維持する。既存UI TextのShared EBOを除き、新たなBuffer Instanceの共用化は行っていない。GPU Buffer Status取得APIとApplication Diagnosticsへの表示は2026-12-11に実装完了した。Frontend内部の永続Snapshotは表示時に更新し、GPU ResourceのOwnershipやAllocation lifetimeを変更しない。Accountingの意味は§8を参照する。
+2026-12-10のOwnership移管以降、既存9 GPU Buffer ManagerのInstance構成、Range Allocation方式、容量およびStatic / Dynamicの区分は維持している。B-08.A / B-08.Bでうち2 VBO Managerの直接OwnerをLine / Point Normal Geometry Resource Managerへ移管し、残る7 ManagerはFrontendの集約構造で直接所有する。既存UI TextのShared EBOを除き、新たなBuffer Instanceの共用化は行っていない。GPU Buffer Status取得APIとApplication Diagnosticsへの表示は2026-12-11に実装完了した。Frontend内部の永続Snapshotは表示時に更新し、GPU ResourceのOwnershipやAllocation lifetimeを変更しない。Accountingの意味は§8を参照する。
 
 ### 12.4 Texture / Font ResourceのCPU・GPU Lifetime（2026-12-12）
 
@@ -621,4 +652,6 @@ Font RegistryはTexture Registryと独立し、Font Atlas AssetのPointer Identi
 
 Upload時のUnit 0は一時的な操作値であり、Texture ResourceのLifetime・Identity・Ownershipに含まれない。Draw時のUnitはRenderer Frontendが用途に応じて指定する。Builtin Textureの静的Asset / 常駐Registry Entryは今後実装する。
 
-本節はB-01 / B-02の実装結果を示す。Geometry Registryは現時点では§12.2のCPU Geometry所有モデルを維持する。B-08で移行してから§12.2を更新する。全Failure Pathの検証済みを意味しない。
+本節はB-01 / B-02の実装結果を示す。Line / Point Normal GeometryはB-08.A / B-08.Bで§12.2の新Ownership構成へ移行済み。Point / UI / Texture等の残SliceのResource Manager移行は今後行う。Frontend Domain分割 / Render Packet統一 / Frame Lifecycle（B-08.F）も未実装であり、現行のUI TextのScene側Reset契約は分割・移行後に更新する。
+
+2026-12-16の§12.2 / §12.3更新は `glce_source_context(20261216-053148).txt` の所有構造・生成 / 終了処理と開発者の動作報告に基づく。全Failure Path、全Build Mode / 全Sceneの検証完了を意味しない。

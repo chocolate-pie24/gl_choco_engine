@@ -772,7 +772,7 @@ static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_f
             goto cleanup;
         }
 
-        ret_renderer_frontend =renderer_frontend_untextured_mesh_import(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_mesh[imported_mesh_count]);
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_mesh[imported_mesh_count]);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
             ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - renderer_frontend_untextured_mesh_import failed.", scene_result_to_str(ret));

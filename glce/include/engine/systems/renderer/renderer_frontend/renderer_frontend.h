@@ -45,6 +45,7 @@ typedef struct phong_material phong_material_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
 
+typedef struct line_geometry_import_config line_geometry_import_config_t;
 typedef struct point_normal_geometry_import_config point_normal_geometry_import_config_t;
 typedef struct phong_material_import_config phong_material_import_config_t;
 
@@ -184,6 +185,8 @@ renderer_frontend_result_t renderer_frontend_point_normal_geometry_local_aabb_ge
 renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
 
 renderer_frontend_result_t renderer_frontend_line_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
+
+renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_line_mesh_create(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, line_mesh_t* out_mesh_);
 

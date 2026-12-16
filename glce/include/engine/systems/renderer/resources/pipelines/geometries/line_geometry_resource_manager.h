@@ -113,7 +113,7 @@ resource_pipeline_result_t line_geometry_resource_manager_create(const line_geom
 
 resource_pipeline_result_t line_geometry_resource_manager_deinitialize(line_geometry_resource_manager_t* resource_manager_);
 
-resource_pipeline_result_t line_geometry_resource_manager_resource_create(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t line_geometry_resource_manager_resource_import(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
 
 resource_pipeline_result_t line_geometry_resource_manager_resource_acquire(line_geometry_resource_manager_t* resource_manager_, const char* resource_name_, uint16_t* out_geometry_id_);
 
