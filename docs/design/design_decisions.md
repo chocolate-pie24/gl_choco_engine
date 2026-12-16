@@ -11194,3 +11194,104 @@ File由来と完成済みVertex由来の入力では必要なDataが異なる一
 ### Related Work / Verification Status
 
 `glce_source_context(20261215-001637).txt` と修正版 `貼り付けたテキスト（1）(20261215-003502).txt` を照合した。File Constructorの回復可能な失敗時に一時FS Pathが残る問題を修正し、Canonical Validatorに自身のAllocation Validity、Owned ChildのValidatorとAlias検査を追加した。抽出した対象Moduleと依存ModuleをGCCでDEBUG / RELEASE / TESTについてコンパイル・リンクし、両Constructorの正常生成・破棄、Nameコピー、Vertex borrow、不正拡張子およびName生成時にNO_MEMORYを返すFailure Injectionを確認した。修正後はこの失敗経路でGeneral Allocatorの未解放Sizeが0であることを確認済み。全Failure Path・全体Clean Build / Link・GPU描画・Scene回帰は未確認。Frontend ImportのConfig消費経路とFile Loadingは次工程とする。
+
+
+---
+
+## Decision: Phong Material RegistryをRenderer Frontendが直接所有し、型別Import Configを導入する
+
+**Status:** Accepted / Ownership移管・Import Config実装、局所Review完了。Mesh取得APIへの接続は未実装  
+**Date:** 2026-12-16  
+**Scope:** TODO-003 B-08.B / Phong Material / Registry / Import Config / Renderer Frontend
+
+### Context / Decision
+
+Geometry Resource ManagerはGeometryのRegistry・Backing GPU Buffer Managerを結び付け、CPU DataからGPU Geometryを生成・登録・解放する責務を持つ。一方、Phong Materialは完成済みのCPU Valueであり、Registryに値をコピーして登録する。Registryのみを所有し登録・Acquire・Releaseを中継するStateful Managerを新設しても、独立したResource生成・Storage管理の責務を持たない。
+
+- Phong Material RegistryはRenderer Frontendの直接Ownerとし、集約型 `resource_registries_t` から分離する。FrontendのCreate / Deinitialize / 失敗時Rollback / Canonical Validator / Draw時Material取得を直接Registryへ接続する。Registry自身がName / ID / Reference Count / Material Valueを管理する。
+- `phong_material_resource_manager_t` を新設しない。旧Phong Material Pipeline / Resource Managerの残存Source / Header / Includeは新しい取得経路への移行時に除去する。File LoadingはFrontend DomainのMesh Resource OperationsがLoaderに委譲し、完成済みMaterialをRegistryへRegisterする。Registry APIの厳格な登録契約と `void` Deinitializeを変更しない。Texture Manager等の残設計は個別に判断する。
+- `resources/pipelines/import_configs/phong_material_import_config` を独立Moduleとして導入する。`RESOURCE_IMPORT_SOURCE_FILE` / `RESOURCE_IMPORT_SOURCE_MATERIAL` のTagged Unionとし、`phong_material_import_config_create_for_file_import()` / `phong_material_import_config_create_for_material_import()` / Destroy / Canonical Validatorを設ける。Public HeaderではOpaque、内部表現は対応Internal Headerから参照する。
+- ConfigはResource NameとFile Full Pathを独立所有し、Material入力は値コピーする。CallerがConfigのLifetimeを管理し、Importは借用する。File Path構築の一時Resourceは解放する。Mesh取得経路によってConfig所有権は移転しない。
+- Material Constructorは全Build Modeで `phong_material_is_valid(material_)` をChecked Preconditionとして実行し、不正値はAllocation前にINVALID_ARGUMENTで拒否する。Material値のCanonical ValidityはConfig Validatorにも含める。Material Constructorは検証済み値のコピーなのでResult Validationを実行しない。File ConstructorのResult ValidationとDestroyのPrecondition Canonical ValidationはDEBUG / TESTで実行する。これは局所的なOperationごとの判断であり、他ConstructorのPostconditionを一律省略する方針ではない。
+- Recoverable Failure時は取得済みの一時ResourceだけをRollbackし、DATA_CORRUPTED確定後はFail-stopする。RegistryのSemantic Validationを上位で機械的に重複実施しない。
+
+### Rationale / Supersession
+
+2026-12-13「Resource PipelineをStateful Resource Managerへ再構成し、描画実行とResource管理を分離する」のうちPhong Material ManagerによるRegistry所有を、Frontendによる直接所有へ置き換える。Geometry Managerの責務、MaterialのMesh非依存性と複数Shaderからの共有、Registryの存廃に関する後続検討は維持する。
+
+### Related Work / Verification Status
+
+`glce_source_context(20261216-000432).txt` でFrontendの直接所有、Create / Deinitialize / Validator / Drawの参照先、ConfigのInternal Header / API / Checked Precondition / Ownershipを確認した。開発者からStep 1 / 2の修正報告とCommitする旨の発言がある。実際のCommit結果は未確認。旧Material取得Moduleの残存とGeometryのみを取得する現行Untextured Mesh Importは移行途中であり、新しいMesh単位のGeometry / Material取得経路は未実装。追加Clean Build / GPU実行 / Failure Injectionは未確認。
+
+---
+
+## Decision: Scene向けResource取得をMesh単位へ集約し、同名Resourceは暗黙Acquireする
+
+**Status:** Accepted / Implementation Pending（Geometry単独のConfig対応Import / File Loadingは実装済み）  
+**Date:** 2026-12-16  
+**Scope:** TODO-003 B-08.B / Mesh Resource Operations / Geometry / Material / Scene / Model Framework
+
+### Context / Decision
+
+Scene / Model Frameworkの通常用途では、描画可能なMeshを得ることが目的であり、GeometryとMaterialを別々に操作して組合せ・利用権の管理・部分失敗RollbackをCallerへ委ねるのは不便である。一方、GeometryとMaterialは異なるResource Identity / Lifetimeを持ち、複数Mesh間で独立して共有できる必要がある。
+
+- Untextured MeshのImportはPoint Normal Geometry Import ConfigとPhong Material Import Configを受け、Geometry IDとMaterial IDの両方を取得してMesh ValueをOutputへCommitする。取得用Private Helperは個々のResourceに分け、Public APIは組合せと失敗時の取得権管理を統括する。
+- Mesh単位のImport / Acquire / ReleaseをScene / Model Frameworkの入口とする。Mesh自身のRegistry、Mesh用Reference Count、GeometryとMaterialを一つのIDに固定するResourceは新設しない。両ResourceのAuthorityはそれぞれのManager / Registryに残す。
+- Mesh Importでは、各Resource Nameについて未登録なら入力方式に従いFile Load / Geometry Import / Material Register、登録済みなら暗黙にAcquireする。両方・片方・どちらも未登録のいずれでも、必要な処理が成功すればSUCCESSとする。FILE / VERTICES / MATERIALによってCache Hitの扱いを変えない。同じResource Nameは同じAssetを指す契約であり、登録済みAssetを上書きしない。初回生成に成功したResourceの生成Optionを維持する。
+- 下位のGeometry Managerの新規 `resource_import` とRegistryの `register` は重複登録をBAD_OPERATIONとする厳格なOperationのままにする。暗黙AcquireはMesh Resource OperationsのOrchestrationで実現し、下位Import / RegisterにCreate-on-miss付きAcquireの意味を混在させない。登録状態の判定は分岐に必要な範囲で行い、既存のSemantic Ownerによる検査を単に先取りするためのExists / AABB検査を増設しない。
+- Optional Local AABBの生成要求は未登録Resourceを生成する際に使用する。登録済みResourceのAABB適合確認をImport / Acquireの条件とせず、必要なときにLocal AABB Getterを使用し、未生成時はGetter固有の契約によって扱う。既存Resourceへの後付け生成は行わない。
+- 両Resourceの取得に成功するまでMesh Outputを変更しない。回復可能な途中失敗時には今回取得した利用権だけをReleaseしてRollbackする（新規取得とCache Hitを区別せず、今回取得したRightを返却する）。DATA_CORRUPTED確定後は通常Rollback / Cleanupを停止する。Mesh Releaseでは取得した両Rightを返却する。具体的なRelease順序・途中失敗の契約、公開Signatureおよび既存Callerの移行は実装前に局所設計する。最終Releaseで破棄されたResourceを復元できるというAtomic Release保証は先行確定しない。
+
+### Supersession / Verification Status
+
+2026-12-13〜15のDecisionのうちFrontendでFile由来だけ暗黙Acquireする区別、Vertex由来Frontend Importの重複名BAD_OPERATION、Bounds要求適合を取得時に判定する案を上記のMesh Import契約で置き換える。下位新規登録Operationの厳格性、名前のRegistry所有、Optional Bounds、File Loadingと完成済みData入力の分離は維持する。現行 `renderer_frontend_untextured_mesh_import()` はGeometry ConfigのFILE / VERTICES分岐とLoader出力解放を実装済みだが、Material Config接続・両Resourceの暗黙Acquire・全体Commit / Rollbackは未実装。関連Scene / Model Frameworkの整合・Build / 描画・Failure Injectionは未確認。Frontend分割を先行し、新しいMesh Resource Operationsへ実装する。
+
+---
+
+## Decision: Renderer Frontend DomainをOwnership RootとStateless Operation Moduleへ分割する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-16  
+**Scope:** TODO-003 B-08.F / Renderer Frontend / Mesh Resource Operations / Mesh Renderers / Header Boundary
+
+### Context / Decision
+
+最新SourceのRenderer Frontend実装は約4,400行で、Public API 44個 / Private関数36個を含む。Textured Mesh等の追加前に、Resource操作・描画実行・Resource構築・Frontend Lifecycleの実装責務を分離する。Stateの所有単位とOperationの実装単位は別に決める。
+
+- `renderer_frontend_t` をBackend Context、各Resource Manager / Registry / GPU Buffer Manager、Render Resource、DiagnosticsのOwnership Rootとして維持する。既存の共有・独立Instance構成は変更しない。Public HeaderではOpaque Type、実装側 `renderer_frontend/internal/renderer_frontend_internal.h` で内部表現を定義し、IncludeをFrontend Domain内に限定する。
+- `renderer_frontend/mesh_resource_operations/` を設け、Mesh種ごとのImport / Acquire / Release / Resource Queryを公開する。Mesh Assemblyと取得権Rollbackを担当する。Font Import / ReleaseはUI Text Meshに付随するOperationとして `ui_text_mesh_resource_operations` に置く。Font専用Operations Moduleは新設しない。Font利用権とMesh / GPU RangeのLifetimeは独立したままとする。
+- `renderer_frontend/mesh_renderers/` を設け、Mesh種ごとのDraw / Render UpdateとShader / VAO構築・終了・Canonical Validation・Attribute設定を担当させる。Point / UI TextではStatic / Dynamicで共通Shaderと独立VAOを維持し、同じ描画系列のModuleに置く。FrontendがResource生成・終了順序、Ownership Commit、Rollbackを統括する。これらの内部Lifecycle Helperには必要に応じて既存の構築途中のResource引数を使用し、未完成Frontend全体を引数にすることを強制しない。
+- 両Operation Moduleは独立State / Contextを所有しない（Stateless）。通常のOperationは `renderer_frontend_t*` 等でFrontendを借用し、FrontendのResourceを操作する。純粋関数やThread-safeであることは意味しない。Mesh固有ContextへのResource Pointerの詰め直し、単純な一対一のFacade API、Mesh Pipelineを新設しない。Frontend DomainのPublic API Prefix `renderer_frontend_` は維持する。
+- Mesh Resource Operationsの公開Headerは既存のInclude Treeに、Mesh RenderersのHeaderはFrontend Domain内部に置く。Application / SceneはResource Operationsで描画対象を準備し、Render Packet経由で描画を依頼する。Frontend自身はCreate / Deinitialize、Frame Lifecycle、Packet描画統括、Diagnostics、Canonical Validatorを担う。既存Framebuffer制御等の公開範囲はFrame Lifecycleへの移管時に整理する。
+
+### Rationale / Consequences
+
+独立したMesh Renderer Instanceを作ると、Static / Dynamic間のShader共有、描画経路間のManager / Registry共有をかえって複雑化させる。Domain全体をEncapsulation単位とする2026-12-09の方針を具体化し、既存Ownershipを保存した状態でSource / APIの肥大化を抑える。Shader / VAOの実装責務移管とResource所有権移管を混同しない。Lifecycle・Validation・失敗処理の既存Policyは維持し、単なるModule分割を理由に追加の重複検査を導入しない。
+
+### Implementation / Verification Status
+
+`glce_source_context(20261216-000432).txt` を静的確認し、分割方針を合意。新規Module / Internal Header / Caller変更は未実装。B-08.Fを先行し、B-08.Bの残りのMesh取得実装へ戻る。実際のDirectory / Header / API接続、全経路Regressionは実装時に確認する。
+
+---
+
+## Decision: Sceneからの描画をRender Packetへ統一し、FrontendにFrame Lifecycleを設ける
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-16  
+**Scope:** TODO-003 B-08.F / Render Packet / Renderer Frontend / Application / Dynamic Point / Static and Dynamic UI Text
+
+### Context / Decision
+
+現行Render PacketはLine / Static Point / UI / Untextured Meshのみ対応しており、test_sceneのDynamic PointおよびStatic / Dynamic UI Textは直接Drawする。SceneがDynamic VBO Reset、描画系列ごとのRender Update、Blend等を直接操作する経路が残るため、Frontend分割だけではPublic APIとFrame境界が十分に整理されない。
+
+- Render PacketをDynamic Point Mesh、Static UI Text Mesh、Dynamic UI Text Meshへ拡張し、Sceneからの描画実行入口を `renderer_frontend_draw_packet()` に統一する。既存Mesh ValueとModel MatrixをPacketへ格納する。PacketはMesh利用権を追加取得せず、Raw Vertex Data / Import Config / Resource生成処理を格納しない。Sceneが必要なResourceを準備・所有し、Draw完了まで有効なResource / GPU Rangeを維持する。
+- 各Mesh RendererのDraw / Render Updateは内部APIとする。Packet経由で描画系列に必要な描画設定（View / Projection / Light等）を渡し、FrontendがMesh Rendererへ適用する方向とする。既存の描画系列単位で独立したView / Projectionを維持し、設定の具体型・格納単位、描画順、Blend / Depth Stateの適用・復元等は既存描画を保つよう実装前に設計する。Render Pass全面導入は行わない。
+- `renderer_frontend_begin_frame()` / `renderer_frontend_end_frame()` を設ける。Begin FrameでDynamic Point / Dynamic UI TextのLinear VBOをResetし、Frame内のImport開始前に有効領域を準備する。SceneからのVBO Reset直接操作を廃止し、PacketのDraw途中や各Draw Packet実行ごとにResetしない。Static VBOとUI Textの初期化済み共通EBOはResetしない。Reset後に旧Dynamic Range / Packetを再使用しない。
+- ApplicationはFrame全体の統括者となる。現行 `application_frame_state_begin_frame()` はApplicationのEvent Flag Resetに留め、Rendererへの依存を持たせない。ApplicationのLoopでこの処理を実行し、Event Update / Diagnostics等によるFrame情報確定後かつSceneによるDynamic Import前にRenderer Begin Frameを呼ぶ。Scene Update / Resource準備 / Packet構築 / Drawの後にRenderer End Frame、次にPlatform SystemのSwap Buffers、最後にFrame Pacingを行う。Frame内で複数Packetを描画してもBegin / EndはFrame単位とする。
+- Framebuffer Clear / Viewport / Depth Test / Blendの初期設定はBegin Frameに集約する余地があるが、具体Config・責務・API Resultは現行描画との整合を実装時に確認する。End Frameは現行GL33で実処理が必要な範囲に限定し、境界のためだけにGPU Sync / glFinishや新規エラー処理を追加しない。Swap Buffers / Window / Frame TimingはRendererに移管しない。
+
+### Rationale / Verification Status
+
+Application / SceneにResource操作、描画内容構築、描画依頼という明確な境界を提供する。Static / DynamicのAllocation Policy、Shader共有、Font Right・Storage Lifetime、共通EBO不変など既存契約を維持する。Render PacketのFrame AllocatorはCPU Packet Storageに限定され、Dynamic VBO Resetと同一のStorage解放ではない。GPU同期方式、Render Pass、Text一時GeometryのAllocator変更、Mesh型統合は別途検討する。
+
+`glce_source_context(20261216-000432).txt` のRender Packet / application_run / application_frame_state / test_sceneの描画順・Reset位置を静的確認した。採用方針は確定したが、追加Packet経路、Frame API、Scene移行、描画順・Blend / Depth・Resize・複数Frame・Scene切替の回帰は未実装 / 未検証。TODO-076 D-05 / I-05のPacket統合部分をTODO-003 B-08.Fで先行実施する。Text固有の残Architecture / 包括検証はTODO-076に維持する。

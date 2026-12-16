@@ -93,6 +93,8 @@ resource_registry_result_t point_normal_geometry_registry_deinitialize(point_nor
 
 resource_registry_result_t point_normal_geometry_registry_exists(point_normal_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 
+resource_registry_result_t point_normal_geometry_registry_exists_by_id(point_normal_geometry_registry_t* registry_, uint16_t geometry_id_, bool* out_exists_);
+
 resource_registry_result_t point_normal_geometry_registry_draw_range_get(const point_normal_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_draw_range_);
 
 resource_registry_result_t point_normal_geometry_registry_local_aabb_get(const point_normal_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);

@@ -7,6 +7,7 @@
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/meshes/core/mesh_types.h"
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
@@ -249,6 +250,37 @@ scene_result_t scene_result_convert_choco_string(choco_string_result_t result_) 
         return SCENE_OVERFLOW;
     case CHOCO_STRING_LIMIT_EXCEEDED:
         return SCENE_LIMIT_EXCEEDED;
+    default:
+        return SCENE_UNDEFINED_ERROR;
+    }
+}
+
+scene_result_t scene_result_convert_resource_pipeline(resource_pipeline_result_t result_) {
+    switch(result_) {
+    case RESOURCE_PIPELINE_SUCCESS:
+        return SCENE_SUCCESS;
+    case RESOURCE_PIPELINE_NO_MEMORY:
+        return SCENE_NO_MEMORY;
+    case RESOURCE_PIPELINE_RUNTIME_ERROR:
+        return SCENE_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_INVALID_ARGUMENT:
+        return SCENE_INVALID_ARGUMENT;
+    case RESOURCE_PIPELINE_DATA_CORRUPTED:
+        return SCENE_DATA_CORRUPTED;
+    case RESOURCE_PIPELINE_BAD_OPERATION:
+        return SCENE_BAD_OPERATION;
+    case RESOURCE_PIPELINE_OVERFLOW:
+        return SCENE_OVERFLOW;
+    case RESOURCE_PIPELINE_LIMIT_EXCEEDED:
+        return SCENE_LIMIT_EXCEEDED;
+    case RESOURCE_PIPELINE_FILE_OPEN_ERROR:
+        return SCENE_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_FILE_READ_ERROR:
+        return SCENE_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_UNSUPPORTED_FILE:
+        return SCENE_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_UNDEFINED_ERROR:
+        return SCENE_UNDEFINED_ERROR;
     default:
         return SCENE_UNDEFINED_ERROR;
     }

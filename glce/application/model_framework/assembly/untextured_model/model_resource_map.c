@@ -32,6 +32,9 @@
 #include "engine/systems/renderer/resources/geometries/generators/untextured_cylinder_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
+#include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
+#include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
+
 #include "engine/systems/renderer/resources/materials/material_types.h"
 
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
@@ -691,13 +694,15 @@ static model_framework_result_t untextured_meshes_create(renderer_frontend_t* re
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     untextured_mesh_t* tmp_meshes = NULL;
     uint16_t* tmp_coordinate_ids = NULL;
 
     size_t allocation_size = 0;
     size_t imported_mesh_count = 0;
-    untextured_mesh_t tmp_mesh = { 0 };
+    point_normal_geometry_import_config_t* tmp_geometry_config = NULL;
+    phong_material_import_config_t* tmp_material_config = NULL;
 
     IF_ARG_NULL_GOTO_CLEANUP(config_, ret, MODEL_FRAMEWORK_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, MODEL_FRAMEWORK_INVALID_ARGUMENT);
@@ -739,19 +744,47 @@ static model_framework_result_t untextured_meshes_create(renderer_frontend_t* re
     }
 
     for(size_t i = 0; i != config_->mesh_count; ++i) {
-        ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, &config_->mesh_configs[i], asset_root_path_, &tmp_mesh);
+        const untextured_mesh_config_t* mesh_config = &config_->mesh_configs[i];
+
+        ret_resource_pipeline = point_normal_geometry_import_config_create_for_file_import(
+            mesh_config->geometry_resource_name,
+            asset_root_path_,
+            mesh_config->geometry_subdirectory,
+            mesh_config->geometry_resource_name,
+            mesh_config->geometry_extension,
+            true,
+            &tmp_geometry_config);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("untextured_meshes_create(%s) - point_normal_geometry_import_config_create_for_file_import failed.", model_framework_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_resource_pipeline = phong_material_import_config_create_for_file_import(
+            mesh_config->material_resource_name,
+            asset_root_path_,
+            mesh_config->material_subdirectory,
+            mesh_config->material_resource_name,
+            mesh_config->material_extension,
+            &tmp_material_config);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("untextured_meshes_create(%s) - phong_material_import_config_create_for_file_import failed.", model_framework_result_to_str(ret));
+            goto cleanup;
+        }
+
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_meshes[i]);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
             ERROR_MESSAGE("untextured_meshes_create(%s) - renderer_frontend_untextured_mesh_import failed.", model_framework_result_to_str(ret));
             goto cleanup;
         }
 
-        tmp_meshes[i].geometry_id = tmp_mesh.geometry_id;
-        tmp_meshes[i].material_id = tmp_mesh.material_id;
+        imported_mesh_count++;
 
         tmp_coordinate_ids[i] = config_->mesh_coordinate_ids[i];
 
-        imported_mesh_count++;
+        phong_material_import_config_destroy(&tmp_material_config);
+        point_normal_geometry_import_config_destroy(&tmp_geometry_config);
     }
 
     // Output.
@@ -768,6 +801,8 @@ cleanup:
     if(MODEL_FRAMEWORK_DATA_CORRUPTED == ret || MODEL_FRAMEWORK_SUCCESS == ret) {
         return ret;
     }
+    phong_material_import_config_destroy(&tmp_material_config);
+    point_normal_geometry_import_config_destroy(&tmp_geometry_config);
     if(NULL != tmp_meshes) {
         for(size_t i = 0; i != imported_mesh_count; ++i) {
             if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_untextured_mesh_release(renderer_frontend_, &tmp_meshes[i])) {
@@ -889,10 +924,10 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
         }
         if(!exists) {
             // Untextured MeshからLocal AABBを取得
-            ret_renderer_frontend = renderer_frontend_untextured_mesh_local_aabb_get(renderer_frontend_, &untextured_meshes_[i], &tmp_aabb);
+            ret_renderer_frontend = renderer_frontend_point_normal_geometry_local_aabb_get(renderer_frontend_, &untextured_meshes_[i], &tmp_aabb);
             if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
                 ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-                ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_untextured_mesh_local_aabb_get failed.", model_framework_result_to_str(ret));
+                ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_point_normal_geometry_local_aabb_get failed.", model_framework_result_to_str(ret));
                 goto cleanup;
             }
 
@@ -1050,6 +1085,7 @@ static model_framework_result_t debug_axis_meshes_create(
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     untextured_mesh_t* tmp_meshes = NULL;
     uint16_t* tmp_coordinate_ids = NULL;
@@ -1062,6 +1098,9 @@ static model_framework_result_t debug_axis_meshes_create(
 
     size_t tmp_vertex_count = 0;
     point_normal_vertex_t* tmp_vertices = NULL;
+
+    point_normal_geometry_import_config_t* tmp_geometry_config = NULL;
+    phong_material_import_config_t* tmp_material_config = NULL;
 
     const char* axis_names[3] = { "x", "y", "z" };
     const vec3f_t axis_rotations[3] = { vec3f_initialize(0.0f, 90.0f, 0.0f), vec3f_initialize(-90.0f, 0.0f, 0.0f), vec3f_zero() };
@@ -1146,17 +1185,64 @@ static model_framework_result_t debug_axis_meshes_create(
         }
 
         for(size_t j = 0; j != config_->coordinate_count; ++j) {
-            ret_renderer_frontend = renderer_frontend_untextured_mesh_import_from_vertices(renderer_frontend_, choco_string_c_str(tmp_geometry_resource_name), choco_string_c_str(tmp_material_resource_name), tmp_vertices, tmp_vertex_count, &axis_materials[i], &tmp_meshes[imported_mesh_count]);
-            if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-                ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-                ERROR_MESSAGE("debug_axis_meshes_create(%s) - renderer_frontend_untextured_mesh_import_from_vertices failed.", model_framework_result_to_str(ret));
-                goto cleanup;
+            if(0 == j) {    // 新規geometry, materialのimport
+                ret_resource_pipeline = point_normal_geometry_import_config_create_for_vertex_import(
+                    choco_string_c_str(tmp_geometry_resource_name),
+                    tmp_vertices,
+                    tmp_vertex_count,
+                    false,
+                    &tmp_geometry_config);
+                if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+                    ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
+                    ERROR_MESSAGE("debug_axis_meshes_create(%s) - point_normal_geometry_import_config_create_for_vertex_import failed.", model_framework_result_to_str(ret));
+                    goto cleanup;
+                }
+
+                ret_resource_pipeline = phong_material_import_config_create_for_material_import(
+                    choco_string_c_str(tmp_material_resource_name),
+                    &axis_materials[i],
+                    &tmp_material_config);
+                if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+                    ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
+                    ERROR_MESSAGE("debug_axis_meshes_create(%s) - phong_material_import_config_create_for_material_import failed.", model_framework_result_to_str(ret));
+                    goto cleanup;
+                }
+
+                ret_renderer_frontend = renderer_frontend_untextured_mesh_import(
+                    renderer_frontend_,
+                    tmp_geometry_config,
+                    tmp_material_config,
+                    &tmp_meshes[imported_mesh_count]);
+                if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+                    ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
+                    ERROR_MESSAGE("debug_axis_meshes_create(%s) - renderer_frontend_untextured_mesh_import failed.", model_framework_result_to_str(ret));
+                    goto cleanup;
+                }
+            } else {    // 登録済みmaterial, geometryからacquire
+                ret_renderer_frontend = renderer_frontend_untextured_mesh_acquire(
+                    renderer_frontend_,
+                    choco_string_c_str(tmp_geometry_resource_name),
+                    choco_string_c_str(tmp_material_resource_name),
+                    &tmp_meshes[imported_mesh_count]);
+                if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+                    ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
+                    ERROR_MESSAGE("debug_axis_meshes_create(%s) - renderer_frontend_untextured_mesh_acquire failed.", model_framework_result_to_str(ret));
+                    goto cleanup;
+                }
             }
+
             tmp_coordinate_ids[imported_mesh_count] = config_->coordinate_configs[j].coordinate_id;
+
             imported_mesh_count++;
+
+            if(0 == j) {
+                phong_material_import_config_destroy(&tmp_material_config);
+                point_normal_geometry_import_config_destroy(&tmp_geometry_config);
+
+                untextured_arrow_geometry_vertices_destroy(&tmp_vertices);
+            }
         }
 
-        untextured_arrow_geometry_vertices_destroy(&tmp_vertices);
         choco_string_destroy(&tmp_geometry_resource_name);
         choco_string_destroy(&tmp_material_resource_name);
     }
@@ -1175,6 +1261,8 @@ cleanup:
     if(MODEL_FRAMEWORK_DATA_CORRUPTED == ret) {
         return ret;
     }
+    phong_material_import_config_destroy(&tmp_material_config);
+    point_normal_geometry_import_config_destroy(&tmp_geometry_config);
     if(NULL != tmp_meshes && MODEL_FRAMEWORK_SUCCESS != ret) {
         for(size_t i = 0; i != imported_mesh_count; ++i) {
             if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_untextured_mesh_release(renderer_frontend_, &tmp_meshes[i])) {

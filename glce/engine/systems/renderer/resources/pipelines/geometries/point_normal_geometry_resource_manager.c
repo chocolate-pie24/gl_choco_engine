@@ -301,6 +301,31 @@ cleanup:
     return ret;
 }
 
+resource_pipeline_result_t point_normal_geometry_resource_manager_resource_exists_by_id(point_normal_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, bool* out_exists_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    bool exists = false;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+
+    ret_resource_registry = point_normal_geometry_registry_exists_by_id(resource_manager_->registry, geometry_id_, &exists);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("point_normal_geometry_resource_manager_resource_exists_by_id(%s) - point_normal_geometry_registry_exists_by_id failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_exists_ = exists;
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 resource_pipeline_result_t point_normal_geometry_resource_manager_draw_range_get(point_normal_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, draw_range_t* out_draw_range_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 

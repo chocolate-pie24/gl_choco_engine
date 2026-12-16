@@ -80,7 +80,6 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
-typedef struct phong_material_resource_manager phong_material_resource_manager_t;
 typedef struct phong_material_registry phong_material_registry_t;
 
 typedef struct subsystem_allocator subsystem_allocator_t;
@@ -178,6 +177,8 @@ void phong_material_registry_deinitialize(phong_material_registry_t* registry_);
  * @post Registryの登録状態およびReference Countは変更されない。
  */
 resource_registry_result_t phong_material_registry_exists(const phong_material_registry_t* registry_, const char* resource_name_, bool* out_exists_);
+
+resource_registry_result_t phong_material_registry_exists_by_id(const phong_material_registry_t* registry_, uint16_t material_id_, bool* out_exists_);
 
 /**
  * @brief Material IDに対応するPhong Materialを取得する。
