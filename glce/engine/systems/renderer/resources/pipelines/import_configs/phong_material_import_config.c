@@ -2,7 +2,7 @@
 // Copyright (c) 2026 chocolate-pie24
 
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
-#include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config_internal.h"
+#include "engine/systems/renderer/resources/pipelines/import_configs/internal/phong_material_import_config_internal.h"
 
 #include <stdbool.h>
 #include <stddef.h>

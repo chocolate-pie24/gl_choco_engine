@@ -6,6 +6,7 @@
 #include <stdalign.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "config/build_config.h"
 
@@ -15,6 +16,7 @@
 #include "engine/base/choco_math.h"
 #include "engine/base/linmath.h"
 
+#include "engine/core/geometry_primitive/vertex.h"
 #include "engine/core/geometry_primitive/aabb_3d.h"
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"
@@ -27,11 +29,11 @@
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 
+#include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
-#include "engine/systems/renderer/resources/geometries/generators/untextured_cone_geometry.h"
-#include "engine/systems/renderer/resources/geometries/generators/untextured_cylinder_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
@@ -39,7 +41,8 @@
 #include "engine/systems/renderer/resources/materials/material_types.h"
 
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
-#include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/untextured_mesh_resource_operation.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 #include "application/model_framework/core/model_framework_err_utils.h"
@@ -919,11 +922,10 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
         }
 
         // Untextured MeshからLocal AABBを取得
-        ret_renderer_frontend =
-            renderer_frontend_point_normal_geometry_local_aabb_get(renderer_frontend_, &untextured_meshes_[i], &tmp_aabb);
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_local_aabb_get(renderer_frontend_, &untextured_meshes_[i], &tmp_aabb);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_point_normal_geometry_local_aabb_get failed.", model_framework_result_to_str(ret));
+            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_untextured_mesh_local_aabb_get failed.", model_framework_result_to_str(ret));
             goto cleanup;
         }
 

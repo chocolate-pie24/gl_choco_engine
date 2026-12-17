@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -26,16 +28,19 @@
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
 
+#include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
-#include "engine/systems/renderer/resources/meshes/point_mesh.h"
-#include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
+
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
 
 #include "engine/systems/renderer/render_packet/render_packet.h"
+
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 #include "application/model_framework/assembly/untextured_model/model_assembly_config.h"

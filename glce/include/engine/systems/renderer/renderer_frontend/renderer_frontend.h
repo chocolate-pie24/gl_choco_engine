@@ -25,12 +25,8 @@ typedef struct directional_light directional_light_t;
 typedef struct ambient_light ambient_light_t;
 
 typedef struct ui_mesh_config ui_mesh_config_t;
-typedef struct untextured_mesh_config untextured_mesh_config_t;
 
-typedef struct line_vertex line_vertex_t;
 typedef struct point_vertex point_vertex_t;
-typedef struct ui_vertex ui_vertex_t;
-typedef struct point_normal_vertex point_normal_vertex_t;
 
 typedef struct line_mesh line_mesh_t;
 typedef struct static_point_mesh static_point_mesh_t;
@@ -40,14 +36,7 @@ typedef struct untextured_mesh untextured_mesh_t;
 typedef struct dynamic_ui_text_mesh dynamic_ui_text_mesh_t;
 typedef struct static_ui_text_mesh static_ui_text_mesh_t;
 
-typedef struct phong_material phong_material_t;
-
-typedef struct aabb_3d aabb_3d_t;
 typedef struct render_packet render_packet_t;
-
-typedef struct line_geometry_import_config line_geometry_import_config_t;
-typedef struct point_normal_geometry_import_config point_normal_geometry_import_config_t;
-typedef struct phong_material_import_config phong_material_import_config_t;
 
 typedef struct {
     size_t max_line_geometry_count;        // Line Geometry Registryに登録可能な最大line_geometryの数
@@ -168,16 +157,6 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_draw(renderer_front
  */
 renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_, const directional_light_t* directional_light_, const ambient_light_t* ambient_light_);
 
-renderer_frontend_result_t renderer_frontend_untextured_mesh_import(renderer_frontend_t* renderer_frontend_, const point_normal_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, untextured_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_untextured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, untextured_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_point_normal_geometry_resource_exists(renderer_frontend_t* renderer_frontend_, const char* resource_name_, bool* out_exists_);
-
-renderer_frontend_result_t renderer_frontend_untextured_mesh_release(renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_);
-
-renderer_frontend_result_t renderer_frontend_point_normal_geometry_local_aabb_get(const renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_, aabb_3d_t* out_aabb_);
-
 //////////////////////////////////////////////////////////////////////////////////////////
 // for Line Mesh
 //////////////////////////////////////////////////////////////////////////////////////////
@@ -185,12 +164,6 @@ renderer_frontend_result_t renderer_frontend_point_normal_geometry_local_aabb_ge
 renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
 
 renderer_frontend_result_t renderer_frontend_line_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
-
-renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_line_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, line_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_line_mesh_release(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // for Point Mesh

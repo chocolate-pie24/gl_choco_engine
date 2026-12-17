@@ -2,7 +2,7 @@
 // Copyright (c) 2026 chocolate-pie24
 
 #include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
-#include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config_internal.h"
+#include "engine/systems/renderer/resources/pipelines/import_configs/internal/point_normal_geometry_import_config_internal.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -11,8 +11,6 @@
 #include "engine/base/choco_message.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
-
-#include "engine/core/geometry_primitive/vertex.h"
 
 #include "engine/containers/choco_string.h"
 

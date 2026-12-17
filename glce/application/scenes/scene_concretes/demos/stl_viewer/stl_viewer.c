@@ -5,6 +5,7 @@
 
 #include <stdbool.h>
 #include <math.h>
+#include <stddef.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -30,10 +31,12 @@
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
+#include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
@@ -45,6 +48,8 @@
 
 #include "engine/systems/renderer/render_packet/render_packet.h"
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/untextured_mesh_resource_operation.h"
 
 #include "application/scenes/core/scene_types.h"
 #include "application/scenes/core/scene_err_utils.h"
@@ -624,10 +629,10 @@ static scene_result_t model_mesh_import(renderer_frontend_t* renderer_frontend_,
     }
     mesh_imported = true;
 
-    ret_renderer_frontend = renderer_frontend_point_normal_geometry_local_aabb_get(renderer_frontend_, &tmp_mesh, &tmp_aabb);
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_local_aabb_get(renderer_frontend_, &tmp_mesh, &tmp_aabb);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_point_normal_geometry_local_aabb_get failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_untextured_mesh_local_aabb_get failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
