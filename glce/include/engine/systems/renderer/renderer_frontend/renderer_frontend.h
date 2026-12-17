@@ -188,11 +188,7 @@ renderer_frontend_result_t renderer_frontend_line_mesh_render_update(renderer_fr
 
 renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_);
 
-renderer_frontend_result_t renderer_frontend_line_mesh_create(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, line_mesh_t* out_mesh_);
-
 renderer_frontend_result_t renderer_frontend_line_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, line_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_line_geometry_resource_exists(renderer_frontend_t* renderer_frontend_, const char* resource_name_, bool* out_exists_);
 
 renderer_frontend_result_t renderer_frontend_line_mesh_release(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_);
 

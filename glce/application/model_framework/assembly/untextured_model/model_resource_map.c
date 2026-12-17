@@ -32,6 +32,7 @@
 #include "engine/systems/renderer/resources/geometries/generators/untextured_cylinder_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
+#include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
 
@@ -859,7 +860,9 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
+    line_geometry_import_config_t* tmp_geometry_config = NULL;
     line_mesh_t* tmp_meshes = NULL;
     choco_string_t* tmp_resource_name = NULL;
     uint16_t* tmp_coordinate_ids = NULL;
@@ -869,8 +872,7 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
     aabb_3d_t tmp_aabb = { 0 };
     line_vertex_t aabb_vertices[AABB_LINE_VERTEX_COUNT] = { 0 };
 
-    bool exists = false;
-
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, MODEL_FRAMEWORK_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(config_, ret, MODEL_FRAMEWORK_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(untextured_meshes_, ret, MODEL_FRAMEWORK_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(untextured_mesh_coordinate_ids_, ret, MODEL_FRAMEWORK_INVALID_ARGUMENT);
@@ -916,45 +918,42 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
             goto cleanup;
         }
 
-        ret_renderer_frontend = renderer_frontend_line_geometry_resource_exists(renderer_frontend_, choco_string_c_str(tmp_resource_name), &exists);
+        // Untextured MeshからLocal AABBを取得
+        ret_renderer_frontend =
+            renderer_frontend_point_normal_geometry_local_aabb_get(renderer_frontend_, &untextured_meshes_[i], &tmp_aabb);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_line_geometry_resource_exists failed.", model_framework_result_to_str(ret));
+            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_point_normal_geometry_local_aabb_get failed.", model_framework_result_to_str(ret));
             goto cleanup;
         }
-        if(!exists) {
-            // Untextured MeshからLocal AABBを取得
-            ret_renderer_frontend = renderer_frontend_point_normal_geometry_local_aabb_get(renderer_frontend_, &untextured_meshes_[i], &tmp_aabb);
-            if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-                ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-                ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_point_normal_geometry_local_aabb_get failed.", model_framework_result_to_str(ret));
-                goto cleanup;
-            }
 
-            ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(&tmp_aabb, aabb_color_, aabb_vertices);
-            if(GEOMETRY_SUCCESS != ret_geometry) {
-                ret = model_framework_result_convert_geometry(ret_geometry);
-                ERROR_MESSAGE("debug_aabb_meshes_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", model_framework_result_to_str(ret));
-                goto cleanup;
-            }
+        // AABBからLine Vertexを生成
+        ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(&tmp_aabb, aabb_color_, aabb_vertices);
+        if(GEOMETRY_SUCCESS != ret_geometry) {
+            ret = model_framework_result_convert_geometry(ret_geometry);
+            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", model_framework_result_to_str(ret));
+            goto cleanup;
+        }
 
-            // AABBをLine MeshとしてImport
-            ret_renderer_frontend = renderer_frontend_line_mesh_create(renderer_frontend_, choco_string_c_str(tmp_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &tmp_meshes[i]);
-            if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-                ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-                ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_line_mesh_create failed.", model_framework_result_to_str(ret));
-                goto cleanup;
-            }
-        } else {
-            ret_renderer_frontend = renderer_frontend_line_mesh_acquire(renderer_frontend_, choco_string_c_str(tmp_resource_name), &tmp_meshes[i]);
-            if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-                ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-                ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_line_mesh_acquire failed.", model_framework_result_to_str(ret));
-                goto cleanup;
-            }
+        // Import Config生成
+        ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import(choco_string_c_str(tmp_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &tmp_geometry_config);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - line_geometry_import_config_create_for_vertex_import failed.", model_framework_result_to_str(ret));
+            goto cleanup;
+        }
+
+        // Mesh Import
+        ret_renderer_frontend = renderer_frontend_line_mesh_import(renderer_frontend_, tmp_geometry_config, &tmp_meshes[i]);
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_line_mesh_import failed.", model_framework_result_to_str(ret));
+            goto cleanup;
         }
 
         imported_mesh_count++;
+
+        line_geometry_import_config_destroy(&tmp_geometry_config);
         choco_string_destroy(&tmp_resource_name);
 
         // 元Meshと同じCoordinate IDを使用
@@ -976,10 +975,10 @@ cleanup:
     if(MODEL_FRAMEWORK_DATA_CORRUPTED == ret || MODEL_FRAMEWORK_SUCCESS == ret) {
         return ret;
     }
+    line_geometry_import_config_destroy(&tmp_geometry_config);
     if(NULL != tmp_resource_name) {
         choco_string_destroy(&tmp_resource_name);
     }
-
     if(NULL != tmp_meshes) {
         for(size_t i = 0; i != imported_mesh_count; ++i) {
             if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_line_mesh_release(renderer_frontend_, &tmp_meshes[i])) {
