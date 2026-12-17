@@ -21,18 +21,14 @@ extern "C" {
 typedef struct renderer_frontend renderer_frontend_t;
 
 typedef struct subsystem_allocator subsystem_allocator_t;
-typedef struct directional_light directional_light_t;
-typedef struct ambient_light ambient_light_t;
 
 typedef struct ui_mesh_config ui_mesh_config_t;
 
 typedef struct point_vertex point_vertex_t;
 
-typedef struct line_mesh line_mesh_t;
 typedef struct static_point_mesh static_point_mesh_t;
 typedef struct dynamic_point_mesh dynamic_point_mesh_t;
 typedef struct ui_mesh ui_mesh_t;
-typedef struct untextured_mesh untextured_mesh_t;
 typedef struct dynamic_ui_text_mesh dynamic_ui_text_mesh_t;
 typedef struct static_ui_text_mesh static_ui_text_mesh_t;
 
@@ -107,63 +103,6 @@ renderer_frontend_result_t renderer_frontend_viewport_set(renderer_frontend_t* r
 void renderer_frontend_framebuffer_clear(renderer_frontend_t* renderer_frontend_, uint32_t mask_);
 
 renderer_frontend_result_t renderer_frontend_draw_arrays(renderer_frontend_t* renderer_frontend_, rendering_primitive_t primitive_, const draw_range_t* draw_range_);
-
-//////////////////////////////////////////////////////////////////////////////////////////
-// for Untexture Mesh
-//////////////////////////////////////////////////////////////////////////////////////////
-/**
- * @brief 登録済みのUntextured Meshを描画する
- *
- * @details
- * Geometry IDからDraw Range、Material IDからMaterialを取得する。
- * ShaderにMaterialとModel Matrixを設定し、指定Geometryを描画する。
- *
- * model_matrix_は呼び出し中のみborrowする。
- * GeometryとMaterialの登録状態および所有権は変更しない。
- *
- * @param[in,out] renderer_frontend_ 描画に使用するFrontend
- * @param[in] geometry_id_ 登録済みGeometry ID
- * @param[in] material_id_ 登録済みMaterial ID
- * @param[in] model_matrix_ 描画対象のModel Matrix
- *
- * @retval RENDERER_FRONTEND_SUCCESS 描画成功
- * @retval RENDERER_FRONTEND_INVALID_ARGUMENT 引数または指定IDが不正
- * @retval RENDERER_FRONTEND_LIMIT_EXCEEDED Draw Rangeが描画APIの値域を超過
- * @retval RENDERER_FRONTEND_OVERFLOW Draw Rangeの算術計算でoverflowを検出
- * @return その他、Shader操作の失敗を変換したResult
- */
-// TODO: private helper化
-renderer_frontend_result_t renderer_frontend_untextured_mesh_draw(renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
-
-/**
- * @brief Untextured Mesh描画用のView / Projection MatrixおよびLightを更新する
- *
- * @details
- * 指定された行列とLightの情報をShaderへ設定する。
- * Directional Lightの方向はView座標系へ変換して設定する。
- *
- * 入力された行列とLightは呼び出し中のみborrowし、所有権を取得しない。
- * 更新途中で失敗した場合、先行するShader Stateの変更は残り得る。
- *
- * @param[in,out] renderer_frontend_ 更新対象のFrontend
- * @param[in] view_matrix_ View Matrix
- * @param[in] projection_matrix_ Projection Matrix
- * @param[in] directional_light_ Directional Light
- * @param[in] ambient_light_ Ambient Light
- *
- * @retval RENDERER_FRONTEND_SUCCESS 更新成功
- * @retval RENDERER_FRONTEND_INVALID_ARGUMENT 引数不正
- * @return その他、Shader操作の失敗を変換したResult
- */
-renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_, const directional_light_t* directional_light_, const ambient_light_t* ambient_light_);
-
-//////////////////////////////////////////////////////////////////////////////////////////
-// for Line Mesh
-//////////////////////////////////////////////////////////////////////////////////////////
-// TODO: private helper化
-renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
-
-renderer_frontend_result_t renderer_frontend_line_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // for Point Mesh

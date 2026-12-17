@@ -21,9 +21,6 @@
 
 #include "engine/io_utils/fs_path.h"
 
-#include "engine/light/directional_light.h"
-#include "engine/light/ambient_light.h"
-
 #include "engine/systems/renderer/core/renderer_types.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
@@ -78,6 +75,8 @@
 #include "engine/systems/renderer/renderer_frontend/internal/renderer_frontend_internal.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_err_utils.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/line_mesh_renderer.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/untextured_mesh_renderer.h"
 
 /*
  * Module validation policy.
@@ -573,228 +572,6 @@ renderer_frontend_result_t renderer_frontend_draw_arrays(renderer_frontend_t* re
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_draw_arrays(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_untextured_mesh_draw(renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
-    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    const phong_material_t* material = NULL;
-
-    draw_range_t draw_range = { 0 };
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-
-    material = phong_material_registry_material_get(renderer_frontend_->phong_material_registry, mesh_->material_id);
-    if(NULL == material) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - phong_material_registry_material_get failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_resource_pipeline = point_normal_geometry_resource_manager_draw_range_get(renderer_frontend_->point_normal_geometry_resource_manager, mesh_->geometry_id, &draw_range);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - point_normal_geometry_resource_manager_draw_range_get failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - untextured_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_material_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, material);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - untextured_mesh_shader_material_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, model_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - untextured_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->vao);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_TRIANGLES, &draw_range);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_draw(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_untextured_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_, const directional_light_t* directional_light_, const ambient_light_t* ambient_light_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
-
-    vec3f_t view_light_direction = { 0 };
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(view_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(projection_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(directional_light_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(ambient_light_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-
-    ret_shader = untextured_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_projection_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, projection_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_projection_matrix_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_view_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, view_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_view_matrix_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    view_light_direction = mat4f_transform_direction(view_matrix_, directional_light_->direction);
-    ret_shader = untextured_mesh_shader_directional_light_direction_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, view_light_direction);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_directional_light_direction_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_directional_light_color_intensity_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, directional_light_->color, directional_light_->intensity);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_directional_light_color_intensity_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = untextured_mesh_shader_ambient_light_color_intensity_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->untextured_mesh_render_resource->shader, ambient_light_->color, ambient_light_->intensity);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_render_update(%s) - untextured_mesh_shader_ambient_light_color_intensity_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_line_mesh_draw(renderer_frontend_t* renderer_frontend_, const line_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
-
-    draw_range_t draw_range = { 0 };
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-
-    ret_resource_pipeline = line_geometry_resource_manager_draw_range_get(renderer_frontend_->line_geometry_resource_manager, mesh_->geometry_id, &draw_range);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - line_geometry_resource_manager_draw_range_get failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = line_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource->shader);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - line_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = line_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource->shader, model_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - line_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource->vao);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - Failed to bind vertex array.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_LINES, &draw_range);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_draw(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_line_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(view_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(projection_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-
-    ret_shader = line_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource->shader);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_render_update(%s) - line_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = line_mesh_shader_projection_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource->shader, projection_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_render_update(%s) - line_mesh_shader_projection_matrix_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_shader = line_mesh_shader_view_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource->shader, view_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_line_mesh_render_update(%s) - line_mesh_shader_view_matrix_set failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1966,7 +1743,7 @@ static renderer_frontend_result_t resource_managers_create(renderer_backend_cont
     // Point Normal Geometry.
     point_normal_geometry_resource_manager_config.max_geometry_count = config_->registry_config.max_point_normal_geometry_count;
     point_normal_geometry_resource_manager_config.triangle_capacity = config_->gpu_buffer_config.point_normal_triangle_capacity;
-    point_normal_geometry_resource_manager_config.max_allocation_count = config_->gpu_buffer_config.line_max_allocation_count;
+    point_normal_geometry_resource_manager_config.max_allocation_count = config_->gpu_buffer_config.point_normal_max_allocation_count;
     ret_resource_pipeline = point_normal_geometry_resource_manager_create(&point_normal_geometry_resource_manager_config, backend_context_, allocator_, &tmp_point_normal_geometry_resource_manager);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);

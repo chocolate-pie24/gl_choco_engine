@@ -41,6 +41,8 @@
 
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/line_mesh_renderer.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/untextured_mesh_renderer.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 #include "application/model_framework/assembly/untextured_model/model_assembly_config.h"
