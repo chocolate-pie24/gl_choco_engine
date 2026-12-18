@@ -11295,3 +11295,81 @@ Scene / Model Frameworkの通常用途では、描画可能なMeshを得るこ�
 Application / SceneにResource操作、描画内容構築、描画依頼という明確な境界を提供する。Static / DynamicのAllocation Policy、Shader共有、Font Right・Storage Lifetime、共通EBO不変など既存契約を維持する。Render PacketのFrame AllocatorはCPU Packet Storageに限定され、Dynamic VBO Resetと同一のStorage解放ではない。GPU同期方式、Render Pass、Text一時GeometryのAllocator変更、Mesh型統合は別途検討する。
 
 `glce_source_context(20261216-000432).txt` のRender Packet / application_run / application_frame_state / test_sceneの描画順・Reset位置を静的確認した。採用方針は確定したが、追加Packet経路、Frame API、Scene移行、描画順・Blend / Depth・Resize・複数Frame・Scene切替の回帰は未実装 / 未検証。TODO-076 D-05 / I-05のPacket統合部分をTODO-003 B-08.Fで先行実施する。Text固有の残Architecture / 包括検証はTODO-076に維持する。
+
+---
+
+## Decision: Renderer FrontendからRender Resource構造体を廃止し、ShaderとVAOのOwnershipを分離する
+
+**Status:** Accepted / Implementation Pending（Static Point Resource管理基盤は実装済み、Frontendは移行途中）  
+**Date:** 2026-12-18  
+**Scope:** TODO-003 B-08.F / B-08.C / Renderer Frontend / Shader / VAO Ownership
+
+### Context / Decision
+
+従来の `*_render_resource_t` はShaderとVAOをMesh系列単位で束ねていた。Point MeshおよびUI Text MeshではStatic / DynamicがShaderを共有し、VAO / VBO・Allocation Lifetimeは独立する。ShaderとVAOを同じ構造体に含めると、共有Shaderを持つ異なる経路を一つの構造体に固定するか、借用Pointerを再配置するための構造を追加する必要が生じる。
+
+- Renderer FrontendをOwnership Rootとして維持し、`*_render_resource_t` を廃止する。Backend Context、Frontendが直接所有するResource Manager / Registry / GPU Buffer Manager、Shader、VAO、Diagnosticsを `renderer_frontend_t` の内部Fieldとして型・責務別に配置する。単なるPointerの束ね直しのための中間構造体は設けない。
+- Point Meshは単一の `point_mesh_shader_t` をFrontendが所有し、Static / DynamicのVAOは独立Fieldとする。UI Text Meshも同じ共有原則を維持する。ShaderとVAOの生成・破棄を分離し、共有Shaderは一度だけ生成・破棄する。ShaderがProgramを所有する契約は変更しない。
+- Geometry Resource ManagerによるRegistryとBacking VBO / EBO Managerの所有、各GPU Buffer ManagerによるStorageの所有、Phong Material RegistryのFrontend直接所有は維持する。Flatteningを理由にManagerが所有するChildをFrontendへ移管しない。
+- 公開Frontend TypeのOpaque性とDomain限定Internal Headerを維持する。Field数の増加は許容し、責務のないGroupingを理由に追加AllocationやBorrow Contextを導入しない。
+
+### Rationale / Supersession
+
+Shader共有と描画経路別VAOのLifetimeを独立して表現でき、所有対象と直接Ownerが明確になる。2026-12-01の「VAOのOwnershipをShaderからRenderer Frontend配下のRender Resourceへ移管する」、2026-12-06の「EBOとVAOの関連付けはRender Resource初期化時に確立する」、2026-12-09〜10のFrontend Ownership移管、および2026-12-16のFrontend Domain分割のうち、Render Resource構造体によるShader / VAOの所有・Groupingだけを置き換える。Shader / VAOの分離、VAOへの描画用EBO関連付け、Storage Bindingと描画Bindingの分離、既存の共有 / 独立Instance構成は維持する。
+
+### Implementation / Verification Status
+
+最新Baselineは `glce_source_context(20261218-034528).txt`。Static Point Geometry / Registry / Import Config / Resource Manager / Mesh Resource Operationは実装済みで、Frontend接続は途中。Static / Dynamic Pointの描画を一時無効化し、開発者がBuild・実行可能と報告した中間状態をBaselineとする。新構造での描画、Lifecycle、Rollback、Validatorは未確認。今回のDecisionは設計合意であり、Render Resource廃止の実装完了を示さない。
+
+---
+
+## Decision: Renderer FrontendのLifecycle HelperをResource型別に再構成し、Mesh操作・描画ModuleをStatelessに維持する
+
+**Status:** Accepted / Implementation Pending  
+**Date:** 2026-12-18  
+**Scope:** TODO-003 B-08.F / Renderer Frontend Lifecycle / Mesh Resource Operations / Mesh Renderers
+
+### Context / Decision
+
+Mesh単位のRender Resource生成HelperはShaderとVAOのLifecycleを結合し、共有Shaderを自然に扱えない。内部Ownershipのフラット化に合わせ、生成・終了処理の分類軸を操作Moduleとは分離する。
+
+- Frontend内のPrivate HelperをResource Managers、Resource Registries、GPU Buffer Managers、Shaders、VAOs（Attribute設定を含む）、Validation、Diagnostics等の責務別に整理する。具体的なHelper名・分割粒度・生成順は実際の依存関係と既存API契約に基づき決定する。FrontendはOwnership Commit、部分成功時Rollback、正常終了を統括する。DATA_CORRUPTED確定後のFail-stopは既存Policyに従う。
+- Mesh Resource OperationsはImport / Acquire / Release / QueryとMesh Assemblyを、Mesh RenderersはDraw / Render Updateを担当するStateless Moduleのままとする。通常操作はFrontendを借用する。Resource Manager・Shader・VAO等のPointerをBorrowして格納するだけのStateful Operation Instanceは設けない。
+- Point / UI TextのStatic / Dynamicで描画系列を共通化する方針は維持する。Shader / VAO構築・終了・Validatorの分類はFrontendの型別Lifecycle Helper側へ変更し、各RendererのDraw / Render Update責務と分離する。
+- 既存のMesh取得・暗黙Acquire・部分取得RightのRollback・Release Preflight・Semantic Owner・Optional Local AABBの契約は変更しない。公開API Prefixと必要な公開境界の整合は移行時に確認する。
+
+### Rationale / Supersession
+
+StateとOwnershipを持つ主体はFrontendであり、操作Moduleに借用Stateを重複保持する価値はない。Mesh単位のVertical Sliceと型別Lifecycle管理を両立させる。2026-12-16のFrontend Domain分割Decisionのうち、Mesh RendererがShader / VAO構築・終了・Validator・Attribute設定を担当する方針を更新する。Stateless、Domain Encapsulation、Mesh固有Contextを導入しない方針は維持する。
+
+### Implementation / Verification Status
+
+最新BaselineでLine / UntexturedのMesh Resource Operations / Mesh Renderers、Static PointのResource OperationおよびInternal Headerは存在する。新しいHelper分類とLifecycle追従は未完了。まずStatic Point・Line・Untexturedの新構造での描画と終了を成立させる。Dynamic Pointは一時無効化、UI / UI Textは必要に応じて無効化する。Render Packet拡張・Frame Lifecycleの2026-12-16合意は削除せず、現在の描画復旧Scopeから後続工程へ移管する。詳細実行順は `glce_textured_mesh_workplan.md` B-08.F / C、全体優先順位は `glce_todo.md` を参照する。
+
+---
+
+## Decision: Renderer Frontend Configを利用対象別に構成し、汎用GeometryはByte容量・UI TextはGlyph容量で指定する
+
+**Status:** Accepted / Implementation Pending（UI Textの共有EBO容量決定の詳細は保留）  
+**Date:** 2026-12-18  
+**Scope:** TODO-003 B-08.F / B-08.C〜E / Renderer Frontend Config / GPU Buffer Capacity
+
+### Context / Decision
+
+旧 `renderer_registry_config_t` / `renderer_gpu_buffer_config_t` は内部Storageの分類で設定を分けており、Applicationが一つのMesh系列を設定する際に複数のConfigを触る必要があった。初期の論理容量設計ではLine数・点数・三角形数をByte Sizeへ換算する。Vertex Capacityへの統一も検討したが、組み込み用途でのメモリ予算の明確性、Vertex Format変更時の設定の安定性、Indexed GeometryのVBO / EBO独立性を重視してByte単位を採用する。
+
+- `renderer_frontend/core/renderer_frontend_config.h` を設け、利用者向けのConfig定義をFrontend公開操作から分離する。ConfigはLine / Static Point / Dynamic Point / Untextured / UI / UI Text等の利用対象別に構成し、Texture / Font / Material Resourceの設定を独立させる。内部Resource種別別HelperにはFrontendが必要な下位Configを組み立てて渡す。下位ManagerのHeader・Config型をApplicationに直接公開することを目的としない。
+- 同一契約のFrontend Config型を共通化する。`renderer_static_geometry_config_t`（Line / Static Point / Point Normal）には `vbo_capacity_bytes`、`max_geometry_count`、`max_allocation_count`。`renderer_dynamic_geometry_config_t`（Dynamic Point）には `vbo_capacity_bytes`。`renderer_static_indexed_geometry_config_t`（UI / 将来Textured候補）には `vbo_capacity_bytes`、`ebo_capacity_bytes`、`max_geometry_count`、`max_allocation_count` を持たせる。Indexed Geometryの固有契約・Allocation数の具体適用は各Slice移行時に確認する。
+- 汎用GeometryのVBO/EBO容量をByte単位とし、Primitive数 / Vertex数の容量換算を廃止する。Geometry ManagerのConfig・GPU Buffer容量計算・Application設定を追従させる。既存の意図したBuffer容量を移行時にByte数へ換算し、Static Pointの誤った2頂点分の算定は引き継がない。GeometryのTopology・有効Vertex数の制約はGeometry側に維持する。Buffer容量の端数だけを理由とする追加制約は導入せず、既存Allocator / Alignment / Backendの契約に従う。
+- UI Textは用途特化型であり、`renderer_ui_text_config_t` の `static_glyph_capacity`、`static_max_allocation_count`、`dynamic_glyph_capacity` を論理容量・管理設定として保持する。現行の固定Glyph（4 Vertex / 6 U16 Local Index）を前提に、Frontend等の適切なOwnerが checked arithmetic で必要Byte数を導出する。Font Registry設定はUI Text描画容量と独立させる。Static / DynamicでShader・不変の共有EBOを共有し、VBO / VAOを独立させる。
+- `renderer_frontend_config_t` は `line` / `static_point` / `dynamic_point` / `untextured` / `ui` / `ui_text` および独立の `texture` / `font` / `material` 設定を持つ構成を採用する。具体的なRegistry用Config型名・Field名は移行時に局所整合する。
+- 共有EBOの確保容量と有効Index列を区別する。未初期化領域をDrawで参照しない。現行は両Glyph容量の最大値から共通EBOを導出する方式。将来候補として `max_glyph_count_per_draw` の独立設定や分割Drawがあるが、今回確定せず既存のU16表現・Base Vertex・有効Range契約を維持する。UI Text移行時に再評価する。
+- DiagnosticsでByte容量、使用量、必要に応じ描画要素への換算を提供する。Configの設定単位と観測単位を混同しない。Diagnostics全体の整理は後続工程で実施し、現段階では既存参照の整合または一時無効化に留める。
+
+### Rationale / Supersession
+
+内部Field / Lifecycle HelperはResource型別、公開Configは利用対象別にすることで、実装責務の理解と利用者の設定のしやすさを両立する。同じ契約だけを共通化し、UI Textまで無理にByte指定に統一しない。2026-12-09〜10のFrontend Config集約Decisionのうち、Registry / GPU Buffer別分類と汎用Geometryの論理Primitive Capacity指定を置き換える。UI Textの既存Glyph容量、Geometry固有のSemantic Owner、BackendへのByte Size / Alignment / Usageの責務分離は維持する。
+
+### Implementation / Verification Status
+
+最新Baselineでは旧ConfigおよびLine数 / Point容量 / Triangle数を用いた計算が残る。最初にLine / Static Point / Point Normal Resource ManagerのByte容量仕様を変更し、Frontend Config・Application設定と整合させる。UI / UI Textの新Configは構成を合意したが、完全移行とEBO詳細は後続工程で実施する。新ConfigによるBuild / 描画・容量境界・終了時解放・Failure Injectionは未確認。文書更新ではSource変更・Build / Runtime・Commitの実行を行っていない。

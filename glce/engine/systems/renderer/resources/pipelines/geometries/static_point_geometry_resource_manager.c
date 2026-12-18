@@ -72,7 +72,7 @@ resource_pipeline_result_t static_point_geometry_resource_manager_create(const s
     }
 
     // GPU Buffer Manager.
-    if(!size_mul_checked(config_->static_point_capacity, sizeof(point_vertex_t) * 2, &gpu_buffer_size)) {
+    if(!size_mul_checked(config_->static_point_capacity, sizeof(point_vertex_t), &gpu_buffer_size)) {
         ret = RESOURCE_PIPELINE_OVERFLOW;
         ERROR_MESSAGE("static_point_geometry_resource_manager_create(%s) - Static Point Geometry VBO overflow.", resource_pipeline_result_to_str(ret));
         goto cleanup;

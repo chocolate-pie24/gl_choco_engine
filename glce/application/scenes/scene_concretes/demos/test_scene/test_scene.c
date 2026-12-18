@@ -21,15 +21,17 @@
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
 
-#include "engine/systems/renderer/resources/geometries/point_mesh_geometry.h"
 #include "engine/systems/renderer/resources/geometries/ui_mesh_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/static_point_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_text_mesh.h"
 
+#include "engine/systems/renderer/resources/pipelines/import_configs/static_point_geometry_import_config.h"
+
 #include "engine/systems/renderer/render_packet/render_packet.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/static_point_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/point_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
 
 #include "application/scenes/core/scene_types.h"
@@ -140,6 +142,9 @@ static scene_result_t test_scene_update(void* scene_concrete_, const platform_ev
 static scene_result_t test_scene_draw(void* scene_concrete_, renderer_frontend_t* renderer_frontend_);
 static bool test_scene_is_valid(const void* scene_concrete_);
 
+// Static Point Rendering
+static scene_result_t static_point_mesh_initialize(renderer_frontend_t* renderer_frontend_, static_point_mesh_t* out_mesh_);
+
 // Dynamic Point Rendering(Temporary)
 static scene_result_t dynamic_point_draw(const test_scene_t* test_scene_, renderer_frontend_t* renderer_frontend_);
 static void dynamic_point_vertices_update(test_scene_t* test_scene_);
@@ -177,11 +182,8 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
 
     const test_scene_config_t* scene_config = NULL;
     test_scene_t* tmp_test_scene = NULL;
-    point_vertex_t* tmp_test_vertices = NULL;
     flight_camera_t* tmp_flight_camera = NULL;
     render_packet_t* tmp_render_packet = NULL;
-
-    size_t tmp_vertex_count = 0;
 
     bool point_mesh_imported = false;
     bool large_icon_ui_mesh_imported = false;
@@ -228,21 +230,14 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
         goto cleanup;
     }
 
-    // Point Vertex
-    // ret = point_vertices_create(&tmp_test_vertices, &tmp_vertex_count);
-    // if(SCENE_SUCCESS != ret) {
-    //     ERROR_MESSAGE("test_scene_create(%s) - point_vertices_create failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
-    // mat4f_identity(&tmp_test_scene->point_mesh_model_matrix);
-    // ret_renderer_frontend = renderer_frontend_static_point_mesh_import_from_vertices(renderer_frontend_, "test_points", tmp_test_vertices, tmp_vertex_count, &tmp_test_scene->point_mesh);
-    // if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-    //     ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-    //     ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_static_point_mesh_import_from_vertices failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
-    // point_vertices_destroy(&tmp_test_vertices);
-    // point_mesh_imported = true;
+    // Static Point Mesh.
+    ret = static_point_mesh_initialize(renderer_frontend_, &tmp_test_scene->point_mesh);
+    if(SCENE_SUCCESS != ret) {
+        ERROR_MESSAGE("test_scene_create(%s) - static_point_mesh_initialize failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+    point_mesh_imported = true;
+    mat4f_identity(&tmp_test_scene->point_mesh_model_matrix);
 
     // Textures.
     ret_renderer_frontend = renderer_frontend_ui_mesh_import_from_file(renderer_frontend_, &s_ui_mesh_configs[0], asset_root_path_, &tmp_test_scene->large_icon_ui_mesh);
@@ -341,7 +336,6 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     *out_scene_concrete_ = (void*)tmp_test_scene;
     scene_config = NULL;
     tmp_test_scene = NULL;
-    tmp_test_vertices = NULL;
     tmp_flight_camera = NULL;
     tmp_render_packet = NULL;
 
@@ -407,10 +401,6 @@ cleanup:
             return ret;
         }
     }
-
-    if(NULL != tmp_test_vertices) {
-        point_vertices_destroy(&tmp_test_vertices);
-    }
     if(NULL != tmp_render_packet) {
         render_packet_destroy(&tmp_render_packet);
     }
@@ -459,12 +449,12 @@ static void test_scene_destroy(renderer_frontend_t* renderer_frontend_, void** s
         return;
     }
 
-    // ret_renderer_frontend = renderer_frontend_static_point_mesh_release(renderer_frontend_, &test_scene->point_mesh);
-    // if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-    //     ret = SCENE_DATA_CORRUPTED;
-    //     ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_static_point_mesh_release failed.", scene_result_to_str(ret));
-    //     return;
-    // }
+    ret_renderer_frontend = renderer_frontend_static_point_mesh_release(renderer_frontend_, &test_scene->point_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = SCENE_DATA_CORRUPTED;
+        ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_static_point_mesh_release failed.", scene_result_to_str(ret));
+        return;
+    }
 
     ret_renderer_frontend = renderer_frontend_ui_mesh_release(renderer_frontend_, &test_scene->large_icon_ui_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
@@ -608,12 +598,12 @@ static scene_result_t test_scene_draw(void* scene_concrete_, renderer_frontend_t
         goto cleanup;
     }
 
-    // ret_renderer_frontend = renderer_frontend_point_mesh_render_update(renderer_frontend_, &test_scene->view_matrix, &test_scene->projection_matrix);
-    // if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-    //     ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-    //     ERROR_MESSAGE("test_scene_draw(%s) - renderer_frontend_point_mesh_render_update failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
+    ret_renderer_frontend = renderer_frontend_point_mesh_render_update(renderer_frontend_, &test_scene->view_matrix, &test_scene->projection_matrix);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("test_scene_draw(%s) - renderer_frontend_point_mesh_render_update failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
 
     ret_renderer_frontend = renderer_frontend_ui_mesh_render_update(renderer_frontend_, &test_scene->view_matrix, &test_scene->projection_matrix);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
@@ -652,6 +642,59 @@ static bool test_scene_is_valid(const void* scene_concrete_) {
         return false;
     }
     return true;
+}
+
+static scene_result_t static_point_mesh_initialize(renderer_frontend_t* renderer_frontend_, static_point_mesh_t* out_mesh_) {
+    scene_result_t ret = SCENE_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    static_point_geometry_import_config_t* tmp_geometry_config = NULL;
+    point_vertex_t* tmp_vertices = NULL;
+    size_t tmp_vertex_count = 0;
+    static_point_mesh_t tmp_mesh = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, SCENE_INVALID_ARGUMENT);
+
+    ret = point_vertices_create(&tmp_vertices, &tmp_vertex_count);
+    if(SCENE_SUCCESS != ret) {
+        ERROR_MESSAGE("static_point_mesh_initialize(%s) - point_vertices_create failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_resource_pipeline = static_point_geometry_import_config_create_for_vertex_import("test_points", tmp_vertices, tmp_vertex_count, false, &tmp_geometry_config);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("static_point_mesh_initialize(%s) - Import config creation failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_frontend = renderer_frontend_static_point_mesh_import(renderer_frontend_, tmp_geometry_config, &tmp_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("static_point_mesh_initialize(%s) - renderer_frontend_static_point_mesh_import failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Output.
+    *out_mesh_ = tmp_mesh;
+
+    static_point_geometry_import_config_destroy(&tmp_geometry_config);
+    point_vertices_destroy(&tmp_vertices);
+
+    ret = SCENE_SUCCESS;
+
+cleanup:
+    if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
+        return ret;
+    }
+
+    static_point_geometry_import_config_destroy(&tmp_geometry_config);
+    point_vertices_destroy(&tmp_vertices);
+
+    return ret;
 }
 
 // AI(ChatGPT) Generated
@@ -922,12 +965,12 @@ static scene_result_t render_packet_build(const test_scene_t* test_scene_, rende
         goto cleanup;
     }
 
-    // ret_render_packet = render_packet_point_mesh_push(&test_scene_->point_mesh, &test_scene_->point_mesh_model_matrix, packet_);
-    // if(RENDER_PACKET_SUCCESS != ret_render_packet) {
-    //     ret = scene_result_convert_render_packet(ret_render_packet);
-    //     ERROR_MESSAGE("render_packet_build(%s) - render_packet_point_mesh_push failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
+    ret_render_packet = render_packet_point_mesh_push(&test_scene_->point_mesh, &test_scene_->point_mesh_model_matrix, packet_);
+    if(RENDER_PACKET_SUCCESS != ret_render_packet) {
+        ret = scene_result_convert_render_packet(ret_render_packet);
+        ERROR_MESSAGE("render_packet_build(%s) - render_packet_point_mesh_push failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
 
     ret_render_packet = render_packet_ui_mesh_push(&test_scene_->large_icon_ui_mesh, &test_scene_->large_icon_ui_mesh_model_matrix, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
