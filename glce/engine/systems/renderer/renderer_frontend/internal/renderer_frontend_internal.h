@@ -13,7 +13,6 @@ extern "C" {
 #include "engine/systems/renderer/core/renderer_types.h"
 
 // Resource Registries.
-typedef struct point_mesh_geometry_registry point_mesh_geometry_registry_t;
 typedef struct ui_mesh_geometry_registry ui_mesh_geometry_registry_t;
 typedef struct texture_registry texture_registry_t;
 typedef struct font_registry font_registry_t;
@@ -32,6 +31,7 @@ typedef struct untextured_mesh_shader untextured_mesh_shader_t;
 
 // Resource Managers.
 typedef struct line_geometry_resource_manager line_geometry_resource_manager_t;
+typedef struct static_point_geometry_resource_manager static_point_geometry_resource_manager_t;
 typedef struct point_normal_geometry_resource_manager point_normal_geometry_resource_manager_t;
 
 // Others.
@@ -40,7 +40,6 @@ typedef struct renderer_backend_context renderer_backend_context_t;
 
 typedef struct {
     // Geometry Registries
-    point_mesh_geometry_registry_t* point_mesh_geometry_registry;
     ui_mesh_geometry_registry_t* ui_mesh_geometry_registry;
 
     // Other Registries
@@ -50,8 +49,7 @@ typedef struct {
 
 typedef struct {
     // Point Mesh
-    gpu_buffer_manager_t* point_mesh_static_vbo_manager;
-    linear_gpu_buffer_manager_t* point_mesh_dynamic_vbo_manager;
+    // linear_gpu_buffer_manager_t* point_mesh_dynamic_vbo_manager;
 
     // UI Mesh
     gpu_buffer_manager_t* ui_mesh_vbo_manager;
@@ -70,9 +68,9 @@ typedef struct {
 
 typedef struct {
     point_mesh_shader_t* shader;
-    renderer_backend_vao_t* static_vao;
-    renderer_backend_vao_t* dynamic_vao;
-} point_mesh_render_resource_t;
+    renderer_backend_vao_t* vao;
+    // renderer_backend_vao_t* dynamic_vao;
+} static_point_mesh_render_resource_t;
 
 typedef struct {
     ui_mesh_shader_t* shader;
@@ -193,8 +191,8 @@ typedef struct linear_gpu_buffer_status {
 
 typedef struct gpu_buffer_statuses {
     gpu_buffer_status_t line_geometry_vbo;
-    gpu_buffer_status_t point_mesh_static_vbo;
-    linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
+    gpu_buffer_status_t static_point_mesh_vbo;
+    // linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
     gpu_buffer_status_t ui_mesh_vbo;
     gpu_buffer_status_t ui_mesh_ebo;
     gpu_buffer_status_t untextured_mesh_vbo;
@@ -209,9 +207,10 @@ struct renderer_frontend {
     line_geometry_resource_manager_t* line_geometry_resource_manager;
     point_normal_geometry_resource_manager_t* point_normal_geometry_resource_manager;
     phong_material_registry_t* phong_material_registry;
+    static_point_geometry_resource_manager_t* static_point_geometry_resource_manager;
 
     line_mesh_render_resource_t* line_mesh_render_resource;
-    point_mesh_render_resource_t* point_mesh_render_resource;
+    static_point_mesh_render_resource_t* static_point_mesh_render_resource;
     ui_mesh_render_resource_t* ui_mesh_render_resource;
     untextured_mesh_render_resource_t* untextured_mesh_render_resource;
     ui_text_mesh_render_resource_t* ui_text_mesh_render_resource;

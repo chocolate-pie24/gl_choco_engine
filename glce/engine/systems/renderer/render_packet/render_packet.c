@@ -18,7 +18,7 @@
 #include "engine/systems/renderer/render_packet/core/render_packet_err_utils.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
-#include "engine/systems/renderer/resources/meshes/point_mesh.h"
+#include "engine/systems/renderer/resources/meshes/static_point_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 

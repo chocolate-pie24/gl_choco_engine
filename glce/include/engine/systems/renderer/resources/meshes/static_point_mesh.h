@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_MESHES_POINT_MESH_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_MESHES_POINT_MESH_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_MESHES_STATIC_POINT_MESH_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_MESHES_STATIC_POINT_MESH_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -21,19 +21,15 @@ extern "C" {
  *
  * extensionがNULLの場合、拡張子なしを意味する。
  */
-typedef struct point_mesh_config {
+typedef struct static_point_mesh_config {
     const char* geometry_subdirectory;  // assetsからの相対パス
     const char* geometry_resource_name;
     const char* geometry_extension;
-} point_mesh_config_t;
+} static_point_mesh_config_t;
 
 typedef struct static_point_mesh {
     uint16_t geometry_id;
 } static_point_mesh_t;
-
-typedef struct dynamic_point_mesh {
-    draw_range_t range;
-} dynamic_point_mesh_t;
 
 #ifdef __cplusplus
 }

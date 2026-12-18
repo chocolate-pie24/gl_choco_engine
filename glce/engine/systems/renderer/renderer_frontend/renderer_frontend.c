@@ -47,7 +47,7 @@
 #include "engine/systems/renderer/resources/fonts/font_catalog.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
-#include "engine/systems/renderer/resources/meshes/point_mesh.h"
+#include "engine/systems/renderer/resources/meshes/static_point_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_text_mesh.h"
@@ -62,7 +62,7 @@
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/line_geometry_resource_manager.h"
-#include "engine/systems/renderer/resources/pipelines/geometries/point_mesh_geometry_pipeline.h"
+#include "engine/systems/renderer/resources/pipelines/geometries/static_point_geometry_resource_manager.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/ui_mesh_geometry_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/point_normal_geometry_resource_manager.h"
 
@@ -89,7 +89,7 @@
 
 // 将来的にrenderer_frontend/render_resourcesに移しても良い(ただしapplicationには非公開とし、窓口はあくまでrenderer_frontendにする)
 
-static renderer_frontend_result_t resource_managers_create(renderer_backend_context_t* backend_context_, subsystem_allocator_t* allocator_, const renderer_frontend_config_t* config_, line_geometry_resource_manager_t** out_line_geometry_resource_manager_, point_normal_geometry_resource_manager_t** out_point_normal_geometry_resource_manager_);
+static renderer_frontend_result_t resource_managers_create(renderer_backend_context_t* backend_context_, subsystem_allocator_t* allocator_, const renderer_frontend_config_t* config_, line_geometry_resource_manager_t** out_line_geometry_resource_manager_, static_point_geometry_resource_manager_t** out_static_point_geometry_resource_manager_, point_normal_geometry_resource_manager_t** out_point_normal_geometry_resource_manager_);
 static renderer_frontend_result_t resource_managers_deinitialize(renderer_frontend_t* renderer_frontend_);
 
 static renderer_frontend_result_t resource_registries_create(subsystem_allocator_t* allocator_, const renderer_registry_config_t* config_, resource_registries_t** out_registries_);
@@ -102,9 +102,10 @@ static renderer_frontend_result_t line_mesh_render_resource_create(subsystem_all
 static void line_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, line_mesh_render_resource_t* render_resource_);
 static renderer_frontend_result_t line_mesh_shader_attribute_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, line_geometry_resource_manager_t* resource_manager_);
 
-static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_allocator_t* allocator_, gpu_buffer_manager_t* static_vbo_manager_, linear_gpu_buffer_manager_t* dynamic_vbo_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, point_mesh_render_resource_t** out_render_resource_);
-static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, point_mesh_render_resource_t* render_resource_);
-static renderer_frontend_result_t point_mesh_static_vao_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, gpu_buffer_manager_t* vbo_manager_);
+// static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_allocator_t* allocator_, gpu_buffer_manager_t* static_vbo_manager_, linear_gpu_buffer_manager_t* dynamic_vbo_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, point_mesh_render_resource_t** out_render_resource_);
+static renderer_frontend_result_t static_point_mesh_render_resource_create(subsystem_allocator_t* allocator_, static_point_geometry_resource_manager_t* resource_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, static_point_mesh_render_resource_t** out_render_resource_);
+static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, static_point_mesh_render_resource_t* render_resource_);
+static renderer_frontend_result_t point_mesh_static_vao_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, static_point_geometry_resource_manager_t* resource_manager_);
 static renderer_frontend_result_t point_mesh_dynamic_vao_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, linear_gpu_buffer_manager_t* vbo_manager_);
 
 static renderer_frontend_result_t ui_mesh_render_resource_create(subsystem_allocator_t* allocator_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, ui_mesh_render_resource_t** out_render_resource_);
@@ -124,7 +125,7 @@ static renderer_frontend_result_t ui_text_mesh_dynamic_vao_initialize(renderer_b
 static bool resource_registries_is_valid(const resource_registries_t* registry_);
 static bool gpu_buffer_managers_is_valid(const gpu_buffer_managers_t* buffer_managers_);
 static bool line_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const line_mesh_render_resource_t* render_resource_);
-static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const point_mesh_render_resource_t* render_resource_);
+static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const static_point_mesh_render_resource_t* render_resource_);
 static bool ui_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const ui_mesh_render_resource_t* render_resource_);
 static bool untextured_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const untextured_mesh_render_resource_t* render_resource_);
 static bool ui_text_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const ui_text_mesh_render_resource_t* render_resource_);
@@ -149,14 +150,16 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
     renderer_backend_context_t* tmp_renderer_backend = NULL;
 
     line_mesh_render_resource_t* tmp_line_mesh_render_resource = NULL;
-    point_mesh_render_resource_t* tmp_point_mesh_render_resource = NULL;
+    static_point_mesh_render_resource_t* tmp_static_point_mesh_render_resource = NULL;
     ui_mesh_render_resource_t* tmp_ui_mesh_render_resource = NULL;
     untextured_mesh_render_resource_t* tmp_untextured_mesh_render_resource = NULL;
     ui_text_mesh_render_resource_t* tmp_ui_text_mesh_render_resource = NULL;
+
     resource_registries_t* tmp_registries = NULL;
     gpu_buffer_managers_t* tmp_gpu_buffer_managers = NULL;
 
     line_geometry_resource_manager_t* tmp_line_geometry_resource_manager = NULL;
+    static_point_geometry_resource_manager_t* tmp_static_point_geometry_resource_manager = NULL;
     point_normal_geometry_resource_manager_t* tmp_point_normal_geometry_resource_manager = NULL;
     phong_material_registry_t* tmp_phong_material_registry = NULL;
 
@@ -193,7 +196,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
         goto cleanup;
     }
 
-    ret = resource_managers_create(tmp_renderer_backend, allocator_, config_, &tmp_line_geometry_resource_manager, &tmp_point_normal_geometry_resource_manager);
+    ret = resource_managers_create(tmp_renderer_backend, allocator_, config_, &tmp_line_geometry_resource_manager, &tmp_static_point_geometry_resource_manager, &tmp_point_normal_geometry_resource_manager);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_frontend_create(%s) - resource_managers_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
@@ -218,9 +221,9 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
         goto cleanup;
     }
 
-    ret = point_mesh_render_resource_create(allocator_, tmp_gpu_buffer_managers->point_mesh_static_vbo_manager, tmp_gpu_buffer_managers->point_mesh_dynamic_vbo_manager, tmp_renderer_backend, executable_directory_, shader_dir_, &tmp_point_mesh_render_resource);
+    ret = static_point_mesh_render_resource_create(allocator_, tmp_static_point_geometry_resource_manager, tmp_renderer_backend, executable_directory_, shader_dir_, &tmp_static_point_mesh_render_resource);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
-        ERROR_MESSAGE("renderer_frontend_create(%s) - point_mesh_render_resource_create failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_create(%s) - static_point_mesh_render_resource_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -250,7 +253,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
 
     tmp_renderer_frontend->renderer_backend_context = tmp_renderer_backend;
     tmp_renderer_frontend->line_mesh_render_resource = tmp_line_mesh_render_resource;
-    tmp_renderer_frontend->point_mesh_render_resource = tmp_point_mesh_render_resource;
+    tmp_renderer_frontend->static_point_mesh_render_resource = tmp_static_point_mesh_render_resource;
     tmp_renderer_frontend->ui_mesh_render_resource = tmp_ui_mesh_render_resource;
     tmp_renderer_frontend->untextured_mesh_render_resource = tmp_untextured_mesh_render_resource;
     tmp_renderer_frontend->ui_text_mesh_render_resource = tmp_ui_text_mesh_render_resource;
@@ -262,7 +265,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
 
     tmp_renderer_backend = NULL;
     tmp_line_mesh_render_resource = NULL;
-    tmp_point_mesh_render_resource = NULL;
+    tmp_static_point_mesh_render_resource = NULL;
     tmp_ui_mesh_render_resource = NULL;
     tmp_untextured_mesh_render_resource = NULL;
     tmp_ui_text_mesh_render_resource = NULL;
@@ -294,8 +297,8 @@ cleanup:
     if(NULL != tmp_line_mesh_render_resource && NULL != tmp_renderer_backend) {
         line_mesh_render_resource_deinitialize(tmp_renderer_backend, tmp_line_mesh_render_resource);
     }
-    if(NULL != tmp_point_mesh_render_resource && NULL != tmp_renderer_backend) {
-        point_mesh_render_resource_deinitialize(tmp_renderer_backend, tmp_point_mesh_render_resource);
+    if(NULL != tmp_static_point_mesh_render_resource && NULL != tmp_renderer_backend) {
+        point_mesh_render_resource_deinitialize(tmp_renderer_backend, tmp_static_point_mesh_render_resource);
     }
     if(NULL != tmp_ui_mesh_render_resource && NULL != tmp_renderer_backend) {
         ui_mesh_render_resource_deinitialize(tmp_renderer_backend, tmp_ui_mesh_render_resource);
@@ -356,8 +359,8 @@ void renderer_frontend_deinitialize(renderer_frontend_t* renderer_frontend_) {
     if(NULL != renderer_frontend_->line_mesh_render_resource && NULL != renderer_frontend_->renderer_backend_context) {
         line_mesh_render_resource_deinitialize(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource);
     }
-    if(NULL != renderer_frontend_->point_mesh_render_resource && NULL != renderer_frontend_->renderer_backend_context) {
-        point_mesh_render_resource_deinitialize(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource);
+    if(NULL != renderer_frontend_->static_point_mesh_render_resource && NULL != renderer_frontend_->renderer_backend_context) {
+        point_mesh_render_resource_deinitialize(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource);
     }
     if(NULL != renderer_frontend_->ui_mesh_render_resource && NULL != renderer_frontend_->renderer_backend_context) {
         ui_mesh_render_resource_deinitialize(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_mesh_render_resource);
@@ -586,42 +589,43 @@ renderer_frontend_result_t renderer_frontend_static_point_mesh_draw(renderer_fro
 
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
-    const draw_range_t* draw_range = NULL;
+    draw_range_t draw_range = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    draw_range = point_mesh_geometry_registry_draw_range_get(renderer_frontend_->resource_registries->point_mesh_geometry_registry, mesh_->geometry_id);
-    if(NULL == draw_range) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_draw(%s) - point_mesh_geometry_registry_draw_range_get failed.", renderer_frontend_result_to_str(ret));
+    ret_resource_pipeline = static_point_geometry_resource_manager_draw_range_get(renderer_frontend_->static_point_geometry_resource_manager, mesh_->geometry_id, &draw_range);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("renderer_frontend_static_point_mesh_draw(%s) - static_point_geometry_resource_manager_draw_range_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_shader = point_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader);
+    ret_shader = point_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource->shader);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
         ERROR_MESSAGE("renderer_frontend_static_point_mesh_draw(%s) - point_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_shader = point_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader, model_matrix_, true);
+    ret_shader = point_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource->shader, model_matrix_, true);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
         ERROR_MESSAGE("renderer_frontend_static_point_mesh_draw(%s) - point_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->static_vao);
+    ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource->vao);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_static_point_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_POINTS, draw_range);
+    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_POINTS, &draw_range);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_static_point_mesh_draw(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
@@ -634,72 +638,72 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_draw(renderer_frontend_t* renderer_frontend_, const dynamic_point_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+// renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_draw(renderer_frontend_t* renderer_frontend_, const dynamic_point_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
+//     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
-    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+//     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
+//     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
 
-    size_t byte_offset = 0;
-    size_t byte_size = 0;
+//     size_t byte_offset = 0;
+//     size_t byte_size = 0;
 
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    if(0 == mesh_->range.count) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - Provided mesh_->range.count is not valid.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!size_mul_checked(mesh_->range.first, sizeof(point_vertex_t), &byte_offset)) {
-        ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!size_mul_checked(mesh_->range.count, sizeof(point_vertex_t), &byte_size)) {
-        ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!linear_gpu_buffer_manager_is_in_range(renderer_frontend_->gpu_buffer_managers->point_mesh_dynamic_vbo_manager, byte_offset, byte_size)) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - GPU Buffer Range is not valid.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(model_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     if(0 == mesh_->range.count) {
+//         ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - Provided mesh_->range.count is not valid.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     if(!size_mul_checked(mesh_->range.first, sizeof(point_vertex_t), &byte_offset)) {
+//         ret = RENDERER_FRONTEND_OVERFLOW;
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     if(!size_mul_checked(mesh_->range.count, sizeof(point_vertex_t), &byte_size)) {
+//         ret = RENDERER_FRONTEND_OVERFLOW;
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - range overflow.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     if(!linear_gpu_buffer_manager_is_in_range(renderer_frontend_->gpu_buffer_managers->point_mesh_dynamic_vbo_manager, byte_offset, byte_size)) {
+//         ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - GPU Buffer Range is not valid.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret_shader = point_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - point_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     ret_shader = point_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader);
+//     if(SHADER_SUCCESS != ret_shader) {
+//         ret = renderer_frontend_result_convert_shader(ret_shader);
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - point_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret_shader = point_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader, model_matrix_, true);
-    if(SHADER_SUCCESS != ret_shader) {
-        ret = renderer_frontend_result_convert_shader(ret_shader);
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - point_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     ret_shader = point_mesh_shader_model_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader, model_matrix_, true);
+//     if(SHADER_SUCCESS != ret_shader) {
+//         ret = renderer_frontend_result_convert_shader(ret_shader);
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - point_mesh_shader_model_matrix_set failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->dynamic_vao);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     ret_renderer_backend = renderer_backend_vao_bind(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->dynamic_vao);
+//     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+//         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_POINTS, &mesh_->range);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     ret_renderer_backend = renderer_backend_draw_arrays(renderer_frontend_->renderer_backend_context, RENDERING_PRIMITIVE_POINTS, &mesh_->range);
+//     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+//         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_draw(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret = RENDERER_FRONTEND_SUCCESS;
+//     ret = RENDERER_FRONTEND_SUCCESS;
 
-cleanup:
-    return ret;
-}
+// cleanup:
+//     return ret;
+// }
 
 renderer_frontend_result_t renderer_frontend_point_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -710,21 +714,21 @@ renderer_frontend_result_t renderer_frontend_point_mesh_render_update(renderer_f
     IF_ARG_NULL_GOTO_CLEANUP(view_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(projection_matrix_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_shader = point_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader);
+    ret_shader = point_mesh_shader_use(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource->shader);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
         ERROR_MESSAGE("renderer_frontend_point_mesh_render_update(%s) - point_mesh_shader_use failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_shader = point_mesh_shader_projection_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader, projection_matrix_, true);
+    ret_shader = point_mesh_shader_projection_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource->shader, projection_matrix_, true);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
         ERROR_MESSAGE("renderer_frontend_point_mesh_render_update(%s) - point_mesh_shader_projection_matrix_set failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_shader = point_mesh_shader_view_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource->shader, view_matrix_, true);
+    ret_shader = point_mesh_shader_view_matrix_set(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource->shader, view_matrix_, true);
     if(SHADER_SUCCESS != ret_shader) {
         ret = renderer_frontend_result_convert_shader(ret_shader);
         ERROR_MESSAGE("renderer_frontend_point_mesh_render_update(%s) - point_mesh_shader_view_matrix_set failed.", renderer_frontend_result_to_str(ret));
@@ -737,109 +741,110 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_static_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, static_point_mesh_t* out_mesh_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+// renderer_frontend_result_t renderer_frontend_static_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, static_point_mesh_t* out_mesh_) {
+//     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+//     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
-    uint16_t tmp_id = 0;
+//     uint16_t tmp_id = 0;
 
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = point_mesh_geometry_pipeline_import_from_vertices(renderer_frontend_->gpu_buffer_managers->point_mesh_static_vbo_manager, renderer_frontend_->resource_registries->point_mesh_geometry_registry, resource_name_, vertices_, vertex_count_, &tmp_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_import_from_vertices(%s) - point_mesh_geometry_pipeline_import_from_vertices failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     // create_aabbは仮でfalse
+//     ret_resource_pipeline = static_point_geometry_resource_manager_resource_import(renderer_frontend_->static_point_geometry_resource_manager, resource_name_, vertices_, vertex_count_, false, &tmp_id);
+//     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+//         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+//         ERROR_MESSAGE("renderer_frontend_static_point_mesh_import_from_vertices(%s) - static_point_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    out_mesh_->geometry_id = tmp_id;
+//     out_mesh_->geometry_id = tmp_id;
 
-    ret = RENDERER_FRONTEND_SUCCESS;
+//     ret = RENDERER_FRONTEND_SUCCESS;
 
-cleanup:
-    return ret;
-}
+// cleanup:
+//     return ret;
+// }
 
-renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const point_vertex_t* vertices_, size_t vertex_count_, dynamic_point_mesh_t* out_mesh_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+// renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_import_from_vertices(renderer_frontend_t* renderer_frontend_, const point_vertex_t* vertices_, size_t vertex_count_, dynamic_point_mesh_t* out_mesh_) {
+//     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+//     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
-    dynamic_point_mesh_t tmp_mesh = { 0 };
-    size_t offset = 0;
-    size_t write_size = 0;
+//     dynamic_point_mesh_t tmp_mesh = { 0 };
+//     size_t offset = 0;
+//     size_t write_size = 0;
 
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    if(!size_mul_checked(sizeof(point_vertex_t), vertex_count_, &write_size)) {
-        ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_import_from_vertices(%s) - VBO write size overflow.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    ret_buffer_manager = linear_gpu_buffer_manager_write(renderer_frontend_->gpu_buffer_managers->point_mesh_dynamic_vbo_manager, write_size, (const void*)vertices_, &offset);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_import_from_vertices(%s) - linear_gpu_buffer_manager_write failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     if(!size_mul_checked(sizeof(point_vertex_t), vertex_count_, &write_size)) {
+//         ret = RENDERER_FRONTEND_OVERFLOW;
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_import_from_vertices(%s) - VBO write size overflow.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     ret_buffer_manager = linear_gpu_buffer_manager_write(renderer_frontend_->gpu_buffer_managers->point_mesh_dynamic_vbo_manager, write_size, (const void*)vertices_, &offset);
+//     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+//         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_import_from_vertices(%s) - linear_gpu_buffer_manager_write failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    tmp_mesh.range.first = offset / sizeof(point_vertex_t);
-    tmp_mesh.range.count = vertex_count_;
+//     tmp_mesh.range.first = offset / sizeof(point_vertex_t);
+//     tmp_mesh.range.count = vertex_count_;
 
-    *out_mesh_ = tmp_mesh;
+//     *out_mesh_ = tmp_mesh;
 
-    ret = RENDERER_FRONTEND_SUCCESS;
+//     ret = RENDERER_FRONTEND_SUCCESS;
 
-cleanup:
-    return ret;
-}
+// cleanup:
+//     return ret;
+// }
 
-renderer_frontend_result_t renderer_frontend_static_point_mesh_release(renderer_frontend_t* renderer_frontend_, const static_point_mesh_t* mesh_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+// renderer_frontend_result_t renderer_frontend_static_point_mesh_release(renderer_frontend_t* renderer_frontend_, const static_point_mesh_t* mesh_) {
+//     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+//     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_resource_pipeline = point_mesh_geometry_pipeline_release(renderer_frontend_->gpu_buffer_managers->point_mesh_static_vbo_manager, renderer_frontend_->resource_registries->point_mesh_geometry_registry, mesh_->geometry_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_release(%s) - point_mesh_geometry_pipeline_release failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     ret_resource_pipeline = static_point_geometry_resource_manager_resource_release(renderer_frontend_->static_point_geometry_resource_manager, mesh_->geometry_id);
+//     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+//         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+//         ERROR_MESSAGE("renderer_frontend_static_point_mesh_release(%s) - static_point_geometry_resource_manager_resource_release failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret = RENDERER_FRONTEND_SUCCESS;
+//     ret = RENDERER_FRONTEND_SUCCESS;
 
-cleanup:
-    return ret;
-}
+// cleanup:
+//     return ret;
+// }
 
-renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+// renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_vbo_reset(renderer_frontend_t* renderer_frontend_) {
+//     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+//     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
-    ret_buffer_manager = linear_gpu_buffer_manager_reset(renderer_frontend_->gpu_buffer_managers->point_mesh_dynamic_vbo_manager);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_vbo_reset(%s) - linear_gpu_buffer_manager_reset failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+//     ret_buffer_manager = linear_gpu_buffer_manager_reset(renderer_frontend_->gpu_buffer_managers->point_mesh_dynamic_vbo_manager);
+//     if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+//         ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
+//         ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_vbo_reset(%s) - linear_gpu_buffer_manager_reset failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
 
-    ret = RENDERER_FRONTEND_SUCCESS;
+//     ret = RENDERER_FRONTEND_SUCCESS;
 
-cleanup:
-    return ret;
-}
+// cleanup:
+//     return ret;
+// }
 
 renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* renderer_frontend_, const ui_mesh_t* mesh_, const mat4x4f_t* model_matrix_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -1625,7 +1630,7 @@ bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_) {
 
     if(NULL == renderer_frontend_->renderer_backend_context ||
        NULL == renderer_frontend_->line_mesh_render_resource ||
-       NULL == renderer_frontend_->point_mesh_render_resource ||
+       NULL == renderer_frontend_->static_point_mesh_render_resource ||
        NULL == renderer_frontend_->ui_mesh_render_resource ||
        NULL == renderer_frontend_->untextured_mesh_render_resource ||
        NULL == renderer_frontend_->resource_registries ||
@@ -1660,7 +1665,7 @@ bool renderer_frontend_is_valid(const renderer_frontend_t* renderer_frontend_) {
     if(!line_mesh_render_resource_is_valid(renderer_frontend_->renderer_backend_context, renderer_frontend_->line_mesh_render_resource)) {
         return false;
     }
-    if(!point_mesh_render_resource_is_valid(renderer_frontend_->renderer_backend_context, renderer_frontend_->point_mesh_render_resource)) {
+    if(!point_mesh_render_resource_is_valid(renderer_frontend_->renderer_backend_context, renderer_frontend_->static_point_mesh_render_resource)) {
         return false;
     }
     if(!ui_mesh_render_resource_is_valid(renderer_frontend_->renderer_backend_context, renderer_frontend_->ui_mesh_render_resource)) {
@@ -1693,8 +1698,8 @@ void renderer_frontend_gpu_buffer_status_print(renderer_frontend_t* renderer_fro
     fprintf(stdout, "\033[1;35m[GPU BUFFER STATUS]\n\n");
 
     gpu_buffer_status_print("Line Geometry VBO", "Lines", &statuses->line_geometry_vbo);
-    gpu_buffer_status_print("Point Mesh Static VBO", "Points", &statuses->point_mesh_static_vbo);
-    linear_gpu_buffer_status_print("Point Mesh Dynamic VBO", "Points", &statuses->point_mesh_dynamic_vbo);
+    gpu_buffer_status_print("Point Mesh Static VBO", "Points", &statuses->static_point_mesh_vbo);
+    // linear_gpu_buffer_status_print("Point Mesh Dynamic VBO", "Points", &statuses->point_mesh_dynamic_vbo);
     gpu_buffer_status_print("UI Mesh VBO", "Geometries", &statuses->ui_mesh_vbo);
     gpu_buffer_status_print("UI Mesh EBO", "Geometries", &statuses->ui_mesh_ebo);
     gpu_buffer_status_print("Untextured Mesh VBO", "Vertices", &statuses->untextured_mesh_vbo);
@@ -1707,18 +1712,28 @@ void renderer_frontend_gpu_buffer_status_print(renderer_frontend_t* renderer_fro
     funlockfile(stdout);
 }
 
-static renderer_frontend_result_t resource_managers_create(renderer_backend_context_t* backend_context_, subsystem_allocator_t* allocator_, const renderer_frontend_config_t* config_, line_geometry_resource_manager_t** out_line_geometry_resource_manager_, point_normal_geometry_resource_manager_t** out_point_normal_geometry_resource_manager_) {
+static renderer_frontend_result_t resource_managers_create(
+    renderer_backend_context_t* backend_context_,
+    subsystem_allocator_t* allocator_,
+    const renderer_frontend_config_t* config_,
+    line_geometry_resource_manager_t** out_line_geometry_resource_manager_,
+    static_point_geometry_resource_manager_t** out_static_point_geometry_resource_manager_,
+    point_normal_geometry_resource_manager_t** out_point_normal_geometry_resource_manager_) {
+
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     line_geometry_resource_manager_t* tmp_line_geometry_resource_manager = NULL;
+    static_point_geometry_resource_manager_t* tmp_static_point_geometry_resource_manager = NULL;
     point_normal_geometry_resource_manager_t* tmp_point_normal_geometry_resource_manager = NULL;
 
     line_geometry_resource_manager_config_t line_geometry_resource_manager_config = { 0 };
+    static_point_geometry_resource_manager_config_t static_point_geometry_resource_manager_config = { 0 };
     point_normal_geometry_resource_manager_config_t point_normal_geometry_resource_manager_config = { 0 };
 
     bool line_geometry_resource_manager_created = false;
+    bool static_point_geometry_resource_manager_created = false;
     bool point_normal_geometry_resource_manager_created = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -1740,6 +1755,18 @@ static renderer_frontend_result_t resource_managers_create(renderer_backend_cont
     }
     line_geometry_resource_manager_created = true;
 
+    // Static Point Geometry.
+    static_point_geometry_resource_manager_config.max_geometry_count = config_->registry_config.max_point_mesh_geometry_count;
+    static_point_geometry_resource_manager_config.static_point_capacity = config_->gpu_buffer_config.static_point_capacity;
+    static_point_geometry_resource_manager_config.max_allocation_count = config_->gpu_buffer_config.static_point_max_allocation_count;
+    ret_resource_pipeline = static_point_geometry_resource_manager_create(&static_point_geometry_resource_manager_config, backend_context_, allocator_, &tmp_static_point_geometry_resource_manager);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("resource_managers_create(%s) - static_point_geometry_resource_manager_create failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    static_point_geometry_resource_manager_created = true;
+
     // Point Normal Geometry.
     point_normal_geometry_resource_manager_config.max_geometry_count = config_->registry_config.max_point_normal_geometry_count;
     point_normal_geometry_resource_manager_config.triangle_capacity = config_->gpu_buffer_config.point_normal_triangle_capacity;
@@ -1753,6 +1780,7 @@ static renderer_frontend_result_t resource_managers_create(renderer_backend_cont
     point_normal_geometry_resource_manager_created = true;
 
     *out_line_geometry_resource_manager_ = tmp_line_geometry_resource_manager;
+    *out_static_point_geometry_resource_manager_ = tmp_static_point_geometry_resource_manager;
     *out_point_normal_geometry_resource_manager_ = tmp_point_normal_geometry_resource_manager;
     tmp_line_geometry_resource_manager = NULL;
 
@@ -1767,6 +1795,14 @@ cleanup:
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = RENDERER_FRONTEND_DATA_CORRUPTED;
             ERROR_MESSAGE("resource_managers_create(%s) - point_normal_geometry_resource_manager_deinitialize failed.", renderer_frontend_result_to_str(ret));
+            return ret;
+        }
+    }
+    if(static_point_geometry_resource_manager_created && NULL != tmp_static_point_geometry_resource_manager) {
+        ret_resource_pipeline = static_point_geometry_resource_manager_deinitialize(tmp_static_point_geometry_resource_manager);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("resource_managers_create(%s) - static_point_geometry_resource_manager_deinitialize failed.", renderer_frontend_result_to_str(ret));
             return ret;
         }
     }
@@ -1795,6 +1831,13 @@ static renderer_frontend_result_t resource_managers_deinitialize(renderer_fronte
         goto cleanup;
     }
 
+    ret_resource_pipeline = static_point_geometry_resource_manager_deinitialize(renderer_frontend_->static_point_geometry_resource_manager);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("resource_managers_deinitialize(%s) - static_point_geometry_resource_manager_deinitialize failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
     ret_resource_pipeline = point_normal_geometry_resource_manager_deinitialize(renderer_frontend_->point_normal_geometry_resource_manager);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
@@ -1817,7 +1860,6 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
 
     resource_registries_t* tmp_registries = NULL;
 
-    point_mesh_geometry_registry_t* tmp_point_mesh_geometry_registry = NULL;
     ui_mesh_geometry_registry_t* tmp_ui_mesh_geometry_registry = NULL;
 
     texture_registry_t* tmp_texture_registry = NULL;
@@ -1832,13 +1874,6 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = renderer_frontend_result_convert_subsystem_allocator(ret_subsystem_allocator);
         ERROR_MESSAGE("resource_registries_create(%s) - Failed to allocate resource_registries_t instance.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_resource_registry = point_mesh_geometry_registry_create(config_->max_point_mesh_geometry_count, allocator_, &tmp_point_mesh_geometry_registry);
-    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("resource_registries_create(%s) - point_mesh_geometry_registry_create failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1863,14 +1898,12 @@ static renderer_frontend_result_t resource_registries_create(subsystem_allocator
         goto cleanup;
     }
 
-    tmp_registries->point_mesh_geometry_registry = tmp_point_mesh_geometry_registry;
     tmp_registries->ui_mesh_geometry_registry = tmp_ui_mesh_geometry_registry;
     tmp_registries->texture_registry = tmp_texture_registry;
     tmp_registries->font_registry = tmp_font_registry;
 
     *out_registries_ = tmp_registries;
     tmp_registries = NULL;
-    tmp_point_mesh_geometry_registry = NULL;
     tmp_ui_mesh_geometry_registry = NULL;
     tmp_texture_registry = NULL;
     tmp_font_registry = NULL;
@@ -1885,10 +1918,6 @@ static void resource_registries_deinitialize(renderer_frontend_t* renderer_front
     if(NULL == renderer_frontend_ || NULL == renderer_frontend_->resource_registries || NULL == renderer_frontend_->gpu_buffer_managers) {
         return;
     }
-
-    point_mesh_geometry_registry_deinitialize(
-        renderer_frontend_->resource_registries->point_mesh_geometry_registry,
-        renderer_frontend_->gpu_buffer_managers->point_mesh_static_vbo_manager);
 
     ui_mesh_geometry_registry_deinitialize(
         renderer_frontend_->resource_registries->ui_mesh_geometry_registry,
@@ -1948,38 +1977,21 @@ static renderer_frontend_result_t gpu_buffer_managers_create(subsystem_allocator
         goto cleanup;
     }
 
-    // Point Mesh Static VBO Manager
-    if(!size_mul_checked(config_->static_point_capacity, sizeof(point_vertex_t), &buffer_size)) {
-        ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("gpu_buffer_managers_create(%s) - Point Mesh static vbo overflow.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    gpu_buffer_manager_config.base_align = sizeof(point_vertex_t);
-    gpu_buffer_manager_config.buffer_usage = BUFFER_USAGE_STATIC;
-    gpu_buffer_manager_config.max_allocation_count = config_->static_point_max_allocation_count;
-    gpu_buffer_manager_config.gpu_buffer_size = buffer_size;
-    ret_buffer_manager = gpu_buffer_manager_create(backend_context_, &gpu_buffer_manager_config, &tmp_buffer_managers->point_mesh_static_vbo_manager);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-        ERROR_MESSAGE("gpu_buffer_managers_create(%s) - gpu_buffer_manager_create failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
     // Point Mesh Dynamic VBO Manager
-    if(!size_mul_checked(config_->dynamic_point_capacity, sizeof(point_vertex_t), &buffer_size)) {
-        ret = RENDERER_FRONTEND_OVERFLOW;
-        ERROR_MESSAGE("gpu_buffer_managers_create(%s) - Point Mesh dynamic vbo overflow.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    linear_gpu_buffer_manager_config.base_align = sizeof(point_vertex_t);
-    linear_gpu_buffer_manager_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
-    linear_gpu_buffer_manager_config.gpu_buffer_size = buffer_size;
-    ret_buffer_manager = linear_gpu_buffer_manager_create(backend_context_, &linear_gpu_buffer_manager_config, &tmp_buffer_managers->point_mesh_dynamic_vbo_manager);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-        ERROR_MESSAGE("gpu_buffer_managers_create(%s) - linear_gpu_buffer_manager_create failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+    // if(!size_mul_checked(config_->dynamic_point_capacity, sizeof(point_vertex_t), &buffer_size)) {
+    //     ret = RENDERER_FRONTEND_OVERFLOW;
+    //     ERROR_MESSAGE("gpu_buffer_managers_create(%s) - Point Mesh dynamic vbo overflow.", renderer_frontend_result_to_str(ret));
+    //     goto cleanup;
+    // }
+    // linear_gpu_buffer_manager_config.base_align = sizeof(point_vertex_t);
+    // linear_gpu_buffer_manager_config.buffer_usage = BUFFER_USAGE_DYNAMIC;
+    // linear_gpu_buffer_manager_config.gpu_buffer_size = buffer_size;
+    // ret_buffer_manager = linear_gpu_buffer_manager_create(backend_context_, &linear_gpu_buffer_manager_config, &tmp_buffer_managers->point_mesh_dynamic_vbo_manager);
+    // if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
+    //     ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
+    //     ERROR_MESSAGE("gpu_buffer_managers_create(%s) - linear_gpu_buffer_manager_create failed.", renderer_frontend_result_to_str(ret));
+    //     goto cleanup;
+    // }
 
     // UI Mesh VBO Manager
     if(!size_mul_checked(config_->ui_capacity, sizeof(ui_vertex_t) * 4, &buffer_size)) {
@@ -2121,8 +2133,8 @@ static void gpu_buffer_managers_deinitialize(gpu_buffer_managers_t* buffer_manag
     gpu_buffer_manager_destroy(&buffer_managers_->ui_text_mesh_static_vbo_manager);
     gpu_buffer_manager_destroy(&buffer_managers_->ui_mesh_ebo_manager);
     gpu_buffer_manager_destroy(&buffer_managers_->ui_mesh_vbo_manager);
-    linear_gpu_buffer_manager_destroy(&buffer_managers_->point_mesh_dynamic_vbo_manager);
-    gpu_buffer_manager_destroy(&buffer_managers_->point_mesh_static_vbo_manager);
+    // linear_gpu_buffer_manager_destroy(&buffer_managers_->point_mesh_dynamic_vbo_manager);
+    // gpu_buffer_manager_destroy(&buffer_managers_->point_mesh_static_vbo_manager);
 }
 
 // NOTE: 引数のvalidityは呼び出し側で保証する
@@ -2325,7 +2337,123 @@ cleanup:
     return ret;
 }
 
-static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_allocator_t* allocator_, gpu_buffer_manager_t* static_vbo_manager_, linear_gpu_buffer_manager_t* dynamic_vbo_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, point_mesh_render_resource_t** out_render_resource_) {
+// TODO: remove this. Dynamic実装の参考用に一時的に保存
+// static renderer_frontend_result_t static_point_mesh_render_resource_create(subsystem_allocator_t* allocator_, gpu_buffer_manager_t* static_vbo_manager_, linear_gpu_buffer_manager_t* dynamic_vbo_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, static_point_mesh_render_resource_t** out_render_resource_) {
+//     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+//     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
+//     fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
+//     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
+//     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+
+//     point_mesh_render_resource_t* tmp_render_resource = NULL;
+//     point_mesh_shader_t* tmp_shader = NULL;
+//     fs_path_t* vertex_shader_path = NULL;
+//     fs_path_t* fragment_shader_path = NULL;
+//     renderer_backend_vao_t* tmp_static_vao = NULL;
+//     renderer_backend_vao_t* tmp_dynamic_vao = NULL;
+
+//     // Preconditions.
+//     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(static_vbo_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(dynamic_vbo_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(executable_directory_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(shader_dir_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NULL_GOTO_CLEANUP(out_render_resource_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+//     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_render_resource_, ret, RENDERER_FRONTEND_BAD_OPERATION);
+
+//     ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(point_mesh_render_resource_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_render_resource);
+//     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
+//         ret = renderer_frontend_result_convert_subsystem_allocator(ret_subsystem_allocator);
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - Failed to allocate point_mesh_render_resource_t instance.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+
+//     // Point Mesh Shader.
+//     ret_fs_path = fs_path_create(&vertex_shader_path, executable_directory_, shader_dir_, "point_mesh_shader", "vert");
+//     if(FS_PATH_SUCCESS != ret_fs_path) {
+//         ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     ret_fs_path = fs_path_create(&fragment_shader_path, executable_directory_, shader_dir_, "point_mesh_shader", "frag");
+//     if(FS_PATH_SUCCESS != ret_fs_path) {
+//         ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     ret_shader = point_mesh_shader_create(fs_path_fullpath_get(vertex_shader_path), fs_path_fullpath_get(fragment_shader_path), backend_context_, &tmp_shader);
+//     if(SHADER_SUCCESS != ret_shader) {
+//         ret = renderer_frontend_result_convert_shader(ret_shader);
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - Failed to create point mesh shader.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+//     fs_path_destroy(&vertex_shader_path);
+//     fs_path_destroy(&fragment_shader_path);
+
+//     // VAO.
+//     ret_renderer_backend = renderer_backend_vao_create(backend_context_, &tmp_static_vao);
+//     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+//         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - renderer_backend_vao_create failed", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+
+//     ret_renderer_backend = renderer_backend_vao_create(backend_context_, &tmp_dynamic_vao);
+//     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+//         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - renderer_backend_vao_create failed", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+
+//     // Vertex Attribute.
+//     ret = point_mesh_static_vao_initialize(backend_context_, tmp_static_vao, static_vbo_manager_);
+//     if(RENDERER_FRONTEND_SUCCESS != ret) {
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - point_mesh_static_vao_initialize failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+
+//     ret = point_mesh_dynamic_vao_initialize(backend_context_, tmp_dynamic_vao, dynamic_vbo_manager_);
+//     if(RENDERER_FRONTEND_SUCCESS != ret) {
+//         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - point_mesh_dynamic_vao_initialize failed.", renderer_frontend_result_to_str(ret));
+//         goto cleanup;
+//     }
+
+//     tmp_render_resource->shader = tmp_shader;
+//     tmp_render_resource->static_vao = tmp_static_vao;
+//     tmp_render_resource->dynamic_vao = tmp_dynamic_vao;
+//     *out_render_resource_ = tmp_render_resource;
+//     tmp_render_resource = NULL;
+//     tmp_shader = NULL;
+//     tmp_static_vao = NULL;
+//     tmp_dynamic_vao = NULL;
+
+//     ret = RENDERER_FRONTEND_SUCCESS;
+
+// cleanup:
+//     if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
+//         return ret;
+//     }
+
+//     // VAO Rollback.
+//     if(NULL != tmp_dynamic_vao && NULL != backend_context_) {
+//         renderer_backend_vao_destroy(backend_context_, &tmp_dynamic_vao);
+//     }
+//     if(NULL != tmp_static_vao && NULL != backend_context_) {
+//         renderer_backend_vao_destroy(backend_context_, &tmp_static_vao);
+//     }
+
+//     // Shader Rollback.
+//     fs_path_destroy(&vertex_shader_path);
+//     fs_path_destroy(&fragment_shader_path);
+//     if(NULL != tmp_shader && NULL != backend_context_) {
+//         point_mesh_shader_destroy(backend_context_, &tmp_shader);
+//     }
+//     return ret;
+// }
+
+static renderer_frontend_result_t static_point_mesh_render_resource_create(subsystem_allocator_t* allocator_, static_point_geometry_resource_manager_t* resource_manager_, renderer_backend_context_t* backend_context_, const char* executable_directory_, const char* shader_dir_, static_point_mesh_render_resource_t** out_render_resource_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
@@ -2333,24 +2461,23 @@ static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_al
     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
 
-    point_mesh_render_resource_t* tmp_render_resource = NULL;
+    static_point_mesh_render_resource_t* tmp_render_resource = NULL;
     point_mesh_shader_t* tmp_shader = NULL;
     fs_path_t* vertex_shader_path = NULL;
     fs_path_t* fragment_shader_path = NULL;
     renderer_backend_vao_t* tmp_static_vao = NULL;
-    renderer_backend_vao_t* tmp_dynamic_vao = NULL;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(static_vbo_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(dynamic_vbo_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    // IF_ARG_NULL_GOTO_CLEANUP(dynamic_vbo_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(executable_directory_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(shader_dir_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_render_resource_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_render_resource_, ret, RENDERER_FRONTEND_BAD_OPERATION);
 
-    ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(point_mesh_render_resource_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_render_resource);
+    ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(static_point_mesh_render_resource_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_render_resource);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = renderer_frontend_result_convert_subsystem_allocator(ret_subsystem_allocator);
         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - Failed to allocate point_mesh_render_resource_t instance.", renderer_frontend_result_to_str(ret));
@@ -2387,34 +2514,34 @@ static renderer_frontend_result_t point_mesh_render_resource_create(subsystem_al
         goto cleanup;
     }
 
-    ret_renderer_backend = renderer_backend_vao_create(backend_context_, &tmp_dynamic_vao);
-    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
-        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
-        ERROR_MESSAGE("point_mesh_render_resource_create(%s) - renderer_backend_vao_create failed", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+    // ret_renderer_backend = renderer_backend_vao_create(backend_context_, &tmp_dynamic_vao);
+    // if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+    //     ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+    //     ERROR_MESSAGE("point_mesh_render_resource_create(%s) - renderer_backend_vao_create failed", renderer_frontend_result_to_str(ret));
+    //     goto cleanup;
+    // }
 
     // Vertex Attribute.
-    ret = point_mesh_static_vao_initialize(backend_context_, tmp_static_vao, static_vbo_manager_);
+    ret = point_mesh_static_vao_initialize(backend_context_, tmp_static_vao, resource_manager_);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
         ERROR_MESSAGE("point_mesh_render_resource_create(%s) - point_mesh_static_vao_initialize failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret = point_mesh_dynamic_vao_initialize(backend_context_, tmp_dynamic_vao, dynamic_vbo_manager_);
-    if(RENDERER_FRONTEND_SUCCESS != ret) {
-        ERROR_MESSAGE("point_mesh_render_resource_create(%s) - point_mesh_dynamic_vao_initialize failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
+    // ret = point_mesh_dynamic_vao_initialize(backend_context_, tmp_dynamic_vao, dynamic_vbo_manager_);
+    // if(RENDERER_FRONTEND_SUCCESS != ret) {
+    //     ERROR_MESSAGE("point_mesh_render_resource_create(%s) - point_mesh_dynamic_vao_initialize failed.", renderer_frontend_result_to_str(ret));
+    //     goto cleanup;
+    // }
 
     tmp_render_resource->shader = tmp_shader;
-    tmp_render_resource->static_vao = tmp_static_vao;
-    tmp_render_resource->dynamic_vao = tmp_dynamic_vao;
+    tmp_render_resource->vao = tmp_static_vao;
+    // tmp_render_resource->dynamic_vao = tmp_dynamic_vao;
     *out_render_resource_ = tmp_render_resource;
     tmp_render_resource = NULL;
     tmp_shader = NULL;
     tmp_static_vao = NULL;
-    tmp_dynamic_vao = NULL;
+    // tmp_dynamic_vao = NULL;
 
     ret = RENDERER_FRONTEND_SUCCESS;
 
@@ -2424,9 +2551,9 @@ cleanup:
     }
 
     // VAO Rollback.
-    if(NULL != tmp_dynamic_vao && NULL != backend_context_) {
-        renderer_backend_vao_destroy(backend_context_, &tmp_dynamic_vao);
-    }
+    // if(NULL != tmp_dynamic_vao && NULL != backend_context_) {
+    //     renderer_backend_vao_destroy(backend_context_, &tmp_dynamic_vao);
+    // }
     if(NULL != tmp_static_vao && NULL != backend_context_) {
         renderer_backend_vao_destroy(backend_context_, &tmp_static_vao);
     }
@@ -2440,7 +2567,7 @@ cleanup:
     return ret;
 }
 
-static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, point_mesh_render_resource_t* render_resource_) {
+static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* backend_context_, static_point_mesh_render_resource_t* render_resource_) {
     if(NULL == render_resource_) {
         return;
     }
@@ -2448,11 +2575,11 @@ static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* 
         return;
     }
 
-    if(NULL != render_resource_->dynamic_vao && NULL != backend_context_) {
-        renderer_backend_vao_destroy(backend_context_, &render_resource_->dynamic_vao);
-    }
-    if(NULL != render_resource_->static_vao && NULL != backend_context_) {
-        renderer_backend_vao_destroy(backend_context_, &render_resource_->static_vao);
+    // if(NULL != render_resource_->dynamic_vao && NULL != backend_context_) {
+    //     renderer_backend_vao_destroy(backend_context_, &render_resource_->dynamic_vao);
+    // }
+    if(NULL != render_resource_->vao && NULL != backend_context_) {
+        renderer_backend_vao_destroy(backend_context_, &render_resource_->vao);
     }
 
     if(NULL != render_resource_->shader) {
@@ -2460,19 +2587,19 @@ static void point_mesh_render_resource_deinitialize(renderer_backend_context_t* 
     }
 }
 
-static renderer_frontend_result_t point_mesh_static_vao_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, gpu_buffer_manager_t* vbo_manager_) {
+static renderer_frontend_result_t point_mesh_static_vao_initialize(renderer_backend_context_t* backend_context_, const renderer_backend_vao_t* vao_, static_point_geometry_resource_manager_t* resource_manager_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     renderer_frontend_result_t ret_cleanup = RENDERER_FRONTEND_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
-    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     bool vao_bound = false;
     bool vbo_bound = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(vao_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
     ret_renderer_backend = renderer_backend_vao_bind(backend_context_, vao_);
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
@@ -2482,10 +2609,10 @@ static renderer_frontend_result_t point_mesh_static_vao_initialize(renderer_back
     }
     vao_bound = true;
 
-    ret_buffer_manager = gpu_buffer_manager_bind(vbo_manager_, GPU_BUFFER_TARGET_VERTEX);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-        ERROR_MESSAGE("point_mesh_static_vao_initialize(%s) - Failed to bind vertex buffer.", renderer_frontend_result_to_str(ret));
+    ret_resource_pipeline = static_point_geometry_resource_manager_vbo_bind(resource_manager_);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("point_mesh_static_vao_initialize(%s) - static_point_geometry_resource_manager_vbo_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     vbo_bound = true;
@@ -2504,10 +2631,10 @@ static renderer_frontend_result_t point_mesh_static_vao_initialize(renderer_back
         goto cleanup;
     }
 
-    ret_buffer_manager = gpu_buffer_manager_unbind(vbo_manager_, GPU_BUFFER_TARGET_VERTEX);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-        ERROR_MESSAGE("point_mesh_static_vao_initialize(%s) - Failed to unbind vertex buffer.", renderer_frontend_result_to_str(ret));
+    ret_resource_pipeline = static_point_geometry_resource_manager_vbo_unbind(resource_manager_);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("point_mesh_static_vao_initialize(%s) - static_point_geometry_resource_manager_vbo_unbind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     vbo_bound = false;
@@ -2527,10 +2654,10 @@ cleanup:
         return ret;
     }
     if(vbo_bound) {
-        ret_buffer_manager = gpu_buffer_manager_unbind(vbo_manager_, GPU_BUFFER_TARGET_VERTEX);
-        if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-            ret_cleanup = renderer_frontend_result_convert_buffer_manager(ret_buffer_manager);
-            ERROR_MESSAGE("point_mesh_static_vao_initialize failed. %s", renderer_frontend_result_to_str(ret_cleanup));
+        ret_resource_pipeline = static_point_geometry_resource_manager_vbo_unbind(resource_manager_);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret_cleanup = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("point_mesh_static_vao_initialize(%s) - static_point_geometry_resource_manager_vbo_unbind failed.", renderer_frontend_result_to_str(ret_cleanup));
             ret = RENDERER_FRONTEND_DATA_CORRUPTED;
             return ret;
         }
@@ -3402,9 +3529,6 @@ static bool resource_registries_is_valid(const resource_registries_t* registry_)
     if(NULL == registry_) {
         return false;
     }
-    if(!point_mesh_geometry_registry_is_valid(registry_->point_mesh_geometry_registry)) {
-        return false;
-    }
     if(!ui_mesh_geometry_registry_is_valid(registry_->ui_mesh_geometry_registry)) {
         return false;
     }
@@ -3419,12 +3543,6 @@ static bool resource_registries_is_valid(const resource_registries_t* registry_)
 
 static bool gpu_buffer_managers_is_valid(const gpu_buffer_managers_t* buffer_managers_) {
     if(NULL == buffer_managers_) {
-        return false;
-    }
-    if(!gpu_buffer_manager_is_valid(buffer_managers_->point_mesh_static_vbo_manager)) {
-        return false;
-    }
-    if(!linear_gpu_buffer_manager_is_valid(buffer_managers_->point_mesh_dynamic_vbo_manager)) {
         return false;
     }
     if(!gpu_buffer_manager_is_valid(buffer_managers_->ui_mesh_vbo_manager)) {
@@ -3470,14 +3588,13 @@ static bool line_mesh_render_resource_is_valid(const renderer_backend_context_t*
     return true;
 }
 
-static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const point_mesh_render_resource_t* render_resource_) {
+static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t* backend_context_, const static_point_mesh_render_resource_t* render_resource_) {
     if(NULL == backend_context_ || NULL == render_resource_) {
         return false;
     }
 
     if(NULL == render_resource_->shader ||
-       NULL == render_resource_->static_vao ||
-       NULL == render_resource_->dynamic_vao) {
+       NULL == render_resource_->vao) {
         return false;
     }
 
@@ -3486,12 +3603,12 @@ static bool point_mesh_render_resource_is_valid(const renderer_backend_context_t
         return false;
     }
 
-    if(!renderer_backend_vao_is_valid(backend_context_, render_resource_->static_vao)) {
+    if(!renderer_backend_vao_is_valid(backend_context_, render_resource_->vao)) {
         return false;
     }
-    if(!renderer_backend_vao_is_valid(backend_context_, render_resource_->dynamic_vao)) {
-        return false;
-    }
+    // if(!renderer_backend_vao_is_valid(backend_context_, render_resource_->dynamic_vao)) {
+    //     return false;
+    // }
 
     if(!point_mesh_shader_is_valid(backend_context_, render_resource_->shader)) {
         return false;
@@ -3601,10 +3718,10 @@ static void gpu_buffer_statuses_update(renderer_frontend_t* renderer_frontend_) 
     // gpu_buffer_status_get(managers->line_geometry_vbo_manager, sizeof(line_vertex_t) * 2, &statuses->line_geometry_vbo);
 
     // Point Mesh Static VBO
-    gpu_buffer_status_get(managers->point_mesh_static_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_static_vbo);
+    // gpu_buffer_status_get(managers->point_mesh_static_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_static_vbo);
 
     // Point Mesh Dynamic VBO
-    linear_gpu_buffer_status_get(managers->point_mesh_dynamic_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_dynamic_vbo);
+    // linear_gpu_buffer_status_get(managers->point_mesh_dynamic_vbo_manager, sizeof(point_vertex_t), &statuses->point_mesh_dynamic_vbo);
 
     // UI Mesh VBO
     gpu_buffer_status_get(managers->ui_mesh_vbo_manager, sizeof(ui_vertex_t) * 4, &statuses->ui_mesh_vbo);
