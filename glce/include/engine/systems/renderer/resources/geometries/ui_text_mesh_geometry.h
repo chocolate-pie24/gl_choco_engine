@@ -17,7 +17,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 
-typedef struct ui_text_mesh_geometry ui_text_mesh_geometry_t;   /**< ui_mesh_geometryモジュール内部状態管理構造体 */
+typedef struct ui_text_mesh_geometry ui_text_mesh_geometry_t;   /**< ui_text_geometryモジュール内部状態管理構造体 */
 
 typedef struct font_atlas_asset font_atlas_asset_t;
 

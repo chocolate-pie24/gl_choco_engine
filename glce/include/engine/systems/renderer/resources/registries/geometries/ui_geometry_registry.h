@@ -3,19 +3,19 @@
 
 /** @ingroup renderer
  *
- * @file ui_mesh_geometry_registry.h
+ * @file ui_geometry_registry.h
  * @author chocolate-pie24
- * @brief UI Mesh Geometryの登録、検索、利用権管理、
+ * @brief UI Geometryの登録、検索、利用権管理、
  *        およびResource解放を提供する。
  *
  * @details
- * UI Mesh GeometryのCPU Resourceと対応するVBO Allocationを、
+ * UI GeometryのCPU Resourceと対応するVBO Allocationを、
  * Resource NameおよびGeometry IDによって管理するRegistry。
  * Reference Countを使用してResourceの共有と生存期間を管理する。
  *
  * Geometryの生成、GPUへの頂点データの転送は担当しない。
  *
- * @section ui_mesh_geometry_registry_boundary_contract Module Boundary Contract
+ * @section ui_geometry_registry_boundary_contract Module Boundary Contract
  *
  * @par Ownership
  * - Registryは登録済みCPU GeometryとResource Nameを所有する。
@@ -77,8 +77,8 @@
  *   プロジェクト作成者が実装との整合性を確認・修正した。
  * - 実装コードはプロジェクト作成者が作成した。
  */
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_UI_MESH_GEOMETRY_REGISTRY_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_UI_MESH_GEOMETRY_REGISTRY_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_UI_GEOMETRY_REGISTRY_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_REGISTRIES_GEOMETRIES_UI_GEOMETRY_REGISTRY_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -90,16 +90,16 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
-typedef struct ui_mesh_geometry_registry ui_mesh_geometry_registry_t;   /**< UI描画用ジオメトリレジストリのopaque型 */
+typedef struct ui_geometry_registry ui_geometry_registry_t;   /**< UI描画用ジオメトリレジストリのopaque型 */
 
 typedef struct subsystem_allocator subsystem_allocator_t;
-typedef struct ui_mesh_geometry ui_mesh_geometry_t;                     /**< UI描画用ジオメトリのopaque型 */
+typedef struct ui_geometry ui_geometry_t;                     /**< UI描画用ジオメトリのopaque型 */
 typedef struct gpu_buffer_range gpu_buffer_range_t;
 typedef struct draw_range draw_range_t;
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 
 /**
- * @brief UI Mesh Geometry Registryを生成する。
+ * @brief UI Geometry Registryを生成する。
  *
  * @par Public API Contract
  * - 最大登録数は1以上UINT16_MAX以下とする。
@@ -129,9 +129,9 @@ typedef struct gpu_buffer_manager gpu_buffer_manager_t;
  * @pre allocator_は利用可能なSubsystem Allocatorを指していること。
  * @post 成功時、*out_registry_は通常操作に使用できるRegistryを指す。
  */
-resource_registry_result_t ui_mesh_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, ui_mesh_geometry_registry_t** out_registry_);
+resource_registry_result_t ui_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, ui_geometry_registry_t** out_registry_);
 
-void ui_mesh_geometry_registry_deinitialize(ui_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_);
+void ui_geometry_registry_deinitialize(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_);
 
 /**
  * @brief Resource Nameに対応するGeometryの登録状態を確認する。
@@ -161,10 +161,10 @@ void ui_mesh_geometry_registry_deinitialize(ui_mesh_geometry_registry_t* registr
  * @post 成功時、out_exists_へ登録状態が出力される。
  * @post Registryの登録状態およびReference Countは変更されない。
  */
-resource_registry_result_t ui_mesh_geometry_registry_exists(const ui_mesh_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
+resource_registry_result_t ui_geometry_registry_exists(const ui_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 
 /**
- * @brief Geometry IDに対応するUI Mesh Geometryを取得する。
+ * @brief Geometry IDに対応するUI Geometryを取得する。
  *
  * @par Public API Contract
  * - 指定IDはRegistryの有効範囲内であり、登録済みである必要がある。
@@ -182,17 +182,17 @@ resource_registry_result_t ui_mesh_geometry_registry_exists(const ui_mesh_geomet
  * @param[in] registry_ 検索対象のRegistry。
  * @param[in] geometry_id_ 取得するGeometryのID。
  *
- * @return 成功時はUI Mesh Geometryへのconstポインタ。
+ * @return 成功時はUI Geometryへのconstポインタ。
  * @return 失敗時はNULL。
  *
  * @pre registry_は利用可能状態にあるRegistryを指していること。
  */
-const ui_mesh_geometry_t* ui_mesh_geometry_registry_geometry_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+const ui_geometry_t* ui_geometry_registry_geometry_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_);
 
-resource_registry_result_t ui_mesh_geometry_registry_draw_range_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_);
+resource_registry_result_t ui_geometry_registry_draw_range_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_);
 
 /**
- * @brief 登録済みUI Mesh Geometryの利用権を取得する。
+ * @brief 登録済みUI Geometryの利用権を取得する。
  *
  * @par Public API Contract
  * - Resource Nameは空文字列ではないNUL終端文字列とする。
@@ -229,15 +229,15 @@ resource_registry_result_t ui_mesh_geometry_registry_draw_range_get(const ui_mes
  * @post 成功時、out_geometry_id_には対象ResourceのGeometry IDが格納される。
  * @post Resource自体の所有権および登録状態は変更されない。
  */
-resource_registry_result_t ui_mesh_geometry_registry_acquire(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
+resource_registry_result_t ui_geometry_registry_acquire(ui_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 // 成功時、*geometry_をNULLにし、vertex_range_, index_rangeをゼロ初期化する。
-resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, ui_mesh_geometry_t** geometry_, gpu_buffer_range_t* vertex_range_, gpu_buffer_range_t* index_range_, uint16_t* out_geometry_id_);
+resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t* registry_, const char* resource_name_, ui_geometry_t** geometry_, gpu_buffer_range_t* vertex_range_, gpu_buffer_range_t* index_range_, uint16_t* out_geometry_id_);
 
-resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, uint16_t geometry_id_);
+resource_registry_result_t ui_geometry_registry_release(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, uint16_t geometry_id_);
 
 /**
- * @brief UI Mesh Geometry Registryのcanonical validityを判定する。
+ * @brief UI Geometry Registryのcanonical validityを判定する。
  *
  * @par Validation Scope
  * 以下の条件を検証する。
@@ -284,7 +284,7 @@ resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_re
  *      およびEntryが参照するResourceのstorageは、
  *      検証処理に必要な範囲で読み取り可能であること。
  */
-bool ui_mesh_geometry_registry_is_valid(const ui_mesh_geometry_registry_t* registry_);
+bool ui_geometry_registry_is_valid(const ui_geometry_registry_t* registry_);
 
 #ifdef __cplusplus
 }

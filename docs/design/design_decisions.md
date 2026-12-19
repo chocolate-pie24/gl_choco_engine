@@ -11373,3 +11373,80 @@ StateとOwnershipを持つ主体はFrontendであり、操作Moduleに借用Stat
 ### Implementation / Verification Status
 
 最新Baselineでは旧ConfigおよびLine数 / Point容量 / Triangle数を用いた計算が残る。最初にLine / Static Point / Point Normal Resource ManagerのByte容量仕様を変更し、Frontend Config・Application設定と整合させる。UI / UI Textの新Configは構成を合意したが、完全移行とEBO詳細は後続工程で実施する。新ConfigによるBuild / 描画・容量境界・終了時解放・Failure Injectionは未確認。文書更新ではSource変更・Build / Runtime・Commitの実行を行っていない。
+
+---
+
+## Decision: Static / Dynamic Point Geometryを独立させ、管理責務のないDynamic Resource Managerは設けない
+
+**Status:** Accepted / Implemented（開発者基本描画確認済み）
+**Date:** 2026-12-19
+**Scope:** TODO-003 B-08.C / B-08.F / Point Geometry / Resource Ownership
+
+### Context / Decision
+
+Static / DynamicでVertex Layout、Shader、AABB算出処理は共通するが、GPU RangeのLifetime、Resource Identity、取得・破棄契約が異なる。上位の使いやすさと内部構造の理解しやすさを優先し、Geometry型と実装を分離する。
+
+- Static Pointは `static_point_geometry_resource_manager` がRegistryとRange方式のGPU Buffer Managerを直接所有する。Registryは名前・Reference Count・Geometry ID / Objectを管理する。GeometryはVBO Rangeおよび要求されたOptional Local AABBを保持し、最終Releaseで対応RangeとCPU Objectを破棄する。CPU Vertex Arrayは永続所有しない。
+- Dynamic Pointは `dynamic_point_geometry_t` を独立したOpaque型とし、名前、Registry、Geometry ID、Reference Countを設けない。Vertex Count、Byte Offset、Optional Local AABBを管理し、完成済みPoint Vertex Arrayを借用して `dynamic_point_geometry_create_from_vertices()` で生成する。Vertex Arrayは保持しない。
+- 実装中の `dynamic_point_geometry_resource_manager` は廃止する。単一Linear GPU Buffer Managerの所有と下位APIの転送以外に独立した管理責務がなく、Geometry自体の生成はGeometry Moduleで完結するためである。Renderer Frontendが `dynamic_point_vbo_manager` を直接所有・生成・破棄し、Mesh操作・Rendererから利用する。容量・Alignment・Usageの設定はFrontendのHelperで行う。
+- 上位APIはMesh系列単位で揃える。Static / Dynamic PointのResource OperationsとMesh Rendererをそれぞれ `point_mesh_resource_operation`、`point_mesh_renderer` に集約する。Shaderは共用、Static / Dynamic VAOとVBOは独立。Static側の名前付きImport / Acquire / Release / Local AABB Getterを維持する。
+
+### Rationale / Supersession
+
+2026-12-13のStateful Resource Manager化のうち「Dynamic Pointに独立Managerを置く」範囲を置き換える。意味のある複数Resource間の整合性やLifetime管理が存在する場合にManagerを用い、単一Resourceの操作を転送するだけのFacadeは必要性を個別評価する。Static側のRegistry / Buffer Managerを組として固定する設計は変更しない。他SliceのManager存廃を一律に確定するDecisionではない。
+
+### Implementation / Verification
+
+Static / DynamicのGeometry、Frontend接続、Shader / VAO、Mesh操作と描画、test_sceneへの接続を実装。開発者が双方の基本描画成功を報告した。包括検証はB-08.E / V-B03 / TODO-014に残す。
+
+---
+
+## Decision: Dynamic Point MeshをDraw Rangeのみの値型として維持し、CPU GeometryとBoundsを生成時に分離する
+
+**Status:** Accepted / Implemented（基本描画確認済み、AABB出力経路の実機検証は未確認）
+**Date:** 2026-12-19
+**Scope:** TODO-003 B-08.C / Dynamic Point Geometry / Mesh / Scene / Render Packet
+
+### Context / Decision
+
+- `dynamic_point_mesh_t` は従来どおり `draw_range_t range` のみ保持する。MeshにGeometry Pointer、Geometry ID、Optional AABB、AABB可視化用Line Meshを追加しない。
+- `renderer_frontend_dynamic_point_mesh_create_from_vertices(frontend, vertices, count, out_mesh, out_local_aabb)` はOptionalなAABB Outputを持つ。NULLならAABBを生成しない。生成要求時はGeometryで算出し、Draw RangeとLocal AABBを一時値に取得、CPU Geometryを破棄した後に出力をCommitする。Byte OffsetはVertex Strideで割り、Draw Range Firstを頂点単位にする。
+- CPU GeometryはOpaqueでGeneral Allocatorから取得する。当面はOptional `aabb_3d_t*` を所有し、正常な破棄ではCPU側だけを解放する。GPU RangeはResetまで有効で、MeshにDestroy / ReleaseやGeometry Getterを追加しない。DATA_CORRUPTED確定後のFail-stopは既存Policyに従う。
+- Sceneが必要なら返却されたAABBを独立した値として管理し、可視化は別のLine Meshとして扱う。PointとLineの意味的関係はSceneの責務であり、Mesh / Rendererに関連を持たせない。将来のRender PacketにもMeshごとに描画要求を格納する。現行のDynamic Point描画は直接Drawであり、Packet拡張は未実装。
+- 現行test_sceneはFrameごとにScene所有の固定長CPU点群配列を更新し、Dynamic Point VBOを一度Resetして複数Meshを生成・描画する。Reset前のDraw Rangeは以後使用しない。
+
+### Rationale
+
+CPU Geometryの生存期間とGPU上の描画範囲のLifetimeを分ければ、Sceneに一時Objectの破棄責務や所有権の重複を持ち込まず、描画Packetへ値として渡せる。Optionalな空間情報とその可視化を描画Meshに混在させない。Opaque性は将来Vertex保持方式等を変更する可能性に備えて維持する。
+
+---
+
+## Decision: Dynamic GeometryのCPU一時AllocationはGeneral Allocatorを維持し、Frame Allocator移行とBounds値保持を後続へ分離する
+
+**Status:** Accepted / Deferred（現行General Allocator方式は実装済み）
+**Date:** 2026-12-19
+**Scope:** Geometry Storage / Frame Allocator / TODO-003 B-08.E / TODO-014
+
+- 当面はStatic / Dynamic GeometryともOptional AABBをGeneral Allocatorから個別確保する。後続Refactoringで双方のOpaque型内部を `bool has_local_aabb` と `aabb_3d_t local_aabb` の値保持へ変更し、独立したAABB Allocationを除く。公開Geometryを値型に変更する判断ではない。
+- Dynamic GeometryのFrame Allocator利用は今回先行しない。将来的にはRenderer FrontendがFrame Allocatorを明示的に所有し、必要な生成経路にborrowさせる方向とする。Global Singleton化は採用しない。現在Render Packetが所有するFrame Allocatorの契約・Ownerは今回変更しない。
+- 導入時はFrame境界、Reset Authority、CPU一時ResourceのLifetime、Allocation Failure、既存Allocatorに応じたValidatorとGPU Rangeの独立Lifetimeを設計する。将来のBounds変更・Allocator移行の具体順序は後続Workで決める。
+
+### Rationale
+
+Renderer FrontendがRenderer SubsystemのFrame処理とResource Lifetimeの統括主体であり、一時StorageのOwnerを明示できる。現在のGeometryはMesh生成処理で完結するため、General Allocatorのままでも描画復旧を妨げない。全経路のAllocator変更による追加Scopeを避ける。
+
+---
+
+## Decision: Point Meshの基本描画復旧を優先し、Frontend全体のConfig・Ownership再構成を延期する
+
+**Status:** Accepted / Point Slice実装・基本描画確認済み / 全体再構成Deferred
+**Date:** 2026-12-19
+**Scope:** TODO-003 B-08.F / B-08.C / Renderer Frontend Config / Lifecycle
+
+2026-12-18に採用した利用対象別Config / Byte容量化、Render Resource構造体廃止、型別Lifecycle Helperへの全面移行は今回のGateから外す。現行の `renderer_registry_config_t` / `renderer_gpu_buffer_config_t` と論理Capacity指定、Render Resource構造体を維持してStatic / Dynamic Pointを成立させる。Dynamic PointのCapacityは点数を入力し、FrontendのHelperがchecked arithmeticでByte容量へ換算する。
+
+`point_mesh_render_resource_t` は共有Shaderと独立したStatic / Dynamic VAOを保持する。Static Point Resource Manager、Dynamic Point VBO ManagerはFrontendの直接Fieldとし、旧集約構造に再格納しない。Shader / VAOの全面フラット化と全Configの改訂は後続Workに残す。既存のInternal Header、Stateless Operation Module、Lifecycle / Ownership Commit / Rollbackの原則は維持する。
+
+GPU Buffer Status再接続（Line / Static Point / Dynamic Point / Untextured）は後回しにする。既存ManagerのStatus Getterを使用し、取得と表示用Snapshotへの変換を分離する案をB-08.Eに残す。Render Packet拡張・Renderer Begin / End FrameもF-04〜06の後続Scopeとする。
+
+最新照合Sourceは `glce_source_context(20261219-050206).txt`。開発者からStatic / Dynamic Pointの基本描画成功報告がある。Source Contextの対象Moduleを静的に照合したが、追加Build / GPU実行、全Build Mode、全Scene回帰、AABB出力経路、容量境界・Failure Injection、終了時解放、最終Commit / Merge結果、ゴミ掃除後のSourceは未確認。

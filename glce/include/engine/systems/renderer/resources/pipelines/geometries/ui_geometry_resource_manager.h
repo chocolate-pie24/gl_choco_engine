@@ -3,25 +3,25 @@
 
 /** @ingroup renderer
  *
- * @file ui_mesh_geometry_pipeline.h
+ * @file ui_geometry_resource_manager.h
  * @author chocolate-pie24
- * @brief UI Mesh Geometryの生成、GPU頂点データ転送、
+ * @brief UI Geometryの生成、GPU頂点データ転送、
  *        Registry登録および利用権返却を提供する。
  *
  * @details
  * UI Geometry Configuration Fileから矩形の構成情報を読み込み、
- * UI Mesh Geometryの生成、GPU Buffer Managerへの頂点データ転送、
+ * UI Geometryの生成、GPU Buffer Managerへの頂点データ転送、
  * Geometry Registryへの登録を一連のOperationとして実行する。
  *
  * 本PipelineはResourceの生成・登録手順を調整するものであり、
  * 登録済みResourceやGPU Buffer Manager自体を恒久的に所有しない。
  *
- * @section ui_mesh_geometry_pipeline_boundary_contract Module Boundary Contract
+ * @section ui_geometry_resource_manager_boundary_contract Module Boundary Contract
  *
  * @par Resource Ownership
  * - UI Geometry Configuration Fileの読み込みと解析は
  *   UI Geometry Config Loaderへ委譲する。
- * - CPU Geometryの生成はUI Mesh Geometry Moduleへ委譲する。
+ * - CPU Geometryの生成はUI Geometry Moduleへ委譲する。
  * - GPU頂点データの転送とVBO Allocationの確保は
  *   GPU Buffer Managerへ委譲する。
  * - Resource Nameの複製と登録状態の管理は
@@ -45,12 +45,12 @@
  * - 入力ファイルやその内容のownershipは取得しない。
  *
  * @par Geometry Construction
- * - 1つのUI Mesh Geometryは1つの矩形領域を表す。
+ * - 1つのUI Geometryは1つの矩形領域を表す。
  * - 矩形領域は2枚の三角形、合計6頂点で構成する。
  * - 矩形の幅と高さには、読み込んだicon_widthと
  *   icon_heightを使用する。
  * - 頂点位置とTexture UV座標を構築し、
- *   ui_mesh_geometry_create_from_indexed_data()へ渡す。
+ *   ui_geometry_create_from_indexed_data()へ渡す。
  * - 生成するCPU Geometryは頂点位置とUV座標を保持する。
  * - Texture Resource自体の生成、登録、Ownership管理は行わない。
  *
@@ -100,8 +100,8 @@
  *   プロジェクト作成者が実装との整合性を確認・修正した。
  * - 実装コードはプロジェクト作成者が作成した。
  */
-#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_UI_MESH_GEOMETRY_PIPELINE_H
-#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_UI_MESH_GEOMETRY_PIPELINE_H
+#ifndef GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_UI_GEOMETRY_RESOURCE_MANAGER_H
+#define GLCE_ENGINE_SYSTEMS_RENDERER_RESOURCES_PIPELINES_GEOMETRIES_UI_GEOMETRY_RESOURCE_MANAGER_H
 
 #ifdef __cplusplus
 extern "C" {
@@ -112,11 +112,11 @@ extern "C" {
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
 typedef struct gpu_buffer_manager gpu_buffer_manager_t;
-typedef struct ui_mesh_geometry_registry ui_mesh_geometry_registry_t; /**< UI描画用ジオメトリレジストリのopaque型 */
+typedef struct ui_geometry_registry ui_geometry_registry_t; /**< UI描画用ジオメトリレジストリのopaque型 */
 
-resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t ui_geometry_resource_manager_import_from_file(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_);
 
-resource_pipeline_result_t ui_mesh_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+resource_pipeline_result_t ui_geometry_resource_manager_release(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
 
 #ifdef __cplusplus
 }

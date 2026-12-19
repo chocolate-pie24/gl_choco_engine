@@ -584,7 +584,7 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     // Resource Registry
     config_->registry_config.max_line_geometry_count = 128;
     config_->registry_config.max_point_mesh_geometry_count = 1024;
-    config_->registry_config.max_ui_mesh_geometry_count = 16;
+    config_->registry_config.max_ui_geometry_count = 16;
     config_->registry_config.max_point_normal_geometry_count = 128;
     config_->registry_config.max_texture_count = 16;
     config_->registry_config.max_phong_material_count = 128;

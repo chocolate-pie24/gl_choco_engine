@@ -21,7 +21,7 @@
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
 
-#include "engine/systems/renderer/resources/geometries/ui_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/ui_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/static_point_mesh.h"
 #include "engine/systems/renderer/resources/meshes/dynamic_point_mesh.h"

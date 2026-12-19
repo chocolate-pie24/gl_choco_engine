@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#include "engine/systems/renderer/resources/registries/geometries/ui_mesh_geometry_registry.h"
+#include "engine/systems/renderer/resources/registries/geometries/ui_geometry_registry.h"
 
 #include <stdint.h>
 #include <stddef.h>
@@ -21,7 +21,7 @@
 
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/gpu_buffer_manager.h"
-#include "engine/systems/renderer/resources/geometries/ui_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/ui_geometry.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
 
@@ -77,7 +77,7 @@
 // Private Type Definitions
 // ============================================================
 /*
- * UI Mesh Geometryの登録情報を保持するEntry。
+ * UI Geometryの登録情報を保持するEntry。
  *
  * - resource_nameはRegistryが所有するResource Nameを指す。
  * - cpu_resourceはRegistryが所有するCPU Geometryを指す。
@@ -92,14 +92,14 @@
  */
 typedef struct registry_entry {
     choco_string_t* resource_name;
-    ui_mesh_geometry_t* cpu_resource;
+    ui_geometry_t* cpu_resource;
     gpu_buffer_range_t vbo_range;
     gpu_buffer_range_t ebo_range;
     uint16_t reference_count;
 } registry_entry_t;
 
 /*
- * UI Mesh Geometryの登録状態を管理するRegistry本体。
+ * UI Geometryの登録状態を管理するRegistry本体。
  *
  * - max_geometry_countはEntry配列の容量を表す。
  * - entriesはGeometry IDによって直接参照するEntry配列である。
@@ -109,7 +109,7 @@ typedef struct registry_entry {
  * - deinitializeが正常に完了するとmax_geometry_countが0となり、
  *   Registryのlogical lifetimeが終了する。
  */
-struct ui_mesh_geometry_registry {
+struct ui_geometry_registry {
     size_t max_geometry_count;
     registry_entry_t* entries;
 };
@@ -121,7 +121,7 @@ struct ui_mesh_geometry_registry {
 static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_);
 
 // State Queries
-static bool geometry_id_is_in_range(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_);
+static bool geometry_id_is_in_range(const ui_geometry_registry_t* registry_, uint16_t geometry_id_);
 static bool registry_entry_is_empty(const registry_entry_t* entry_);
 static bool registry_entry_is_registered(const registry_entry_t* entry_);
 
@@ -129,45 +129,17 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_);
 static bool registry_entry_is_valid(const registry_entry_t* entry_);
 
 // Lookup
-static bool find_by_name(const ui_mesh_geometry_registry_t* registry_, const char* name_, size_t* out_index_);
+static bool find_by_name(const ui_geometry_registry_t* registry_, const char* name_, size_t* out_index_);
 
 // ============================================================
 // Public API
 // ============================================================
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - allocator_とout_registry_のNULL、および*out_registry_の
- *   NULL初期化状態を検査する。
- * - 最大登録数をuint16_tのID表現範囲に収め、
- *   Entry配列のsize計算でoverflowが発生しないことを確認する。
- * - allocator_の内部整合性とallocationの成立条件は、
- *   Subsystem Allocator側のAPI contractとvalidationに委ねる。
- *
- * Result Validation:
- * - DEBUG / TESTでは、構築したRegistry全体をcanonical validationし、
- *   全EntryがReference Count = 0のEmpty Stateであることを確認する。
- * - RELEASEでは、zero-initialized storageと構築処理のcontractを
- *   信頼し、canonical validationを省略する。
- *
- * Failure:
- * - 回復可能な構築失敗ではAllocatorをrollbackし、
- *   構築前のallocation stateを復元する。
- * - DATA_CORRUPTEDでは、内部状態の安全性を信頼できないため、
- *   rollbackを行わない。
- *
- * Postconditions:
- * - Result validation済みのRegistryをOutputするだけであり、
- *   Output後にRegistryのsemantic stateを変更しないため、
- *   同じcanonical validationを繰り返さない。
- */
-resource_registry_result_t ui_mesh_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, ui_mesh_geometry_registry_t** out_registry_) {
+resource_registry_result_t ui_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, ui_geometry_registry_t** out_registry_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
 
-    ui_mesh_geometry_registry_t* tmp_registry = NULL;
+    ui_geometry_registry_t* tmp_registry = NULL;
     registry_entry_t* tmp_entry_array = NULL;
 
     size_t entry_array_size = 0;
@@ -179,12 +151,12 @@ resource_registry_result_t ui_mesh_geometry_registry_create(size_t max_geometry_
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_registry_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
     if(0 == max_geometry_count_ || UINT16_MAX < max_geometry_count_) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - Provided max_geometry_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("ui_geometry_registry_create(%s) - Provided max_geometry_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         goto cleanup;
     }
     if(!size_mul_checked(max_geometry_count_, sizeof(registry_entry_t), &entry_array_size)) {
         ret = RESOURCE_REGISTRY_OVERFLOW;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - overflow.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_create(%s) - overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -192,22 +164,22 @@ resource_registry_result_t ui_mesh_geometry_registry_create(size_t max_geometry_
     ret_subsystem_allocator = subsystem_allocator_rollback_point_get(allocator_, &rollback_point);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = resource_registry_result_convert_subsystem_allocator(ret_subsystem_allocator);
-        ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - subsystem_allocator_rollback_point_get failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_create(%s) - subsystem_allocator_rollback_point_get failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
     // geometry_registry_tメモリ確保
-    ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(ui_mesh_geometry_registry_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_registry);
+    ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, sizeof(ui_geometry_registry_t), SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_registry);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = resource_registry_result_convert_subsystem_allocator(ret_subsystem_allocator);
-        ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - Failed to allocate registry instance. target=ui_mesh_geometry_registry_t, bytes=%zu, max_geometry_count=%zu", resource_registry_result_to_str(ret), sizeof(ui_mesh_geometry_registry_t), max_geometry_count_);
+        ERROR_MESSAGE("ui_geometry_registry_create(%s) - Failed to allocate registry instance. target=ui_geometry_registry_t, bytes=%zu, max_geometry_count=%zu", resource_registry_result_to_str(ret), sizeof(ui_geometry_registry_t), max_geometry_count_);
         goto cleanup;
     }
 
     ret_subsystem_allocator = subsystem_allocator_allocate(allocator_, entry_array_size, SUBSYSTEM_ALLOCATOR_MEMORY_TAG_RENDERER, (void**)&tmp_entry_array);
     if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
         ret = resource_registry_result_convert_subsystem_allocator(ret_subsystem_allocator);
-        ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - allocation failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_create(%s) - allocation failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -216,9 +188,9 @@ resource_registry_result_t ui_mesh_geometry_registry_create(size_t max_geometry_
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(tmp_registry)) {
+    if(!ui_geometry_registry_is_valid(tmp_registry)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - Result validation failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_create(%s) - Result validation failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
@@ -234,28 +206,28 @@ cleanup:
         ret_subsystem_allocator = subsystem_allocator_rollback(allocator_, &rollback_point);
         if(SUBSYSTEM_ALLOCATOR_SUCCESS != ret_subsystem_allocator) {
             ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-            ERROR_MESSAGE("ui_mesh_geometry_registry_create(%s) - subsystem_allocator rollback failed.", resource_registry_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_registry_create(%s) - subsystem_allocator rollback failed.", resource_registry_result_to_str(ret));
             goto cleanup;
         }
     }
     return ret;
 }
 
-void ui_mesh_geometry_registry_deinitialize(ui_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_) {
+void ui_geometry_registry_deinitialize(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_) {
     if(NULL == registry_ || NULL == vbo_manager_ || NULL == ebo_manager_) {
-        ERROR_MESSAGE("ui_mesh_geometry_registry_deinitialize(%s) - provided registry_, vbo_manager_ or ebo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - provided registry_, vbo_manager_ or ebo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(registry_)) {
-        ERROR_MESSAGE("ui_mesh_geometry_registry_deinitialize(%s) - ui_mesh_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
+    if(!ui_geometry_registry_is_valid(registry_)) {
+        ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - ui_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
         return;
     }
 #endif
     for(size_t i = 0; i != registry_->max_geometry_count; ++i) {
         if(!registry_entry_is_empty(&registry_->entries[i])) {
             if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[i], vbo_manager_, ebo_manager_)) {
-                ERROR_MESSAGE("ui_mesh_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
+                ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
                 return;
             }
         }
@@ -263,7 +235,7 @@ void ui_mesh_geometry_registry_deinitialize(ui_mesh_geometry_registry_t* registr
     registry_->max_geometry_count = 0;
 }
 
-resource_registry_result_t ui_mesh_geometry_registry_exists(const ui_mesh_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
+resource_registry_result_t ui_geometry_registry_exists(const ui_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_id = 0;
@@ -275,13 +247,13 @@ resource_registry_result_t ui_mesh_geometry_registry_exists(const ui_mesh_geomet
     IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_exists(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_exists(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(registry_)) {
+    if(!ui_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_exists(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_exists(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
@@ -295,24 +267,24 @@ cleanup:
     return ret;
 }
 
-const ui_mesh_geometry_t* ui_mesh_geometry_registry_geometry_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
+const ui_geometry_t* ui_geometry_registry_geometry_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_) {
     if(NULL == registry_) {
-        ERROR_MESSAGE("ui_mesh_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("ui_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return NULL;
     }
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
-        ERROR_MESSAGE("ui_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+        ERROR_MESSAGE("ui_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
         return NULL;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
-        ERROR_MESSAGE("ui_mesh_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+        ERROR_MESSAGE("ui_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
         return NULL;
     }
 
     return registry_->entries[geometry_id_].cpu_resource;
 }
 
-resource_registry_result_t ui_mesh_geometry_registry_draw_range_get(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_) {
+resource_registry_result_t ui_geometry_registry_draw_range_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
@@ -320,12 +292,12 @@ resource_registry_result_t ui_mesh_geometry_registry_draw_range_get(const ui_mes
     IF_ARG_NULL_GOTO_CLEANUP(out_index_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_draw_range_get(%s) - Provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_draw_range_get(%s) - Provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_draw_range_get(%s) - Provided geometry_id is not registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_draw_range_get(%s) - Provided geometry_id is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -338,7 +310,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t ui_mesh_geometry_registry_acquire(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_) {
+resource_registry_result_t ui_geometry_registry_acquire(ui_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_index = 0;
@@ -351,29 +323,29 @@ resource_registry_result_t ui_mesh_geometry_registry_acquire(ui_mesh_geometry_re
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_acquire(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_acquire(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(registry_)) {
+    if(!ui_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_acquire(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_acquire(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
     if(!find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの登録状態確認
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_acquire(%s) - Provided resource name is not registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_acquire(%s) - Provided resource name is not registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!size_to_u16_checked(tmp_index, &tmp_geometry_id)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -386,7 +358,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_registry_t* registry_, const char* resource_name_, ui_mesh_geometry_t** geometry_, gpu_buffer_range_t* vertex_range_, gpu_buffer_range_t* index_range_, uint16_t* out_geometry_id_) {
+resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t* registry_, const char* resource_name_, ui_geometry_t** geometry_, gpu_buffer_range_t* vertex_range_, gpu_buffer_range_t* index_range_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -405,34 +377,34 @@ resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_r
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided resource name is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(registry_)) {
+    if(!ui_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
-    if(!ui_mesh_geometry_is_valid(*geometry_)) {
+    if(!ui_geometry_is_valid(*geometry_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!gpu_buffer_range_is_valid(vertex_range_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - provided *vertex_range_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided *vertex_range_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!gpu_buffer_range_is_valid(index_range_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - provided *index_range_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided *index_range_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの重複チェック
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - provided resource name is already registered.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided resource name is already registered.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -446,7 +418,7 @@ resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_r
     }
     if(!found_free_slot) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - free slot not found.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - free slot not found.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -454,7 +426,7 @@ resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_r
     ret_choco_string = choco_string_create_from_c_string(resource_name_, &tmp_name);
     if(CHOCO_STRING_SUCCESS != ret_choco_string) {
         ret = resource_registry_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -468,9 +440,9 @@ resource_registry_result_t ui_mesh_geometry_registry_register(ui_mesh_geometry_r
 
     // Postconditions.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(registry_)) {
+    if(!ui_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_register(%s) - Postcondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_register(%s) - Postcondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
@@ -493,7 +465,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, uint16_t geometry_id_) {
+resource_registry_result_t ui_geometry_registry_release(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, uint16_t geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     // Preconditions.
@@ -503,20 +475,20 @@ resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_re
     // releaseはregistryの中身を変化させるため、念のため全体をvalidationする。
     // ただ、releaseは単一entryのみの変更であるため、パフォーマンスに問題が出る場合はvalidationの範囲を狭めてもよい
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!ui_mesh_geometry_registry_is_valid(registry_)) {
+    if(!ui_geometry_registry_is_valid(registry_)) {
         ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_release(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_release(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 #endif
     if(!geometry_id_is_in_range(registry_, geometry_id_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_release(%s) - Provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_release(%s) - Provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
         ret = RESOURCE_REGISTRY_BAD_OPERATION;
-        ERROR_MESSAGE("ui_mesh_geometry_registry_release(%s) - provided geometry_id_ entry is empty.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_registry_release(%s) - provided geometry_id_ entry is empty.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
@@ -524,7 +496,7 @@ resource_registry_result_t ui_mesh_geometry_registry_release(ui_mesh_geometry_re
     if(1 == registry_->entries[geometry_id_].reference_count) {
         if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[geometry_id_], vbo_manager_, ebo_manager_)) {
             ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-            ERROR_MESSAGE("ui_mesh_geometry_registry_release(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_registry_release(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
             goto cleanup;
         }
     } else {
@@ -537,7 +509,7 @@ cleanup:
     return ret;
 }
 
-bool ui_mesh_geometry_registry_is_valid(const ui_mesh_geometry_registry_t* registry_) {
+bool ui_geometry_registry_is_valid(const ui_geometry_registry_t* registry_) {
     if(NULL == registry_) {
         return false;
     }
@@ -584,7 +556,7 @@ static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* 
     }
     memset(&entry_->ebo_range, 0, sizeof(gpu_buffer_range_t));
 
-    ui_mesh_geometry_destroy(&entry_->cpu_resource);
+    ui_geometry_destroy(&entry_->cpu_resource);
     choco_string_destroy(&entry_->resource_name);
     entry_->reference_count = 0;
 
@@ -606,7 +578,7 @@ cleanup:
  * - Geometry ID = 0も有効なindexとして扱う。
  * - RegistryおよびEntryの状態を変更しない。
  */
-static bool geometry_id_is_in_range(const ui_mesh_geometry_registry_t* registry_, uint16_t geometry_id_) {
+static bool geometry_id_is_in_range(const ui_geometry_registry_t* registry_, uint16_t geometry_id_) {
     if(NULL == registry_) {
         return false;
     }
@@ -764,7 +736,7 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
  * - Resource Nameの内部bufferの整合性は
  *   Choco Stringのcanonical validatorに委譲する。
  * - CPU Geometryの内部整合性は
- *   UI Mesh Geometryのcanonical validatorに委譲する。
+ *   UI Geometryのcanonical validatorに委譲する。
  * - VBO Allocation Descriptorの内部整合性は
  *   gpu_buffer_range_is_valid()に委譲する。
  *
@@ -801,7 +773,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(!general_allocator_ptr_is_allocated(entry_->cpu_resource)) {
         return false;
     }
-    if(!ui_mesh_geometry_is_valid(entry_->cpu_resource)) {
+    if(!ui_geometry_is_valid(entry_->cpu_resource)) {
         return false;
     }
 
@@ -837,7 +809,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
  *
  * - RegistryおよびReference Countを変更しない。
  */
-static bool find_by_name(const ui_mesh_geometry_registry_t* registry_, const char* name_, size_t* out_index_) {
+static bool find_by_name(const ui_geometry_registry_t* registry_, const char* name_, size_t* out_index_) {
     size_t tmp_slot = 0;
     bool found = false;
 

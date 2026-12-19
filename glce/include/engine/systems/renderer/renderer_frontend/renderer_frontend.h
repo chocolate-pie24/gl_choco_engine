@@ -33,7 +33,7 @@ typedef struct render_packet render_packet_t;
 typedef struct {
     size_t max_line_geometry_count;        // Line Geometry Registryに登録可能な最大line_geometryの数
     size_t max_point_mesh_geometry_count;       // Point Mesh Geometry Registryに登録可能な最大point_mesh_geometryの数
-    size_t max_ui_mesh_geometry_count;          // UI Mesh Geometry Registryに登録可能な最大ui_mesh_geometryの数
+    size_t max_ui_geometry_count;          // UI Geometry Registryに登録可能な最大ui_geometryの数
     size_t max_texture_count;                   // Texture Registryに登録可能な最大texture数
     size_t max_point_normal_geometry_count;  // Point Normal Geometry Registryに登録可能な最大point_normal_geometryの数
     size_t max_phong_material_count;            // Phong Material Registryに登録可能な最大phong_materialの数

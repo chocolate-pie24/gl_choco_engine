@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#include "engine/systems/renderer/resources/pipelines/geometries/ui_mesh_geometry_pipeline.h"
+#include "engine/systems/renderer/resources/pipelines/geometries/ui_geometry_resource_manager.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -19,9 +19,9 @@
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/loaders/ui_geom_config_loader.h"
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
-#include "engine/systems/renderer/resources/geometries/ui_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/ui_geometry.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
-#include "engine/systems/renderer/resources/registries/geometries/ui_mesh_geometry_registry.h"
+#include "engine/systems/renderer/resources/registries/geometries/ui_geometry_registry.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_err_utils.h"
 
@@ -51,7 +51,7 @@
  * - 頂点配列はOperation内の固定長local arrayとして保持する。
  * - 頂点位置には矩形の幅と高さを使用する。
  * - Texture UV座標は0.0から1.0の範囲で構築する。
- * - CPU Geometryの生成はUI Mesh Geometry Moduleへ委譲する。
+ * - CPU Geometryの生成はUI Geometry Moduleへ委譲する。
  * - 頂点配列はCPU Geometry生成時にコピーされる。
  * - VBO Allocationの確保と頂点データの転送はGPU Buffer Managerへ委譲する。
  * - Resource Nameの複製と登録状態の管理は
@@ -96,7 +96,7 @@
  *
  * Validation Responsibility:
  * - 外部Configurationの検証はUI Geometry Config Loaderへ委譲する。
- * - CPU Geometryの構造的条件はUI Mesh Geometry Moduleへ委譲する。
+ * - CPU Geometryの構造的条件はUI Geometry Moduleへ委譲する。
  * - VBO Allocationと書込条件の検証はGPU Buffer Managerへ委譲する。
  * - Resource Name、登録状態、Reference Countの検証は
  *   Geometry Registryへ委譲する。
@@ -110,7 +110,7 @@
  * - 実装コードはプロジェクト作成者が作成した。
  */
 
-resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_mesh_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_) {
+resource_pipeline_result_t ui_geometry_resource_manager_import_from_file(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -119,7 +119,7 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
     ui_geom_config_t ui_geometry_config = { 0 };
-    ui_mesh_geometry_t* geometry = NULL;
+    ui_geometry_t* geometry = NULL;
     ui_vertex_t ui_vertex[4] = { 0 };
     const uint16_t ui_index[6] = {
         0, 1, 2,
@@ -144,24 +144,24 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
     IF_ARG_NULL_GOTO_CLEANUP(resource_fullpath_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
 
-    ret_resource_registry = ui_mesh_geometry_registry_exists(geometry_registry_, resource_name_, &exists);
+    ret_resource_registry = ui_geometry_registry_exists(geometry_registry_, resource_name_, &exists);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - ui_mesh_geometry_registry_exists failed.", resource_pipeline_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - ui_geometry_registry_exists failed.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
     if(exists) {
-        ret_resource_registry = ui_mesh_geometry_registry_acquire(geometry_registry_, resource_name_, &tmp_geometry_id);
+        ret_resource_registry = ui_geometry_registry_acquire(geometry_registry_, resource_name_, &tmp_geometry_id);
         if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
             ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - ui_mesh_geometry_registry_acquire failed.", resource_pipeline_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - ui_geometry_registry_acquire failed.", resource_pipeline_result_to_str(ret));
             goto cleanup;
         }
     } else {
         ret_loader = ui_geom_config_loader_load(resource_fullpath_, &ui_geometry_config);
         if(LOADER_SUCCESS != ret_loader) {
             ret = resource_pipeline_result_convert_loader(ret_loader);
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - Failed to import ui mesh geometry. reason=ui_geom_config_load_failed, geometry_name='%s'", resource_pipeline_result_to_str(ret), resource_name_);
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - Failed to import ui geometry. reason=ui_geom_config_load_failed, geometry_name='%s'", resource_pipeline_result_to_str(ret), resource_name_);
             goto cleanup;
         }
 
@@ -175,22 +175,22 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
         ui_vertex[2].tex_coord = vec2f_initialize(1.0f, 0.0f);
         ui_vertex[3].tex_coord = vec2f_zero();
 
-        ret_geometry = ui_mesh_geometry_create_from_indexed_data(vertex_count, ui_vertex, index_count, ui_index, &geometry);
+        ret_geometry = ui_geometry_create_from_indexed_data(vertex_count, ui_vertex, index_count, ui_index, &geometry);
         if(GEOMETRY_SUCCESS != ret_geometry) {
             ret = resource_pipeline_result_convert_geometry(ret_geometry);
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - Failed to import ui mesh geometry. reason=geometry_create_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - Failed to import ui geometry. reason=geometry_create_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
             goto cleanup;
         }
 
         if(!size_mul_checked(vertex_count, sizeof(ui_vertex_t), &vbo_write_size)) {
             ret = RESOURCE_PIPELINE_OVERFLOW;
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - vbo write size overflow failed.", resource_pipeline_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - vbo write size overflow failed.", resource_pipeline_result_to_str(ret));
             goto cleanup;
         }
         ret_buffer_manager = gpu_buffer_manager_write(vbo_manager_, vbo_write_size, ui_vertex, &tmp_vertex_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - Failed to import ui mesh geometry. reason=vbo_write_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - Failed to import ui geometry. reason=vbo_write_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
             goto cleanup;
         }
         vbo_written = true;
@@ -202,23 +202,23 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_import_from_file(gpu_buffer
 
         if(!size_mul_checked(index_count, sizeof(uint16_t), &ebo_write_size)) {
             ret = RESOURCE_PIPELINE_OVERFLOW;
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - ebo write size overflow failed.", resource_pipeline_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - ebo write size overflow failed.", resource_pipeline_result_to_str(ret));
             goto cleanup;
         }
         ret_buffer_manager = gpu_buffer_manager_write(ebo_manager_, ebo_write_size, ui_index, &tmp_index_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = resource_pipeline_result_convert_buffer_manager(ret_buffer_manager);
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - Failed to import ui mesh geometry. reason=ebo_write_failed, geometry_name='%s', index_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, index_count);
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - Failed to import ui geometry. reason=ebo_write_failed, geometry_name='%s', index_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, index_count);
             goto cleanup;
         }
         ebo_written = true;
         tmp_index_buffer_range.draw_range.first = tmp_index_buffer_range.allocation_info.offset / sizeof(uint16_t);
         tmp_index_buffer_range.draw_range.count = index_count;
 
-        ret_resource_registry = ui_mesh_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_vertex_buffer_range, &tmp_index_buffer_range, &tmp_geometry_id);
+        ret_resource_registry = ui_geometry_registry_register(geometry_registry_, resource_name_, &geometry, &tmp_vertex_buffer_range, &tmp_index_buffer_range, &tmp_geometry_id);
         if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
             ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - Failed to import ui mesh geometry. reason=geometry_register_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - Failed to import ui geometry. reason=geometry_register_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count);
             goto cleanup;
         }
     }
@@ -235,7 +235,7 @@ cleanup:
         ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &tmp_vertex_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - VBO rollback failed.", resource_pipeline_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - VBO rollback failed.", resource_pipeline_result_to_str(ret));
             return ret;
         }
     }
@@ -243,15 +243,15 @@ cleanup:
         ret_buffer_manager = gpu_buffer_manager_free(ebo_manager_, &tmp_index_buffer_range.allocation_info);
         if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
             ret = RESOURCE_PIPELINE_DATA_CORRUPTED;
-            ERROR_MESSAGE("ui_mesh_geometry_pipeline_import_from_file(%s) - EBO rollback failed.", resource_pipeline_result_to_str(ret));
+            ERROR_MESSAGE("ui_geometry_resource_manager_import_from_file(%s) - EBO rollback failed.", resource_pipeline_result_to_str(ret));
             return ret;
         }
     }
-    ui_mesh_geometry_destroy(&geometry);
+    ui_geometry_destroy(&geometry);
     return ret;
 }
 
-resource_pipeline_result_t ui_mesh_geometry_pipeline_release(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_mesh_geometry_registry_t* geometry_registry_, uint16_t geometry_id_) {
+resource_pipeline_result_t ui_geometry_resource_manager_release(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, uint16_t geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
@@ -260,10 +260,10 @@ resource_pipeline_result_t ui_mesh_geometry_pipeline_release(gpu_buffer_manager_
     IF_ARG_NULL_GOTO_CLEANUP(ebo_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(geometry_registry_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
 
-    ret_resource_registry = ui_mesh_geometry_registry_release(geometry_registry_, vbo_manager_, ebo_manager_, geometry_id_);
+    ret_resource_registry = ui_geometry_registry_release(geometry_registry_, vbo_manager_, ebo_manager_, geometry_id_);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("ui_mesh_geometry_pipeline_release(%s) - ui_mesh_geometry_pipeline_release failed.", resource_pipeline_result_to_str(ret));
+        ERROR_MESSAGE("ui_geometry_resource_manager_release(%s) - ui_geometry_resource_manager_release failed.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
 

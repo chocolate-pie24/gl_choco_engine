@@ -13,7 +13,7 @@ extern "C" {
 #include "engine/systems/renderer/core/renderer_types.h"
 
 // Resource Registries.
-typedef struct ui_mesh_geometry_registry ui_mesh_geometry_registry_t;
+typedef struct ui_geometry_registry ui_geometry_registry_t;
 typedef struct texture_registry texture_registry_t;
 typedef struct font_registry font_registry_t;
 typedef struct phong_material_registry phong_material_registry_t;
@@ -40,7 +40,7 @@ typedef struct renderer_backend_context renderer_backend_context_t;
 
 typedef struct {
     // Geometry Registries
-    ui_mesh_geometry_registry_t* ui_mesh_geometry_registry;
+    ui_geometry_registry_t* ui_geometry_registry;
 
     // Other Registries
     texture_registry_t* texture_registry;
@@ -190,7 +190,7 @@ typedef struct linear_gpu_buffer_status {
 typedef struct gpu_buffer_statuses {
     gpu_buffer_status_t line_geometry_vbo;
     gpu_buffer_status_t static_point_mesh_vbo;
-    linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
+    // linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
     gpu_buffer_status_t ui_mesh_vbo;
     gpu_buffer_status_t ui_mesh_ebo;
     gpu_buffer_status_t untextured_mesh_vbo;
