@@ -48,9 +48,6 @@ typedef struct {
 } resource_registries_t;
 
 typedef struct {
-    // Point Mesh
-    // linear_gpu_buffer_manager_t* point_mesh_dynamic_vbo_manager;
-
     // UI Mesh
     gpu_buffer_manager_t* ui_mesh_vbo_manager;
     gpu_buffer_manager_t* ui_mesh_ebo_manager;
@@ -193,7 +190,7 @@ typedef struct linear_gpu_buffer_status {
 typedef struct gpu_buffer_statuses {
     gpu_buffer_status_t line_geometry_vbo;
     gpu_buffer_status_t static_point_mesh_vbo;
-    // linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
+    linear_gpu_buffer_status_t point_mesh_dynamic_vbo;
     gpu_buffer_status_t ui_mesh_vbo;
     gpu_buffer_status_t ui_mesh_ebo;
     gpu_buffer_status_t untextured_mesh_vbo;
