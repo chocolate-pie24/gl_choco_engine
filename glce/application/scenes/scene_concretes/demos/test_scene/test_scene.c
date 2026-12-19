@@ -24,13 +24,14 @@
 #include "engine/systems/renderer/resources/geometries/ui_mesh_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/static_point_mesh.h"
+#include "engine/systems/renderer/resources/meshes/dynamic_point_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 #include "engine/systems/renderer/resources/meshes/ui_text_mesh.h"
 
 #include "engine/systems/renderer/resources/pipelines/import_configs/static_point_geometry_import_config.h"
 
 #include "engine/systems/renderer/render_packet/render_packet.h"
-#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/static_point_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/point_mesh_resource_operation.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/point_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
 
@@ -619,11 +620,11 @@ static scene_result_t test_scene_draw(void* scene_concrete_, renderer_frontend_t
         goto cleanup;
     }
 
-    // ret = dynamic_point_draw(test_scene, renderer_frontend_);
-    // if(SCENE_SUCCESS != ret) {
-    //     ERROR_MESSAGE("test_scene_draw(%s) - dynamic_point_draw failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
+    ret = dynamic_point_draw(test_scene, renderer_frontend_);
+    if(SCENE_SUCCESS != ret) {
+        ERROR_MESSAGE("test_scene_draw(%s) - dynamic_point_draw failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
 
     ret = ui_text_draw(test_scene, renderer_frontend_);
     if(SCENE_SUCCESS != ret) {
@@ -705,52 +706,53 @@ static scene_result_t dynamic_point_draw(const test_scene_t* test_scene_, render
     // AI(ChatGPT) Generated
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
-    // renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
-    // dynamic_point_mesh_t meshes[DYNAMIC_POINT_MESH_COUNT] = { 0 };
-    // mat4x4f_t model_matrix = { 0 };
+    dynamic_point_mesh_t meshes[DYNAMIC_POINT_MESH_COUNT] = { 0 };
+    mat4x4f_t model_matrix = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(test_scene_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
 
     // Dynamic VBO Reset.
-    // ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_vbo_reset(renderer_frontend_);
-    // if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-    //     ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-    //     ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point VBO reset failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
+    ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_vbo_reset(renderer_frontend_);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point VBO reset failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
 
-    // Import.
-    // for(size_t mesh_index = 0; mesh_index < DYNAMIC_POINT_MESH_COUNT; ++mesh_index) {
-    //     ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_import_from_vertices(
-    //         renderer_frontend_,
-    //         test_scene_->dynamic_point_vertices[mesh_index],
-    //         test_scene_->dynamic_point_counts[mesh_index],
-    //         &meshes[mesh_index]);
+    // Create Meshes.
+    for(size_t i = 0; i < DYNAMIC_POINT_MESH_COUNT; ++i) {
+        ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_create_from_vertices(
+            renderer_frontend_,
+            test_scene_->dynamic_point_vertices[i],
+            test_scene_->dynamic_point_counts[i],
+            &meshes[i],
+            NULL);
 
-    //     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-    //         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-    //         ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point Mesh import failed.", scene_result_to_str(ret));
-    //         goto cleanup;
-    //     }
-    // }
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point Mesh creation failed.", scene_result_to_str(ret));
+            goto cleanup;
+        }
+    }
 
     // Draw.
-    // mat4f_identity(&model_matrix);
+    mat4f_identity(&model_matrix);
 
-    // for(size_t i = 0; i < DYNAMIC_POINT_MESH_COUNT; ++i) {
-    //     ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_draw(
-    //         renderer_frontend_,
-    //         &meshes[i],
-    //         &model_matrix);
+    for(size_t i = 0; i < DYNAMIC_POINT_MESH_COUNT; ++i) {
+        ret_renderer_frontend = renderer_frontend_dynamic_point_mesh_draw(
+            renderer_frontend_,
+            &meshes[i],
+            &model_matrix);
 
-    //     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-    //         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-    //         ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point Mesh draw failed.", scene_result_to_str(ret));
-    //         goto cleanup;
-    //     }
-    // }
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("dynamic_point_draw(%s) - Dynamic Point Mesh draw failed.", scene_result_to_str(ret));
+            goto cleanup;
+        }
+    }
 
     ret = SCENE_SUCCESS;
 

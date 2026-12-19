@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/static_point_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/point_mesh_resource_operation.h"
 
 #include <stdint.h>
 #include <stdbool.h>
@@ -11,10 +11,14 @@
 #include "engine/base/choco_message.h"
 
 #include "engine/core/geometry_primitive/aabb_3d.h"
+#include "engine/core/geometry_primitive/vertex.h"
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/systems/renderer/resources/geometries/dynamic_point_geometry.h"
+
 #include "engine/systems/renderer/resources/meshes/static_point_mesh.h"
+#include "engine/systems/renderer/resources/meshes/dynamic_point_mesh.h"
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/internal/static_point_geometry_import_config_internal.h"
@@ -120,6 +124,78 @@ renderer_frontend_result_t renderer_frontend_static_point_mesh_local_aabb_get(co
     ret = RENDERER_FRONTEND_SUCCESS;
 
 cleanup:
+    return ret;
+}
+
+// out_local_aabb_ != NULLの場合はaabbを生成し、格納する
+renderer_frontend_result_t renderer_frontend_dynamic_point_mesh_create_from_vertices(renderer_frontend_t* renderer_frontend_, const point_vertex_t* vertices_, size_t vertex_count_, dynamic_point_mesh_t* out_mesh_, aabb_3d_t* out_local_aabb_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+
+    dynamic_point_geometry_t* tmp_geometry = NULL;
+    draw_range_t draw_range = { 0 };
+    aabb_3d_t aabb = { 0 };
+    const bool create_aabb = (NULL != out_local_aabb_) ? true : false;
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    if(0 == vertex_count_) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_create_from_vertices(%s) - Provided vertex_count_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_geometry = dynamic_point_geometry_create_from_vertices(renderer_frontend_->dynamic_point_vbo_manager, vertex_count_, vertices_, create_aabb, &tmp_geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_create_from_vertices(%s) - dynamic_point_geometry_create_from_vertices failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_geometry = dynamic_point_geometry_draw_range_get(tmp_geometry, &draw_range);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_create_from_vertices(%s) - dynamic_point_geometry_draw_range_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    if(create_aabb) {
+        ret_geometry = dynamic_point_geometry_local_aabb_get(tmp_geometry, &aabb);
+        if(GEOMETRY_SUCCESS != ret_geometry) {
+            ret = renderer_frontend_result_convert_geometry(ret_geometry);
+            ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_create_from_vertices(%s) - dynamic_point_geometry_local_aabb_get failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    }
+
+    ret_geometry = dynamic_point_geometry_destroy(&tmp_geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_create_from_vertices(%s) - dynamic_point_geometry_destroy failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    out_mesh_->range = draw_range;
+    if(create_aabb) {
+        *out_local_aabb_ = aabb;
+    }
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != tmp_geometry) {
+        ret_geometry = dynamic_point_geometry_destroy(&tmp_geometry);
+        if(GEOMETRY_SUCCESS != ret_geometry) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("renderer_frontend_dynamic_point_mesh_create_from_vertices(%s) - Roll back failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    }
     return ret;
 }
 

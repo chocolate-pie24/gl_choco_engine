@@ -66,11 +66,12 @@ typedef struct {
     renderer_backend_vao_t* vao;
 } line_mesh_render_resource_t;
 
+// Static / Dynamic Pointはshaderを共有するため、render_resourceは共用とする
 typedef struct {
     point_mesh_shader_t* shader;
-    renderer_backend_vao_t* vao;
-    // renderer_backend_vao_t* dynamic_vao;
-} static_point_mesh_render_resource_t;
+    renderer_backend_vao_t* static_vao;
+    renderer_backend_vao_t* dynamic_vao;
+} point_mesh_render_resource_t;
 
 typedef struct {
     ui_mesh_shader_t* shader;
@@ -204,13 +205,17 @@ typedef struct gpu_buffer_statuses {
 struct renderer_frontend {
     renderer_backend_context_t* renderer_backend_context;
 
+    // Resource Managers.
     line_geometry_resource_manager_t* line_geometry_resource_manager;
     point_normal_geometry_resource_manager_t* point_normal_geometry_resource_manager;
     phong_material_registry_t* phong_material_registry;
     static_point_geometry_resource_manager_t* static_point_geometry_resource_manager;
 
+    // GPU Buffer Managers.(Resource Managerを設けないgeometry用)
+    linear_gpu_buffer_manager_t* dynamic_point_vbo_manager;
+
     line_mesh_render_resource_t* line_mesh_render_resource;
-    static_point_mesh_render_resource_t* static_point_mesh_render_resource;
+    point_mesh_render_resource_t* point_mesh_render_resource;
     ui_mesh_render_resource_t* ui_mesh_render_resource;
     untextured_mesh_render_resource_t* untextured_mesh_render_resource;
     ui_text_mesh_render_resource_t* ui_text_mesh_render_resource;
