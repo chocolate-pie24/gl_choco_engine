@@ -70,20 +70,17 @@ extern "C" {
 #include <stddef.h>
 #include <stdbool.h>
 
-#include "engine/core/geometry_primitive/vertex.h"
-
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 
 typedef struct ui_geometry ui_geometry_t;   /**< ui_geometryモジュール内部状態管理構造体 */
 
-geometry_result_t ui_geometry_create_from_indexed_data(size_t vertex_count_, const ui_vertex_t* vertices_, size_t index_count_, const uint16_t* indices_, ui_geometry_t** out_geometry_);
+typedef struct gpu_buffer_manager gpu_buffer_manager_t;
+typedef struct draw_range draw_range_t;
+typedef struct ui_vertex ui_vertex_t;
 
-void ui_geometry_destroy(ui_geometry_t** geometry_);
-
-geometry_result_t ui_geometry_vertices_get(const ui_geometry_t* geometry_, const ui_vertex_t** out_vertices_, size_t* out_vertex_count_);
-
-geometry_result_t ui_geometry_indices_get(const ui_geometry_t* geometry_, const uint16_t** out_indices_, size_t* out_index_count_);
-
+geometry_result_t ui_geometry_create_from_indexed_data(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, size_t vertex_count_, const ui_vertex_t* vertices_, size_t index_count_, const uint16_t* indices_, ui_geometry_t** out_geometry_);
+geometry_result_t ui_geometry_destroy(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_t** geometry_);
+geometry_result_t ui_geometry_draw_range_get(const ui_geometry_t* geometry_, draw_range_t* out_vbo_range_, draw_range_t* out_ebo_range_);
 bool ui_geometry_is_valid(const ui_geometry_t* geometry_);
 
 #ifdef __cplusplus

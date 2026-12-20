@@ -92,9 +92,7 @@
  */
 typedef struct registry_entry {
     choco_string_t* resource_name;
-    ui_geometry_t* cpu_resource;
-    gpu_buffer_range_t vbo_range;
-    gpu_buffer_range_t ebo_range;
+    ui_geometry_t* geometry;
     uint16_t reference_count;
 } registry_entry_t;
 
@@ -134,6 +132,7 @@ static bool find_by_name(const ui_geometry_registry_t* registry_, const char* na
 // ============================================================
 // Public API
 // ============================================================
+
 resource_registry_result_t ui_geometry_registry_create(size_t max_geometry_count_, subsystem_allocator_t* allocator_, ui_geometry_registry_t** out_registry_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -213,26 +212,35 @@ cleanup:
     return ret;
 }
 
-void ui_geometry_registry_deinitialize(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_) {
-    if(NULL == registry_ || NULL == vbo_manager_ || NULL == ebo_manager_) {
-        ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - provided registry_, vbo_manager_ or ebo_manager_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return;
-    }
+resource_registry_result_t ui_geometry_registry_deinitialize(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(ebo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
     if(!ui_geometry_registry_is_valid(registry_)) {
-        ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - ui_geometry_registry_t internal state is corrupted.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
-        return;
+        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
+        ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - ui_geometry_registry_is_valid internal state is corrupted.", resource_registry_result_to_str(ret));
+        goto cleanup;
     }
 #endif
+
     for(size_t i = 0; i != registry_->max_geometry_count; ++i) {
         if(!registry_entry_is_empty(&registry_->entries[i])) {
-            if(RESOURCE_REGISTRY_SUCCESS != registry_entry_deinitialize(&registry_->entries[i], vbo_manager_, ebo_manager_)) {
-                ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(RESOURCE_REGISTRY_DATA_CORRUPTED));
-                return;
+            ret = registry_entry_deinitialize(&registry_->entries[i], vbo_manager_, ebo_manager_);
+            if(RESOURCE_REGISTRY_SUCCESS != ret) {
+                ERROR_MESSAGE("ui_geometry_registry_deinitialize(%s) - registry_entry_deinitialize failed.", resource_registry_result_to_str(ret));
+                goto cleanup;
             }
         }
     }
     registry_->max_geometry_count = 0;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
 }
 
 resource_registry_result_t ui_geometry_registry_exists(const ui_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
@@ -267,25 +275,13 @@ cleanup:
     return ret;
 }
 
-const ui_geometry_t* ui_geometry_registry_geometry_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_) {
-    if(NULL == registry_) {
-        ERROR_MESSAGE("ui_geometry_registry_geometry_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return NULL;
-    }
-    if(!geometry_id_is_in_range(registry_, geometry_id_)) {
-        ERROR_MESSAGE("ui_geometry_registry_geometry_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
-    }
-    if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
-        ERROR_MESSAGE("ui_geometry_registry_geometry_get(%s) - provided geometry_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
-    }
-
-    return registry_->entries[geometry_id_].cpu_resource;
-}
-
 resource_registry_result_t ui_geometry_registry_draw_range_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+
+    draw_range_t tmp_vbo_range = { 0 };
+    draw_range_t tmp_ebo_range = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_vertex_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
@@ -301,8 +297,15 @@ resource_registry_result_t ui_geometry_registry_draw_range_get(const ui_geometry
         goto cleanup;
     }
 
-    *out_vertex_range_ = registry_->entries[geometry_id_].vbo_range.draw_range;
-    *out_index_range_ = registry_->entries[geometry_id_].ebo_range.draw_range;
+    ret_geometry = ui_geometry_draw_range_get(registry_->entries[geometry_id_].geometry, &tmp_vbo_range, &tmp_ebo_range);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = resource_registry_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("ui_geometry_registry_draw_range_get(%s) - ui_geometry_draw_range_get failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_vertex_range_ = tmp_vbo_range;
+    *out_index_range_ = tmp_ebo_range;
 
     ret = RESOURCE_REGISTRY_SUCCESS;
 
@@ -358,7 +361,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t* registry_, const char* resource_name_, ui_geometry_t** geometry_, gpu_buffer_range_t* vertex_range_, gpu_buffer_range_t* index_range_, uint16_t* out_geometry_id_) {
+resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t* registry_, const char* resource_name_, ui_geometry_t** geometry_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -372,8 +375,6 @@ resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t*
     IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(geometry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(*geometry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(vertex_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(index_range_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
@@ -390,16 +391,6 @@ resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t*
     if(!ui_geometry_is_valid(*geometry_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
         ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided *geometry_ is not valid.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!gpu_buffer_range_is_valid(vertex_range_)) {
-        ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided *vertex_range_ is not valid.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!gpu_buffer_range_is_valid(index_range_)) {
-        ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("ui_geometry_registry_register(%s) - provided *index_range_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの重複チェック
@@ -431,12 +422,9 @@ resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t*
     }
 
     // Commit.
-    // entry登録, 所有権移動commit(gpu_buffer_rangeはスタック領域にメモリ確保されたローカル変数の場合があるため値コピー)
-    registry_->entries[tmp_index].cpu_resource = *geometry_;
-    registry_->entries[tmp_index].vbo_range = *vertex_range_;
-    registry_->entries[tmp_index].ebo_range = *index_range_;
-    registry_->entries[tmp_index].resource_name = tmp_name;
     registry_->entries[tmp_index].reference_count = 1;
+    registry_->entries[tmp_index].resource_name = tmp_name;
+    registry_->entries[tmp_index].geometry = *geometry_;
 
     // Postconditions.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -448,11 +436,9 @@ resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t*
 #endif
 
     // Output.
-    *geometry_ = NULL;
-    memset(vertex_range_, 0, sizeof(gpu_buffer_range_t));
-    memset(index_range_, 0, sizeof(gpu_buffer_range_t));
-    tmp_name = NULL;
     *out_geometry_id_ = (uint16_t)tmp_index;
+    tmp_name = NULL;
+    *geometry_ = NULL;
 
     ret = RESOURCE_REGISTRY_SUCCESS;
 
@@ -533,30 +519,19 @@ bool ui_geometry_registry_is_valid(const ui_geometry_registry_t* registry_) {
 static resource_registry_result_t registry_entry_deinitialize(registry_entry_t* entry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
-    buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
 
-    if(NULL == entry_ || NULL == vbo_manager_ || NULL == ebo_manager_) {
-        ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+    IF_ARG_NULL_GOTO_CLEANUP(entry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(vbo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(ebo_manager_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+
+    ret_geometry = ui_geometry_destroy(vbo_manager_, ebo_manager_, &entry_->geometry);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = resource_registry_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("registry_entry_deinitialize(%s) - ui_geometry_destroy failed.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_buffer_manager = gpu_buffer_manager_free(vbo_manager_, &entry_->vbo_range.allocation_info);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("registry_entry_deinitialize(%s) - gpu_buffer_manager_free failed.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    memset(&entry_->vbo_range, 0, sizeof(gpu_buffer_range_t));
-
-    ret_buffer_manager = gpu_buffer_manager_free(ebo_manager_, &entry_->ebo_range.allocation_info);
-    if(BUFFER_MANAGER_SUCCESS != ret_buffer_manager) {
-        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
-        ERROR_MESSAGE("registry_entry_deinitialize(%s) - gpu_buffer_manager_free failed.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    memset(&entry_->ebo_range, 0, sizeof(gpu_buffer_range_t));
-
-    ui_geometry_destroy(&entry_->cpu_resource);
     choco_string_destroy(&entry_->resource_name);
     entry_->reference_count = 0;
 
@@ -592,15 +567,12 @@ static bool geometry_id_is_in_range(const ui_geometry_registry_t* registry_, uin
  * EntryがEmpty Stateの構造的条件を満たすことを判定する。
  *
  * Empty State:
- * - Resource NameとCPU GeometryのポインタがNULLである。
- * - VBO Buffer Rangeのallocation_infoと
- *   draw_rangeの各Fieldがゼロ状態である。
+ * - Resource NameとGeometryのポインタがNULLである。
  * - Reference Countが0である。
  *
  * - NULL EntryはEmpty Stateとして扱わない。
  * - いずれかの条件が成立しない場合はfalseを返す。
- * - Resource Name、CPU Geometry、VBO Rangeの
- *   canonical validityは検査しない。
+ * - Resource Nameのcanonical validityは検査しない。
  * - 本Predicateは新規登録可能なEntryの判定にも使用する。
  *
  * - !registry_entry_is_registered()と同義ではない。
@@ -610,48 +582,9 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
     }
-    if(NULL != entry_->resource_name || NULL != entry_->cpu_resource) {
+    if(NULL != entry_->resource_name || NULL != entry_->geometry) {
         return false;
     }
-
-    if(0 != entry_->vbo_range.allocation_info.allocated_size) {
-        return false;
-    }
-    if(0 != entry_->vbo_range.allocation_info.node_index) {
-        return false;
-    }
-    if(0 != entry_->vbo_range.allocation_info.offset) {
-        return false;
-    }
-    if(NULL != entry_->vbo_range.allocation_info.owner) {
-        return false;
-    }
-    if(0 != entry_->vbo_range.draw_range.first) {
-        return false;
-    }
-    if(0 != entry_->vbo_range.draw_range.count) {
-        return false;
-    }
-
-    if(0 != entry_->ebo_range.allocation_info.allocated_size) {
-        return false;
-    }
-    if(0 != entry_->ebo_range.allocation_info.node_index) {
-        return false;
-    }
-    if(0 != entry_->ebo_range.allocation_info.offset) {
-        return false;
-    }
-    if(NULL != entry_->ebo_range.allocation_info.owner) {
-        return false;
-    }
-    if(0 != entry_->ebo_range.draw_range.first) {
-        return false;
-    }
-    if(0 != entry_->ebo_range.draw_range.count) {
-        return false;
-    }
-
     if(0 != entry_->reference_count) {
         return false;
     }
@@ -662,18 +595,13 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
  * EntryがRegistered Stateの構造的条件を満たすことを判定する。
  *
  * Registered State:
- * - Resource NameとCPU GeometryのポインタがNULLではない。
- * - VBO Allocation Sizeが0ではない。
- * - VBO AllocationのownerがNULLではない。
- * - Draw RangeのVertex Countが0ではない。
+ * - Resource NameとGeometryのポインタがNULLではない。
  * - Reference Countが1以上である。
  *
  * - NULL EntryはRegistered Stateとして扱わない。
  * - いずれかの条件が成立しない場合はfalseを返す。
- * - Resource Name、CPU Geometry、VBO Rangeの
- *   canonical validityは本Predicateの検証対象に含まない。
- * - Registered Stateの完全な整合性は
- *   registry_entry_is_valid()が検証する。
+ * - Resource Name、Geometryのcanonical validityは本Predicateの検証対象に含まない。
+ * - Registered Stateの完全な整合性はregistry_entry_is_valid()が検証する。
  *
  * - !registry_entry_is_empty()と同義ではない。
  *   Corrupted Entryは両Predicateでfalseとなる場合がある。
@@ -682,30 +610,9 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
     }
-    if(NULL == entry_->resource_name || NULL == entry_->cpu_resource) {
+    if(NULL == entry_->resource_name || NULL == entry_->geometry) {
         return false;
     }
-
-    if(0 == entry_->vbo_range.allocation_info.allocated_size) {
-        return false;
-    }
-    if(NULL == entry_->vbo_range.allocation_info.owner) {
-        return false;
-    }
-    if(0 == entry_->vbo_range.draw_range.count) {
-        return false;
-    }
-
-    if(0 == entry_->ebo_range.allocation_info.allocated_size) {
-        return false;
-    }
-    if(NULL == entry_->ebo_range.allocation_info.owner) {
-        return false;
-    }
-    if(0 == entry_->ebo_range.draw_range.count) {
-        return false;
-    }
-
     if(0 == entry_->reference_count) {
         return false;
     }
@@ -757,30 +664,19 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     }
 
     // Registered State.
-    if(NULL == entry_->resource_name || NULL == entry_->cpu_resource) {
+    if(NULL == entry_->resource_name || NULL == entry_->geometry) {
         return false;
     }
     if(!general_allocator_ptr_is_allocated(entry_->resource_name)) {
+        return false;
+    }
+    if(!ui_geometry_is_valid(entry_->geometry)) {
         return false;
     }
     if(!choco_string_is_valid(entry_->resource_name)) {
         return false;
     }
     if(0 == choco_string_length(entry_->resource_name)) {
-        return false;
-    }
-
-    if(!general_allocator_ptr_is_allocated(entry_->cpu_resource)) {
-        return false;
-    }
-    if(!ui_geometry_is_valid(entry_->cpu_resource)) {
-        return false;
-    }
-
-    if(!gpu_buffer_range_is_valid(&entry_->vbo_range)) {
-        return false;
-    }
-    if(!gpu_buffer_range_is_valid(&entry_->ebo_range)) {
         return false;
     }
 

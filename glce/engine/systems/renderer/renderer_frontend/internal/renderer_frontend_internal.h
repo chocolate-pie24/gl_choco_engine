@@ -13,7 +13,6 @@ extern "C" {
 #include "engine/systems/renderer/core/renderer_types.h"
 
 // Resource Registries.
-typedef struct ui_geometry_registry ui_geometry_registry_t;
 typedef struct texture_registry texture_registry_t;
 typedef struct font_registry font_registry_t;
 typedef struct phong_material_registry phong_material_registry_t;
@@ -33,25 +32,19 @@ typedef struct untextured_mesh_shader untextured_mesh_shader_t;
 typedef struct line_geometry_resource_manager line_geometry_resource_manager_t;
 typedef struct static_point_geometry_resource_manager static_point_geometry_resource_manager_t;
 typedef struct point_normal_geometry_resource_manager point_normal_geometry_resource_manager_t;
+typedef struct ui_geometry_resource_manager ui_geometry_resource_manager_t;
 
 // Others.
 typedef struct renderer_backend_vao renderer_backend_vao_t;
 typedef struct renderer_backend_context renderer_backend_context_t;
 
 typedef struct {
-    // Geometry Registries
-    ui_geometry_registry_t* ui_geometry_registry;
-
     // Other Registries
     texture_registry_t* texture_registry;
     font_registry_t* font_registry;
 } resource_registries_t;
 
 typedef struct {
-    // UI Mesh
-    gpu_buffer_manager_t* ui_mesh_vbo_manager;
-    gpu_buffer_manager_t* ui_mesh_ebo_manager;
-
     // UI Text Mesh
     gpu_buffer_manager_t* ui_text_mesh_static_vbo_manager;
     linear_gpu_buffer_manager_t* ui_text_mesh_dynamic_vbo_manager;
@@ -207,6 +200,7 @@ struct renderer_frontend {
     point_normal_geometry_resource_manager_t* point_normal_geometry_resource_manager;
     phong_material_registry_t* phong_material_registry;
     static_point_geometry_resource_manager_t* static_point_geometry_resource_manager;
+    ui_geometry_resource_manager_t* ui_geometry_resource_manager;
 
     // GPU Buffer Managers.(Resource Managerを設けないgeometry用)
     linear_gpu_buffer_manager_t* dynamic_point_vbo_manager;

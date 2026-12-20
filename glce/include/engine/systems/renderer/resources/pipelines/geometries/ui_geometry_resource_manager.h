@@ -108,15 +108,43 @@ extern "C" {
 #endif
 
 #include <stdint.h>
+#include <stddef.h>
+#include <stdbool.h>
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
-typedef struct gpu_buffer_manager gpu_buffer_manager_t;
-typedef struct ui_geometry_registry ui_geometry_registry_t; /**< UI描画用ジオメトリレジストリのopaque型 */
+typedef struct ui_geometry_resource_manager ui_geometry_resource_manager_t;
 
-resource_pipeline_result_t ui_geometry_resource_manager_import_from_file(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_);
+typedef struct renderer_backend_context renderer_backend_context_t;
+typedef struct subsystem_allocator subsystem_allocator_t;
+typedef struct ui_vertex ui_vertex_t;
+typedef struct draw_range draw_range_t;
+typedef struct gpu_buffer_manager_status gpu_buffer_manager_status_t;
 
-resource_pipeline_result_t ui_geometry_resource_manager_release(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+typedef struct ui_geometry_resource_manager_config {
+    size_t max_geometry_count;      /**< 最大登録Geometry数 */
+    size_t ui_capacity;
+    size_t max_allocation_count;    /**< 最大同時GPU Allocation数 */
+} ui_geometry_resource_manager_config_t;
+
+// resource_pipeline_result_t ui_geometry_resource_manager_import_from_file(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, const char* resource_name_, const char* resource_fullpath_, uint16_t* out_geometry_id_);
+
+// resource_pipeline_result_t ui_geometry_resource_manager_release(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, ui_geometry_registry_t* geometry_registry_, uint16_t geometry_id_);
+
+resource_pipeline_result_t ui_geometry_resource_manager_create(const ui_geometry_resource_manager_config_t* config_, renderer_backend_context_t* backend_context_, subsystem_allocator_t* allocator_, ui_geometry_resource_manager_t** out_resource_manager_);
+resource_pipeline_result_t ui_geometry_resource_manager_deinitialize(ui_geometry_resource_manager_t* resource_manager_);
+resource_pipeline_result_t ui_geometry_resource_manager_resource_import(ui_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const ui_vertex_t* vertices_, size_t vertex_count_, const uint16_t* indices_, size_t index_count_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t ui_geometry_resource_manager_resource_acquire(ui_geometry_resource_manager_t* resource_manager_, const char* resource_name_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t ui_geometry_resource_manager_resource_release(ui_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_);
+resource_pipeline_result_t ui_geometry_resource_manager_resource_exists(ui_geometry_resource_manager_t* resource_manager_, const char* resource_name_, bool* out_exists_);
+resource_pipeline_result_t ui_geometry_resource_manager_draw_range_get(ui_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_);
+resource_pipeline_result_t ui_geometry_resource_manager_vbo_bind(ui_geometry_resource_manager_t* resource_manager_);
+resource_pipeline_result_t ui_geometry_resource_manager_ebo_bind(ui_geometry_resource_manager_t* resource_manager_);
+resource_pipeline_result_t ui_geometry_resource_manager_vbo_unbind(ui_geometry_resource_manager_t* resource_manager_);
+resource_pipeline_result_t ui_geometry_resource_manager_ebo_unbind(ui_geometry_resource_manager_t* resource_manager_);
+void ui_geometry_resource_manager_vbo_status_get(const ui_geometry_resource_manager_t* resource_manager_, gpu_buffer_manager_status_t* out_status_);
+void ui_geometry_resource_manager_ebo_status_get(const ui_geometry_resource_manager_t* resource_manager_, gpu_buffer_manager_status_t* out_status_);
+bool ui_geometry_resource_manager_is_valid(const ui_geometry_resource_manager_t* resource_manager_);
 
 #ifdef __cplusplus
 }
