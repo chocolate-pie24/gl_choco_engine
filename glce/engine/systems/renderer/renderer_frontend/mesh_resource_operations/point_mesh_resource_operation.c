@@ -31,7 +31,7 @@
 
 static renderer_frontend_result_t static_point_geometry_import_or_acquire(static_point_geometry_resource_manager_t* resource_manager_, const static_point_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_);
 
-renderer_frontend_result_t renderer_frontend_static_point_mesh_import(renderer_frontend_t* renderer_frontend_, const static_point_geometry_import_config_t* geometry_config_, static_point_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_static_point_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const static_point_geometry_import_config_t* geometry_config_, static_point_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     static_point_mesh_t tmp_mesh = { 0 };
@@ -42,7 +42,7 @@ renderer_frontend_result_t renderer_frontend_static_point_mesh_import(renderer_f
 
     ret = static_point_geometry_import_or_acquire(renderer_frontend_->static_point_geometry_resource_manager, geometry_config_, &tmp_mesh.geometry_id);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_import(%s) - static_point_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_static_point_mesh_import_or_acquire(%s) - static_point_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 

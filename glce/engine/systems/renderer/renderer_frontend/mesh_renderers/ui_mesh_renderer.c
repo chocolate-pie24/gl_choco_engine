@@ -19,6 +19,8 @@
 
 #include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 
+#include "engine/systems/renderer/resources/registries/texture/texture_registry.h"
+
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/ui_geometry_resource_manager.h"
 
@@ -32,9 +34,11 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* r
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
+    texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
 
     draw_range_t vertex_range = { 0 };
     draw_range_t index_range = { 0 };
+    const texture_resource_t* texture_resource = NULL;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -65,6 +69,21 @@ renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* r
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - Failed to bind vertex array.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    texture_resource = texture_registry_resource_get(renderer_frontend_->texture_registry, mesh_->texture_id);
+    if(NULL == texture_resource) {
+        // TODO: result codeを返す様に変更し、エラーコード変換を行う様に変更する
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_registry_resource_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_texture = texture_resource_bind(texture_resource, TEXTURE_UNIT_DIFFUSE);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = renderer_frontend_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("renderer_frontend_ui_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 

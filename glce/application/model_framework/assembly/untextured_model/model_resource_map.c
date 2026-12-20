@@ -776,10 +776,10 @@ static model_framework_result_t untextured_meshes_create(renderer_frontend_t* re
             goto cleanup;
         }
 
-        ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_meshes[i]);
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_meshes[i]);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-            ERROR_MESSAGE("untextured_meshes_create(%s) - renderer_frontend_untextured_mesh_import failed.", model_framework_result_to_str(ret));
+            ERROR_MESSAGE("untextured_meshes_create(%s) - renderer_frontend_untextured_mesh_import_or_acquire failed.", model_framework_result_to_str(ret));
             goto cleanup;
         }
 
@@ -946,10 +946,10 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
         }
 
         // Mesh Import
-        ret_renderer_frontend = renderer_frontend_line_mesh_import(renderer_frontend_, tmp_geometry_config, &tmp_meshes[i]);
+        ret_renderer_frontend = renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, &tmp_meshes[i]);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_line_mesh_import failed.", model_framework_result_to_str(ret));
+            ERROR_MESSAGE("debug_aabb_meshes_create(%s) - renderer_frontend_line_mesh_import_or_acquire failed.", model_framework_result_to_str(ret));
             goto cleanup;
         }
 
@@ -1209,14 +1209,14 @@ static model_framework_result_t debug_axis_meshes_create(
                     goto cleanup;
                 }
 
-                ret_renderer_frontend = renderer_frontend_untextured_mesh_import(
+                ret_renderer_frontend = renderer_frontend_untextured_mesh_import_or_acquire(
                     renderer_frontend_,
                     tmp_geometry_config,
                     tmp_material_config,
                     &tmp_meshes[imported_mesh_count]);
                 if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
                     ret = model_framework_result_convert_renderer_frontend(ret_renderer_frontend);
-                    ERROR_MESSAGE("debug_axis_meshes_create(%s) - renderer_frontend_untextured_mesh_import failed.", model_framework_result_to_str(ret));
+                    ERROR_MESSAGE("debug_axis_meshes_create(%s) - renderer_frontend_untextured_mesh_import_or_acquire failed.", model_framework_result_to_str(ret));
                     goto cleanup;
                 }
             } else {    // 登録済みmaterial, geometryからacquire

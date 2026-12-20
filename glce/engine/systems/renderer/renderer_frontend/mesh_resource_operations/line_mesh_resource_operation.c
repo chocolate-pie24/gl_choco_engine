@@ -27,7 +27,7 @@
 
 static renderer_frontend_result_t line_geometry_import_or_acquire(line_geometry_resource_manager_t* resource_manager_, const line_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_);
 
-renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     line_mesh_t tmp_mesh = { 0 };
@@ -38,7 +38,7 @@ renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_
 
     ret = line_geometry_import_or_acquire(renderer_frontend_->line_geometry_resource_manager, geometry_config_, &tmp_mesh.geometry_id);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
-        ERROR_MESSAGE("renderer_frontend_line_mesh_import(%s) - line_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_line_mesh_import_or_acquire(%s) - line_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 

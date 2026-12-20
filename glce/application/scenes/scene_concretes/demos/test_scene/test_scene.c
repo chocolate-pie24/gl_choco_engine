@@ -672,10 +672,10 @@ static scene_result_t static_point_mesh_initialize(renderer_frontend_t* renderer
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_static_point_mesh_import(renderer_frontend_, tmp_geometry_config, &tmp_mesh);
+    ret_renderer_frontend = renderer_frontend_static_point_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("static_point_mesh_initialize(%s) - renderer_frontend_static_point_mesh_import failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("static_point_mesh_initialize(%s) - renderer_frontend_static_point_mesh_import_or_acquire failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 

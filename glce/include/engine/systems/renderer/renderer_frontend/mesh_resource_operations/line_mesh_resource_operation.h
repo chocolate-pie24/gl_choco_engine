@@ -16,7 +16,7 @@ typedef struct line_geometry_import_config line_geometry_import_config_t;
 typedef struct line_mesh line_mesh_t;
 typedef struct aabb_3d aabb_3d_t;
 
-renderer_frontend_result_t renderer_frontend_line_mesh_import(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const line_geometry_import_config_t* geometry_config_, line_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_line_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, line_mesh_t* out_mesh_);
 

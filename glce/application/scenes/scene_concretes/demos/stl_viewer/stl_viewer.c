@@ -619,14 +619,14 @@ static scene_result_t model_mesh_import(renderer_frontend_t* renderer_frontend_,
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_untextured_mesh_import(
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_import_or_acquire(
         renderer_frontend_,
         tmp_geometry_config,
         tmp_material_config,
         &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_untextured_mesh_import failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_untextured_mesh_import_or_acquire failed.", scene_result_to_str(ret));
         goto cleanup;
     }
     mesh_imported = true;
@@ -780,10 +780,10 @@ static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_f
             goto cleanup;
         }
 
-        ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_mesh[imported_mesh_count]);
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_mesh[imported_mesh_count]);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - renderer_frontend_untextured_mesh_import failed.", scene_result_to_str(ret));
+            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - renderer_frontend_untextured_mesh_import_or_acquire failed.", scene_result_to_str(ret));
             goto cleanup;
         }
 
@@ -960,10 +960,10 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_line_mesh_import(renderer_frontend_, tmp_geometry_config, &tmp_mesh);
+    ret_renderer_frontend = renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - renderer_frontend_line_mesh_import failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - renderer_frontend_line_mesh_import_or_acquire failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1037,10 +1037,10 @@ static scene_result_t debug_aabb_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_line_mesh_import(renderer_frontend_, tmp_geometry_config, &tmp_debug_aabb_mesh);
+    ret_renderer_frontend = renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, &tmp_debug_aabb_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - renderer_frontend_line_mesh_import failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - renderer_frontend_line_mesh_import_or_acquire failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 

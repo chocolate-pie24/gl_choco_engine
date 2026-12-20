@@ -39,7 +39,7 @@
 static renderer_frontend_result_t point_normal_geometry_import_or_acquire(point_normal_geometry_resource_manager_t* resource_manager_, const point_normal_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_);
 static renderer_frontend_result_t phong_material_import_or_acquire(phong_material_registry_t* registry_, const phong_material_import_config_t* import_config_, uint16_t* out_material_id_);
 
-renderer_frontend_result_t renderer_frontend_untextured_mesh_import(renderer_frontend_t* renderer_frontend_, const point_normal_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, untextured_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_untextured_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const point_normal_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, untextured_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -54,14 +54,14 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_import(renderer_fro
 
     ret = point_normal_geometry_import_or_acquire(renderer_frontend_->point_normal_geometry_resource_manager, geometry_config_, &tmp_mesh.geometry_id);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - point_normal_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import_or_acquire(%s) - point_normal_geometry_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
     geometry_acquired = true;
 
     ret = phong_material_import_or_acquire(renderer_frontend_->phong_material_registry, material_config_, &tmp_mesh.material_id);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
-        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - phong_material_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import_or_acquire(%s) - phong_material_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
@@ -77,7 +77,7 @@ cleanup:
         ret_resource_pipeline = point_normal_geometry_resource_manager_resource_release(renderer_frontend_->point_normal_geometry_resource_manager, tmp_mesh.geometry_id);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-            ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - Geometry rollback failed.", renderer_frontend_result_to_str(ret));
+            ERROR_MESSAGE("renderer_frontend_untextured_mesh_import_or_acquire(%s) - Geometry rollback failed.", renderer_frontend_result_to_str(ret));
         }
     }
 

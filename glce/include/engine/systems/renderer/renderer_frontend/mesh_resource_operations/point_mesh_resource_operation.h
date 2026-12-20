@@ -21,7 +21,7 @@ typedef struct dynamic_point_mesh dynamic_point_mesh_t;
 typedef struct aabb_3d aabb_3d_t;
 
 // for Static Point Mesh.
-renderer_frontend_result_t renderer_frontend_static_point_mesh_import(renderer_frontend_t* renderer_frontend_, const static_point_geometry_import_config_t* geometry_config_, static_point_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_static_point_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const static_point_geometry_import_config_t* geometry_config_, static_point_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_static_point_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* resource_name_, static_point_mesh_t* out_mesh_);
 

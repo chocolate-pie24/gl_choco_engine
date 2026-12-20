@@ -40,7 +40,6 @@ typedef struct renderer_backend_context renderer_backend_context_t;
 
 typedef struct {
     // Other Registries
-    texture_registry_t* texture_registry;
     font_registry_t* font_registry;
 } resource_registries_t;
 
@@ -198,9 +197,12 @@ struct renderer_frontend {
     // Resource Managers.
     line_geometry_resource_manager_t* line_geometry_resource_manager;
     point_normal_geometry_resource_manager_t* point_normal_geometry_resource_manager;
-    phong_material_registry_t* phong_material_registry;
     static_point_geometry_resource_manager_t* static_point_geometry_resource_manager;
     ui_geometry_resource_manager_t* ui_geometry_resource_manager;
+
+    // Resource Registries.
+    texture_registry_t* texture_registry;
+    phong_material_registry_t* phong_material_registry;
 
     // GPU Buffer Managers.(Resource Managerを設けないgeometry用)
     linear_gpu_buffer_manager_t* dynamic_point_vbo_manager;
