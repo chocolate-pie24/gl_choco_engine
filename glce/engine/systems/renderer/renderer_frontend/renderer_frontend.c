@@ -65,7 +65,6 @@
 #include "engine/systems/renderer/resources/pipelines/geometries/ui_geometry_resource_manager.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/point_normal_geometry_resource_manager.h"
 
-#include "engine/systems/renderer/resources/pipelines/texture/texture_pipeline.h"
 #include "engine/systems/renderer/resources/pipelines/font/font_pipeline.h"
 
 #include "engine/systems/renderer/render_packet/core/render_packet_types.h"
@@ -77,6 +76,7 @@
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/line_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/point_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/untextured_mesh_renderer.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/ui_mesh_renderer.h"
 
 // 将来的にrenderer_frontend/render_resourcesに移しても良い(ただしapplicationには非公開とし、窓口はあくまでrenderer_frontendにする)
 
@@ -661,199 +661,6 @@ renderer_frontend_result_t renderer_frontend_draw_arrays(renderer_frontend_t* re
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_draw_arrays(%s) - renderer_backend_draw_arrays failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, ui_mesh_t* out_mesh_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    fs_path_t* fs_path = NULL;
-    uint16_t tmp_geometry_id = 0;
-    uint16_t tmp_texture_id = 0;
-
-    bool geometry_imported = false;
-    bool texture_imported = false;
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    if('\0' == asset_root_path_[0]) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - Provided asset root path is not valid.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_fs_path = fs_path_create(&fs_path, asset_root_path_, config_->geometry_subdirectory, config_->geometry_resource_name, config_->geometry_extension);
-    if(FS_PATH_SUCCESS != ret_fs_path) {
-        ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    ret_resource_pipeline = ui_geometry_resource_manager_import_from_file(renderer_frontend_->gpu_buffer_managers->ui_mesh_vbo_manager, renderer_frontend_->gpu_buffer_managers->ui_mesh_ebo_manager, renderer_frontend_->resource_registries->ui_geometry_registry, config_->geometry_resource_name, fs_path_fullpath_get(fs_path), &tmp_geometry_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - ui_geometry_resource_manager_import_from_file failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    fs_path_destroy(&fs_path);
-    geometry_imported = true;
-
-    // texture
-    ret_fs_path = fs_path_create(&fs_path, asset_root_path_, config_->texture_subdirectory, config_->texture_resource_name, config_->texture_extension);
-    if(FS_PATH_SUCCESS != ret_fs_path) {
-        ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    ret_resource_pipeline = texture_pipeline_import_from_bmp(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->texture_registry, config_->texture_resource_name, fs_path_fullpath_get(fs_path), &tmp_texture_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - texture_pipeline_import_from_bmp failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    fs_path_destroy(&fs_path);
-    texture_imported = true;
-
-    out_mesh_->geometry_id = tmp_geometry_id;
-    out_mesh_->texture_id = tmp_texture_id;
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
-        return ret;
-    }
-    if(NULL != fs_path) {
-        fs_path_destroy(&fs_path);
-    }
-    if(geometry_imported) {
-        ret_resource_pipeline = ui_geometry_resource_manager_release(renderer_frontend_->gpu_buffer_managers->ui_mesh_vbo_manager, renderer_frontend_->gpu_buffer_managers->ui_mesh_ebo_manager, renderer_frontend_->resource_registries->ui_geometry_registry, tmp_geometry_id);
-        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-            ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - ui_geometry_resource_manager_release failed.", renderer_frontend_result_to_str(ret));
-            return ret;
-        }
-    }
-    if(texture_imported) {
-        ret_resource_pipeline = texture_pipeline_release(renderer_frontend_->resource_registries->texture_registry, tmp_texture_id);
-        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-            ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_file(%s) - texture_pipeline_release failed.", renderer_frontend_result_to_str(ret));
-            return ret;
-        }
-    }
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, uint8_t red_, uint8_t green_, uint8_t blue_, ui_mesh_t* out_mesh_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    fs_path_t* fs_path = NULL;
-    uint16_t tmp_geometry_id = 0;
-    uint16_t tmp_texture_id = 0;
-
-    bool geometry_imported = false;
-    bool texture_imported = false;
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    if('\0' == asset_root_path_[0]) {
-        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - Provided asset root path is not valid.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_fs_path = fs_path_create(&fs_path, asset_root_path_, config_->geometry_subdirectory, config_->geometry_resource_name, config_->geometry_extension);
-    if(FS_PATH_SUCCESS != ret_fs_path) {
-        ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    ret_resource_pipeline = ui_geometry_resource_manager_import_from_file(renderer_frontend_->gpu_buffer_managers->ui_mesh_vbo_manager, renderer_frontend_->gpu_buffer_managers->ui_mesh_ebo_manager, renderer_frontend_->resource_registries->ui_geometry_registry, config_->geometry_resource_name, fs_path_fullpath_get(fs_path), &tmp_geometry_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - ui_geometry_resource_manager_import_from_file failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    fs_path_destroy(&fs_path);
-    geometry_imported = true;
-
-    // texture
-    ret_resource_pipeline = texture_pipeline_import_from_solid_color(renderer_frontend_->renderer_backend_context, renderer_frontend_->resource_registries->texture_registry, config_->texture_resource_name, red_, green_, blue_, &tmp_texture_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - texture_pipeline_import_from_solid_color failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    fs_path_destroy(&fs_path);
-    texture_imported = true;
-
-    out_mesh_->geometry_id = tmp_geometry_id;
-    out_mesh_->texture_id = tmp_texture_id;
-
-    ret = RENDERER_FRONTEND_SUCCESS;
-
-cleanup:
-    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
-        return ret;
-    }
-    if(NULL != fs_path) {
-        fs_path_destroy(&fs_path);
-    }
-    if(geometry_imported) {
-        ret_resource_pipeline = ui_geometry_resource_manager_release(renderer_frontend_->gpu_buffer_managers->ui_mesh_vbo_manager, renderer_frontend_->gpu_buffer_managers->ui_mesh_ebo_manager, renderer_frontend_->resource_registries->ui_geometry_registry, tmp_geometry_id);
-        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-            ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - ui_geometry_resource_manager_release failed.", renderer_frontend_result_to_str(ret));
-            return ret;
-        }
-    }
-    if(texture_imported) {
-        ret_resource_pipeline = texture_pipeline_release(renderer_frontend_->resource_registries->texture_registry, tmp_texture_id);
-        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
-            ERROR_MESSAGE("renderer_frontend_ui_mesh_import_from_solid_color(%s) - texture_pipeline_release failed.", renderer_frontend_result_to_str(ret));
-            return ret;
-        }
-    }
-    return ret;
-}
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t* renderer_frontend_, const ui_mesh_t* mesh_) {
-    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
-
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-
-    ret_resource_pipeline = ui_geometry_resource_manager_release(renderer_frontend_->gpu_buffer_managers->ui_mesh_vbo_manager, renderer_frontend_->gpu_buffer_managers->ui_mesh_ebo_manager, renderer_frontend_->resource_registries->ui_geometry_registry, mesh_->geometry_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_release(%s) - ui_geometry_resource_manager_release failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_resource_pipeline = texture_pipeline_release(renderer_frontend_->resource_registries->texture_registry, mesh_->texture_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = RENDERER_FRONTEND_DATA_CORRUPTED; // GeometryのReleaseに成功したのにTextureのReleaseに失敗するのはDATA_CORRUPTED
-        ERROR_MESSAGE("renderer_frontend_ui_mesh_release(%s) - texture_pipeline_release failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 

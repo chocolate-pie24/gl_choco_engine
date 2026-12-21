@@ -22,8 +22,6 @@ typedef struct renderer_frontend renderer_frontend_t;
 
 typedef struct subsystem_allocator subsystem_allocator_t;
 
-typedef struct ui_mesh_config ui_mesh_config_t;
-
 typedef struct ui_mesh ui_mesh_t;
 typedef struct dynamic_ui_text_mesh dynamic_ui_text_mesh_t;
 typedef struct static_ui_text_mesh static_ui_text_mesh_t;
@@ -99,20 +97,6 @@ renderer_frontend_result_t renderer_frontend_viewport_set(renderer_frontend_t* r
 void renderer_frontend_framebuffer_clear(renderer_frontend_t* renderer_frontend_, uint32_t mask_);
 
 renderer_frontend_result_t renderer_frontend_draw_arrays(renderer_frontend_t* renderer_frontend_, rendering_primitive_t primitive_, const draw_range_t* draw_range_);
-
-//////////////////////////////////////////////////////////////////////////////////////////
-// for UI Mesh
-//////////////////////////////////////////////////////////////////////////////////////////
-// TODO: private helper化
-renderer_frontend_result_t renderer_frontend_ui_mesh_draw(renderer_frontend_t* renderer_frontend_, const ui_mesh_t* mesh_, const mat4x4f_t* model_matrix_);
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_render_update(renderer_frontend_t* renderer_frontend_, const mat4x4f_t* view_matrix_, const mat4x4f_t* projection_matrix_);
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_file(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, ui_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_import_from_solid_color(renderer_frontend_t* renderer_frontend_, const ui_mesh_config_t* config_, const char* asset_root_path_, uint8_t red_, uint8_t green_, uint8_t blue_, ui_mesh_t* out_mesh_);
-
-renderer_frontend_result_t renderer_frontend_ui_mesh_release(renderer_frontend_t* renderer_frontend_, const ui_mesh_t* mesh_);
 
 //////////////////////////////////////////////////////////////////////////////////////////
 // for UI Text Mesh

@@ -275,6 +275,37 @@ cleanup:
     return ret;
 }
 
+resource_registry_result_t ui_geometry_registry_exists_by_id(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, bool* out_exists_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+    bool exists = false;
+
+    // Preconditions.
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!ui_geometry_registry_is_valid(registry_)) {
+        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
+        ERROR_MESSAGE("ui_geometry_registry_exists_by_id(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+#endif
+
+    if(!geometry_id_is_in_range(registry_, geometry_id_)) {
+        exists = false;
+    } else if(registry_entry_is_registered(&registry_->entries[geometry_id_])) {
+        exists = true;
+    } else {
+        exists = false;
+    }
+
+    *out_exists_ = exists;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 resource_registry_result_t ui_geometry_registry_draw_range_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 

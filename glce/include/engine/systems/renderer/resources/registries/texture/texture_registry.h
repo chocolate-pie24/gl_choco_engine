@@ -97,6 +97,8 @@ void texture_registry_deinitialize(texture_registry_t* registry_);
  */
 resource_registry_result_t texture_registry_exists(const texture_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 
+resource_registry_result_t texture_registry_exists_by_id(const texture_registry_t* registry_, uint16_t texture_id_, bool* out_exists_);
+
 /**
  * @brief 指定IDに対応するTexture Resourceをconst borrowとして取得する。
  *
