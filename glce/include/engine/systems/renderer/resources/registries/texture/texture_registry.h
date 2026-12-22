@@ -37,31 +37,9 @@ typedef struct texture_registry texture_registry_t;
 
 typedef struct subsystem_allocator subsystem_allocator_t;
 typedef struct texture_resource texture_resource_t;
+typedef struct renderer_backend_context renderer_backend_context_t;
 
-/**
- * @brief 指定容量のTexture Registryを生成する。
- *
- * @param[in] max_texture_count_ 最大登録数
- * @param[in,out] allocator_ Registryのstorageを提供するSubsystem Allocator
- * @param[out] out_registry_ 生成したRegistryの格納先
- *
- * @pre max_texture_count_は1以上UINT16_MAX以下であること。
- * @pre allocator_は有効なSubsystem Allocatorであること。
- * @pre out_registry_は非NULLであり、*out_registry_はNULLであること。
- *
- * @post 成功時、すべてのEntryは未登録状態となる。
- * @post 回復可能な失敗時、Allocatorのallocation stateと出力先は変更されない。
- *
- * @retval RESOURCE_REGISTRY_SUCCESS 生成成功
- * @retval RESOURCE_REGISTRY_INVALID_ARGUMENT 引数不正
- * @retval RESOURCE_REGISTRY_BAD_OPERATION 操作条件不成立
- * @retval RESOURCE_REGISTRY_OVERFLOW 算術Overflow
- * @retval RESOURCE_REGISTRY_LIMIT_EXCEEDED 確保制限超過
- * @retval RESOURCE_REGISTRY_NO_MEMORY メモリ確保失敗
- * @retval RESOURCE_REGISTRY_DATA_CORRUPTED データの整合性異常
- * @retval RESOURCE_REGISTRY_UNDEFINED_ERROR 未分類のエラー
- */
-resource_registry_result_t texture_registry_create(size_t max_texture_count_, subsystem_allocator_t* allocator_, texture_registry_t** out_registry_);
+resource_registry_result_t texture_registry_create(size_t max_texture_count_, subsystem_allocator_t* allocator_, renderer_backend_context_t* backend_context_, texture_registry_t** out_registry_);
 
 /**
  * @brief Reference Countに関係なく、登録済みResourceをすべて破棄する。

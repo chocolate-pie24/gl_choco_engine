@@ -69,6 +69,15 @@ typedef enum {
     TEXTURE_UNIT_SPECULAR = 2,  /**< Specular Texture用 */
 } texture_unit_index_t;
 
+typedef enum {
+    BUILTIN_TEXTURE_ID_RED = 0,
+    BUILTIN_TEXTURE_ID_GREEN,
+    BUILTIN_TEXTURE_ID_BLUE,
+    BUILTIN_TEXTURE_ID_WHITE,
+    BUILTIN_TEXTURE_ID_FLAT_NORMAL,
+    MAX_BUILTIN_TEXTURE_COUNT,
+} builtin_texture_ids;
+
 bool buffer_usage_is_valid(buffer_usage_t usage_);
 
 bool draw_range_is_valid(const draw_range_t* draw_range_);

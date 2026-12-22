@@ -62,10 +62,15 @@ typedef struct {
     ui_mesh_t solid_color_ui_mesh_large;
     ui_mesh_t solid_color_ui_mesh_small;
 
+    ui_mesh_t builtin_ui_mesh_large;
+    ui_mesh_t builtin_ui_mesh_small;
+
     mat4x4f_t large_icon_ui_mesh_model_matrix;
     mat4x4f_t small_icon_ui_mesh_model_matrix;
     mat4x4f_t solid_color_ui_mesh_large_model_matrix;
     mat4x4f_t solid_color_ui_mesh_small_model_matrix;
+    mat4x4f_t builtin_ui_mesh_large_model_matrix;
+    mat4x4f_t builtin_ui_mesh_small_model_matrix;
 
     // UI Text Mesh.
     static_ui_text_mesh_t text_8x16_mesh;
@@ -105,9 +110,12 @@ static scene_result_t test_scene_update(void* scene_concrete_, const platform_ev
 static scene_result_t test_scene_draw(void* scene_concrete_, renderer_frontend_t* renderer_frontend_);
 static bool test_scene_is_valid(const void* scene_concrete_);
 
-// Static Point Rendering
+// UI Mesh Rendering
 static scene_result_t ui_mesh_initialize_from_file(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* geometry_resource_name_, const char* texture_resource_name_, ui_mesh_t* out_mesh_);
 static scene_result_t ui_mesh_initialize_from_solid_color(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* geometry_resource_name_, const char* texture_resource_name_, uint8_t red_, uint8_t green_, uint8_t blue_, ui_mesh_t* out_mesh_);
+static scene_result_t ui_mesh_initialize_from_builtin(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* geometry_resource_name_, uint16_t builtin_texture_id_, ui_mesh_t* out_mesh_);
+
+// Static Point Rendering
 static scene_result_t static_point_mesh_initialize(renderer_frontend_t* renderer_frontend_, static_point_mesh_t* out_mesh_);
 
 // Dynamic Point Rendering(Temporary)
@@ -158,6 +166,8 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     bool font_8x16_imported = false;
     bool font_12x24_imported = false;
     bool mesh_8x16_imported = false;
+    bool builtin_ui_mesh_large_imported = false;
+    bool builtin_ui_mesh_small_imported = false;
 
     const char* const text = "Hello GLCE(Static)";
     vec2f_t positions_8x16[1];
@@ -239,6 +249,24 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     mat4f_identity(&tmp_test_scene->solid_color_ui_mesh_small_model_matrix);
     mat4f_translation(vec3f_initialize(3.0f, 3.0f, 0.0f), &tmp_test_scene->solid_color_ui_mesh_small_model_matrix);
     solid_color_ui_mesh_small_imported = true;
+
+    ret = ui_mesh_initialize_from_builtin(renderer_frontend_, asset_root_path_, "large_icon", BUILTIN_TEXTURE_ID_RED, &tmp_test_scene->builtin_ui_mesh_large);
+    if(SCENE_SUCCESS != ret) {
+        ERROR_MESSAGE("test_scene_create(%s) - Large builtin mesh initialization failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+    builtin_ui_mesh_large_imported = true;
+    mat4f_identity(&tmp_test_scene->builtin_ui_mesh_large_model_matrix);
+    mat4f_translation(vec3f_initialize(6.0f, 0.0f, 0.0f), &tmp_test_scene->builtin_ui_mesh_large_model_matrix);
+
+    ret = ui_mesh_initialize_from_builtin(renderer_frontend_, asset_root_path_, "small_icon", BUILTIN_TEXTURE_ID_FLAT_NORMAL, &tmp_test_scene->builtin_ui_mesh_small);
+    if(SCENE_SUCCESS != ret) {
+        ERROR_MESSAGE("test_scene_create(%s) - Small builtin mesh initialization failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+    builtin_ui_mesh_small_imported = true;
+    mat4f_identity(&tmp_test_scene->builtin_ui_mesh_small_model_matrix);
+    mat4f_translation(vec3f_initialize(6.0f, 3.0f, 0.0f), &tmp_test_scene->builtin_ui_mesh_small_model_matrix);
 
     // Text
     ret_renderer_frontend = renderer_frontend_font_import(renderer_frontend_, "spleen", 8, 16, &tmp_test_scene->font_id_8x16);
@@ -324,6 +352,21 @@ cleanup:
         if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_font_release(renderer_frontend_, tmp_test_scene->font_id_8x16)) {
             ret = SCENE_DATA_CORRUPTED;
             ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_font_release failed.", scene_result_to_str(ret));
+            return ret;
+        }
+    }
+    if(builtin_ui_mesh_small_imported) {
+        if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_ui_mesh_release(renderer_frontend_, &tmp_test_scene->builtin_ui_mesh_small)) {
+            ret = SCENE_DATA_CORRUPTED;
+            ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_ui_mesh_release failed.", scene_result_to_str(ret));
+            return ret;
+        }
+    }
+
+    if(builtin_ui_mesh_large_imported) {
+        if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_ui_mesh_release(renderer_frontend_, &tmp_test_scene->builtin_ui_mesh_large)) {
+            ret = SCENE_DATA_CORRUPTED;
+            ERROR_MESSAGE("test_scene_create(%s) - renderer_frontend_ui_mesh_release failed.", scene_result_to_str(ret));
             return ret;
         }
     }
@@ -414,6 +457,19 @@ static void test_scene_destroy(renderer_frontend_t* renderer_frontend_, void** s
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = SCENE_DATA_CORRUPTED;
         ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_static_point_mesh_release failed.", scene_result_to_str(ret));
+        return;
+    }
+
+    ret_renderer_frontend = renderer_frontend_ui_mesh_release(renderer_frontend_, &test_scene->builtin_ui_mesh_large);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = SCENE_DATA_CORRUPTED;
+        ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_ui_mesh_release failed.", scene_result_to_str(ret));
+        return;
+    }
+    ret_renderer_frontend = renderer_frontend_ui_mesh_release(renderer_frontend_, &test_scene->builtin_ui_mesh_small);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = SCENE_DATA_CORRUPTED;
+        ERROR_MESSAGE("test_scene_destroy(%s) - renderer_frontend_ui_mesh_release failed.", scene_result_to_str(ret));
         return;
     }
 
@@ -809,6 +865,103 @@ cleanup:
     return ret;
 }
 
+// AI(ChatGPT) Generated.
+static scene_result_t ui_mesh_initialize_from_builtin(
+    renderer_frontend_t* renderer_frontend_,
+    const char* asset_root_path_,
+    const char* geometry_resource_name_,
+    uint16_t builtin_texture_id_,
+    ui_mesh_t* out_mesh_) {
+
+    scene_result_t ret = SCENE_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline =
+        RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    renderer_frontend_result_t ret_renderer_frontend =
+        RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    ui_geometry_import_config_t* tmp_geometry_config = NULL;
+    texture_import_config_t* tmp_texture_config = NULL;
+
+    ui_mesh_t tmp_mesh = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(
+        renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(
+        out_mesh_, ret, SCENE_INVALID_ARGUMENT);
+
+    // Geometry Import Config.
+    ret_resource_pipeline =
+        ui_geometry_import_config_create_for_file_import(
+            geometry_resource_name_,
+            asset_root_path_,
+            "geometries",
+            geometry_resource_name_,
+            "ui_geom",
+            &tmp_geometry_config);
+
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(
+            ret_resource_pipeline);
+        ERROR_MESSAGE(
+            "ui_mesh_initialize_from_builtin(%s) - "
+            "Geometry import config creation failed.",
+            scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Texture Import Config.
+    ret_resource_pipeline =
+        texture_import_config_create_for_builtin_import(
+            builtin_texture_id_,
+            &tmp_texture_config);
+
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(
+            ret_resource_pipeline);
+        ERROR_MESSAGE(
+            "ui_mesh_initialize_from_builtin(%s) - "
+            "Texture import config creation failed.",
+            scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Mesh Import / Acquire.
+    ret_renderer_frontend =
+        renderer_frontend_ui_mesh_import_or_acquire(
+            renderer_frontend_,
+            tmp_geometry_config,
+            tmp_texture_config,
+            &tmp_mesh);
+
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(
+            ret_renderer_frontend);
+        ERROR_MESSAGE(
+            "ui_mesh_initialize_from_builtin(%s) - "
+            "renderer_frontend_ui_mesh_import_or_acquire failed.",
+            scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_mesh_ = tmp_mesh;
+
+    texture_import_config_destroy(&tmp_texture_config);
+    ui_geometry_import_config_destroy(&tmp_geometry_config);
+
+    ret = SCENE_SUCCESS;
+
+cleanup:
+    if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
+        return ret;
+    }
+
+    texture_import_config_destroy(&tmp_texture_config);
+    ui_geometry_import_config_destroy(&tmp_geometry_config);
+
+    return ret;
+}
+
 static scene_result_t static_point_mesh_initialize(renderer_frontend_t* renderer_frontend_, static_point_mesh_t* out_mesh_) {
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
@@ -1124,7 +1277,7 @@ static scene_result_t render_packet_build(const test_scene_t* test_scene_, rende
     IF_ARG_NULL_GOTO_CLEANUP(packet_, ret, SCENE_INVALID_ARGUMENT);
 
     render_packet_deinitialize(packet_);
-    ret_render_packet = render_packet_initialize(0, point_mesh_count, 4, 0, packet_);
+    ret_render_packet = render_packet_initialize(0, point_mesh_count, 6, 0, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_initialize failed.", scene_result_to_str(ret));
@@ -1160,6 +1313,20 @@ static scene_result_t render_packet_build(const test_scene_t* test_scene_, rende
     }
 
     ret_render_packet = render_packet_ui_mesh_push(&test_scene_->solid_color_ui_mesh_small, &test_scene_->solid_color_ui_mesh_small_model_matrix, packet_);
+    if(RENDER_PACKET_SUCCESS != ret_render_packet) {
+        ret = scene_result_convert_render_packet(ret_render_packet);
+        ERROR_MESSAGE("render_packet_build(%s) - render_packet_ui_mesh_push failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_render_packet = render_packet_ui_mesh_push(&test_scene_->builtin_ui_mesh_large, &test_scene_->builtin_ui_mesh_large_model_matrix, packet_);
+    if(RENDER_PACKET_SUCCESS != ret_render_packet) {
+        ret = scene_result_convert_render_packet(ret_render_packet);
+        ERROR_MESSAGE("render_packet_build(%s) - render_packet_ui_mesh_push failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_render_packet = render_packet_ui_mesh_push(&test_scene_->builtin_ui_mesh_small, &test_scene_->builtin_ui_mesh_small_model_matrix, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_ui_mesh_push failed.", scene_result_to_str(ret));

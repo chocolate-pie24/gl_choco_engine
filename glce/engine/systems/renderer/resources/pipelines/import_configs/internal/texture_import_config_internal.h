@@ -29,6 +29,10 @@ typedef struct texture_import_config {
             uint8_t green;
             uint8_t blue;
         } solid_color;
+
+        struct {
+            uint16_t builtin_texture_id;
+        } builtin;
     } source;
 } texture_import_config_t;
 

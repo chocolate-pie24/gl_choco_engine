@@ -206,7 +206,7 @@ renderer_frontend_result_t renderer_frontend_create(const renderer_frontend_conf
         goto cleanup;
     }
 
-    ret_resource_registry = texture_registry_create(config_->registry_config.max_texture_count, allocator_, &tmp_texture_registry);
+    ret_resource_registry = texture_registry_create(config_->registry_config.max_texture_count, allocator_, tmp_renderer_backend, &tmp_texture_registry);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
         ERROR_MESSAGE("renderer_frontend_create(%s) - texture_registry_create failed.", renderer_frontend_result_to_str(ret));

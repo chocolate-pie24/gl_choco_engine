@@ -12,7 +12,7 @@
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
-#include "engine/systems/renderer/resources/textures/texture_resource.h"
+#include "engine/systems/renderer/core/renderer_types.h"
 
 #include "engine/containers/choco_string.h"
 
@@ -152,6 +152,49 @@ cleanup:
     return ret;
 }
 
+resource_pipeline_result_t texture_import_config_create_for_builtin_import(uint16_t builtin_texture_id_, texture_import_config_t** out_config_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
+
+    texture_import_config_t* tmp_config = NULL;
+
+    IF_ARG_NULL_GOTO_CLEANUP(out_config_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_config_, ret, RESOURCE_PIPELINE_BAD_OPERATION);
+    if(MAX_BUILTIN_TEXTURE_COUNT <= builtin_texture_id_) {
+        ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+        ERROR_MESSAGE("texture_import_config_create_for_builtin_import(%s) - Provided builtin_texture_id_ is not valid.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_general_allocator = general_allocator_allocate(sizeof(texture_import_config_t), GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&tmp_config);
+    if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
+        ret = resource_pipeline_result_convert_general_allocator(ret_general_allocator);
+        ERROR_MESSAGE("texture_import_config_create_for_builtin_import(%s) - general_allocator_allocate failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    tmp_config->source_type = RESOURCE_IMPORT_SOURCE_BUILTIN;
+    tmp_config->source.builtin.builtin_texture_id = builtin_texture_id_;
+
+    *out_config_ = tmp_config;
+    tmp_config = NULL;
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    if(RESOURCE_PIPELINE_DATA_CORRUPTED == ret || RESOURCE_PIPELINE_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != tmp_config) {
+        if(NULL != tmp_config->resource_name) {
+            choco_string_destroy(&tmp_config->resource_name);
+        }
+        general_allocator_free((void**)&tmp_config, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE);
+    }
+    return ret;
+}
+
 void texture_import_config_destroy(texture_import_config_t** config_) {
     if(NULL == config_ || NULL == *config_) {
         return;
@@ -177,14 +220,24 @@ bool texture_import_config_is_valid(const texture_import_config_t* config_) {
     if(!general_allocator_ptr_is_allocated(config_)) {
         return false;
     }
-    if(NULL == config_->resource_name) {
+    if(RESOURCE_IMPORT_SOURCE_BUILTIN != config_->source_type) {
+        if(NULL == config_->resource_name) {
+            return false;
+        }
+        if(!choco_string_is_valid(config_->resource_name)) {
+            return false;
+        }
+    }
+    if(RESOURCE_IMPORT_SOURCE_FILE != config_->source_type && RESOURCE_IMPORT_SOURCE_TEXTURE_SOLID_COLOR != config_->source_type && RESOURCE_IMPORT_SOURCE_BUILTIN != config_->source_type) {
         return false;
     }
-    if(!choco_string_is_valid(config_->resource_name)) {
-        return false;
-    }
-    if(RESOURCE_IMPORT_SOURCE_FILE != config_->source_type && RESOURCE_IMPORT_SOURCE_TEXTURE_SOLID_COLOR != config_->source_type) {
-        return false;
+    if(RESOURCE_IMPORT_SOURCE_BUILTIN == config_->source_type) {
+        if(NULL != config_->resource_name) {
+            return false;
+        }
+        if(MAX_BUILTIN_TEXTURE_COUNT <= config_->source.builtin.builtin_texture_id) {
+            return false;
+        }
     }
     if(RESOURCE_IMPORT_SOURCE_FILE == config_->source_type) {
         if(!choco_string_is_valid(config_->source.file.file_fullpath)) {

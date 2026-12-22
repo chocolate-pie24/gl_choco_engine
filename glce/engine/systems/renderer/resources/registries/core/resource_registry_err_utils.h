@@ -23,6 +23,7 @@ extern "C" {
 #include "engine/containers/choco_string.h"
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
 /**
@@ -39,6 +40,8 @@ resource_registry_result_t resource_registry_result_convert_subsystem_allocator(
 resource_registry_result_t resource_registry_result_convert_choco_string(choco_string_result_t result_);
 
 resource_registry_result_t resource_registry_result_convert_geometry(geometry_result_t result_);
+
+resource_registry_result_t resource_registry_result_convert_texture(texture_result_t result_);
 
 #ifdef __cplusplus
 }

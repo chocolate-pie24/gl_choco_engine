@@ -19,6 +19,8 @@ resource_pipeline_result_t texture_import_config_create_for_file_import(const ch
 
 resource_pipeline_result_t texture_import_config_create_for_solid_color_import(const char* resource_name_, uint8_t red_, uint8_t green_, uint8_t blue_, texture_import_config_t** out_config_);
 
+resource_pipeline_result_t texture_import_config_create_for_builtin_import(uint16_t builtin_texture_id_, texture_import_config_t** out_config_);
+
 void texture_import_config_destroy(texture_import_config_t** config_);
 
 bool texture_import_config_is_valid(const texture_import_config_t* config_);

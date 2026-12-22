@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "config/build_config.h"
+
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/intmath.h"
@@ -16,7 +18,12 @@
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/systems/renderer/core/renderer_types.h"
+
+#include "engine/systems/renderer/renderer_backend/core/renderer_backend_texture_types.h"
+
 #include "engine/systems/renderer/resources/textures/texture_resource.h"
+#include "engine/systems/renderer/resources/textures/builtin/builtin_texture.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
 
@@ -48,15 +55,28 @@ struct texture_registry {
 };
 
 // ============================================================
+// Private Constants
+// ============================================================
+static const char* const s_builtin_texture_names[MAX_BUILTIN_TEXTURE_COUNT] = {
+    [BUILTIN_TEXTURE_ID_RED]         = "builtin.red",
+    [BUILTIN_TEXTURE_ID_GREEN]       = "builtin.green",
+    [BUILTIN_TEXTURE_ID_BLUE]        = "builtin.blue",
+    [BUILTIN_TEXTURE_ID_WHITE]       = "builtin.white",
+    [BUILTIN_TEXTURE_ID_FLAT_NORMAL] = "builtin.flat_normal",
+};
+
+// ============================================================
 // Private Function Declarations
 // ============================================================
 // Lifecycle
 static void registry_entry_deinitialize(registry_entry_t* entry_);
+static resource_registry_result_t builtin_textures_initialize(texture_registry_t* registry_, renderer_backend_context_t* backend_context_);
 
 // State Queries
 static bool texture_id_is_in_range(const texture_registry_t* registry_, uint16_t texture_id_);
 static bool registry_entry_is_empty(const registry_entry_t* entry_);
 static bool registry_entry_is_registered(const registry_entry_t* entry_);
+static bool texture_id_is_builtin(uint16_t texture_id_);
 
 // Validation
 static bool registry_entry_is_valid(const registry_entry_t* entry_);
@@ -102,7 +122,8 @@ static bool find_by_name(const texture_registry_t* registry_, const char* name_,
  *   出力後に追加のcanonical validationは実行しない。
  */
 
-resource_registry_result_t texture_registry_create(size_t max_texture_count_, subsystem_allocator_t* allocator_, texture_registry_t** out_registry_) {
+// max_texture_count_にはbuiltin textureの数は含まない
+resource_registry_result_t texture_registry_create(size_t max_texture_count_, subsystem_allocator_t* allocator_, renderer_backend_context_t* backend_context_, texture_registry_t** out_registry_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
@@ -110,19 +131,22 @@ resource_registry_result_t texture_registry_create(size_t max_texture_count_, su
     texture_registry_t* tmp_registry = NULL;
     registry_entry_t* tmp_entries = NULL;
 
+    size_t total_texture_count = 0;
     size_t array_size = 0;
     subsystem_allocator_rollback_point_t rollback_point = { 0 };
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_registry_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
-    if(0 == max_texture_count_ || UINT16_MAX < max_texture_count_) {
+    if(0 == max_texture_count_ || (UINT16_MAX - MAX_BUILTIN_TEXTURE_COUNT) < max_texture_count_) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
         ERROR_MESSAGE("texture_registry_create(%s) - Provided max_texture_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         goto cleanup;
     }
-    if(!size_mul_checked(max_texture_count_, sizeof(registry_entry_t), &array_size)) {
+    total_texture_count = max_texture_count_ + MAX_BUILTIN_TEXTURE_COUNT;
+    if(!size_mul_checked(total_texture_count, sizeof(registry_entry_t), &array_size)) {
         ret = RESOURCE_REGISTRY_OVERFLOW;
         ERROR_MESSAGE("texture_registry_create(%s) - array size overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
@@ -150,8 +174,14 @@ resource_registry_result_t texture_registry_create(size_t max_texture_count_, su
         goto cleanup;
     }
 
-    tmp_registry->max_texture_count = max_texture_count_;
+    tmp_registry->max_texture_count = total_texture_count;
     tmp_registry->entries = tmp_entries;
+
+    ret = builtin_textures_initialize(tmp_registry, backend_context_);
+    if(RESOURCE_REGISTRY_SUCCESS != ret) {
+        ERROR_MESSAGE("texture_registry_create(%s) - builtin_textures_initialize failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -311,6 +341,11 @@ resource_registry_result_t texture_registry_acquire(texture_registry_t* registry
         ERROR_MESSAGE("texture_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
+    if(texture_id_is_builtin(tmp_texture_id)) {
+        *out_texture_id_ = tmp_texture_id;
+        ret = RESOURCE_REGISTRY_SUCCESS;
+        goto cleanup;
+    }
     if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
         ERROR_MESSAGE("texture_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
@@ -365,7 +400,7 @@ resource_registry_result_t texture_registry_register(texture_registry_t* registr
     }
 
     // Preflight.
-    for(size_t i = 0; i != registry_->max_texture_count; ++i) {
+    for(size_t i = MAX_BUILTIN_TEXTURE_COUNT; i != registry_->max_texture_count; ++i) {
         if(registry_entry_is_empty(&registry_->entries[i])) {
             found_free_slot = true;
             tmp_index = i;
@@ -440,6 +475,10 @@ resource_registry_result_t texture_registry_release(texture_registry_t* registry
         ERROR_MESSAGE("texture_registry_release(%s) - provided texture id entry is empty.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
+    if(texture_id_is_builtin(texture_id_)) {
+        ret = RESOURCE_REGISTRY_SUCCESS;
+        goto cleanup;
+    }
 
     // Commit.
     if(1 == registry_->entries[texture_id_].reference_count) {
@@ -454,21 +493,59 @@ cleanup:
     return ret;
 }
 
+// AI(Chat GPT) Generated.
 bool texture_registry_is_valid(const texture_registry_t* registry_) {
     if(NULL == registry_) {
         return false;
     }
-    if(0 == registry_->max_texture_count || UINT16_MAX < registry_->max_texture_count) {
+    if(MAX_BUILTIN_TEXTURE_COUNT >= registry_->max_texture_count || UINT16_MAX < registry_->max_texture_count) {
         return false;
     }
     if(NULL == registry_->entries) {
         return false;
     }
-    for(size_t i = 0; i != registry_->max_texture_count; ++i) {
-        if(!registry_entry_is_valid(&registry_->entries[i])) {
+    for(size_t i = 0; i != MAX_BUILTIN_TEXTURE_COUNT; ++i) {
+        if(!registry_entry_is_registered(&registry_->entries[i])) {
+            return false;
+        }
+        if(1 != registry_->entries[i].reference_count) {
             return false;
         }
     }
+
+#if ENABLE_VALID_DEEP == 1
+    // Builtin Texture Entries.
+    for(size_t i = 0; i != MAX_BUILTIN_TEXTURE_COUNT; ++i) {
+        const registry_entry_t* entry = &registry_->entries[i];
+
+        if(!registry_entry_is_valid(entry)) {
+            return false;
+        }
+        if(!choco_string_is_equal(choco_string_c_str(entry->resource_name), s_builtin_texture_names[i])) {
+            return false;
+        }
+    }
+
+    // Regular Texture Entries.
+    for(size_t i = MAX_BUILTIN_TEXTURE_COUNT;
+        i != registry_->max_texture_count; ++i) {
+        const registry_entry_t* entry = &registry_->entries[i];
+
+        if(!registry_entry_is_valid(entry)) {
+            return false;
+        }
+        if(registry_entry_is_empty(entry)) {
+            continue;
+        }
+
+        for(size_t j = 0; j != MAX_BUILTIN_TEXTURE_COUNT; ++j) {
+            if(choco_string_is_equal(choco_string_c_str(entry->resource_name), s_builtin_texture_names[j])) {
+                return false;
+            }
+        }
+    }
+#endif
+
     return true;
 }
 
@@ -490,6 +567,181 @@ static void registry_entry_deinitialize(registry_entry_t* entry_) {
     choco_string_destroy(&entry_->resource_name);
     texture_resource_destroy(&entry_->texture_resource);
     entry_->reference_count = 0;
+}
+
+static resource_registry_result_t builtin_textures_initialize(texture_registry_t* registry_, renderer_backend_context_t* backend_context_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
+    choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
+
+    texture_resource_t* tmp_texture_builtin_red = NULL;
+    texture_resource_t* tmp_texture_builtin_green = NULL;
+    texture_resource_t* tmp_texture_builtin_blue = NULL;
+    texture_resource_t* tmp_texture_builtin_white = NULL;
+    texture_resource_t* tmp_texture_builtin_flat_normal = NULL;
+
+    choco_string_t* builtin_texture_name_red = NULL;
+    choco_string_t* builtin_texture_name_green = NULL;
+    choco_string_t* builtin_texture_name_blue = NULL;
+    choco_string_t* builtin_texture_name_white = NULL;
+    choco_string_t* builtin_texture_name_flat_normal = NULL;
+
+    texture_gpu_config_t gpu_config;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+
+    gpu_config.format = TEXTURE_FORMAT_RGB8;
+    gpu_config.mag_filter_config = TEXTURE_MAG_FILTER_CONFIG_NEAREST;
+    gpu_config.min_filter_config = TEXTURE_MIN_FILTER_CONFIG_NEAREST;
+    gpu_config.wrap_config_s_axis = TEXTURE_WRAP_CONFIG_CLAMP_TO_EDGE;
+    gpu_config.wrap_config_t_axis = TEXTURE_WRAP_CONFIG_CLAMP_TO_EDGE;
+
+    // Resource Create
+    // Builtin Texture Red
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_red_pixels_get(), &tmp_texture_builtin_red);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_RED], &builtin_texture_name_red);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture Green
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_green_pixels_get(), &tmp_texture_builtin_green);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_GREEN], &builtin_texture_name_green);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture Blue
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_blue_pixels_get(), &tmp_texture_builtin_blue);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_BLUE], &builtin_texture_name_blue);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture White
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_white_pixels_get(), &tmp_texture_builtin_white);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_WHITE], &builtin_texture_name_white);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture Flat Normal
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_flat_normal_pixels_get(), &tmp_texture_builtin_flat_normal);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_FLAT_NORMAL], &builtin_texture_name_flat_normal);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Commit.
+    // entry登録, 所有権移動commit
+    registry_->entries[BUILTIN_TEXTURE_ID_RED].texture_resource = tmp_texture_builtin_red;
+    registry_->entries[BUILTIN_TEXTURE_ID_RED].resource_name = builtin_texture_name_red;
+    registry_->entries[BUILTIN_TEXTURE_ID_RED].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_GREEN].texture_resource = tmp_texture_builtin_green;
+    registry_->entries[BUILTIN_TEXTURE_ID_GREEN].resource_name = builtin_texture_name_green;
+    registry_->entries[BUILTIN_TEXTURE_ID_GREEN].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_BLUE].texture_resource = tmp_texture_builtin_blue;
+    registry_->entries[BUILTIN_TEXTURE_ID_BLUE].resource_name = builtin_texture_name_blue;
+    registry_->entries[BUILTIN_TEXTURE_ID_BLUE].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_WHITE].texture_resource = tmp_texture_builtin_white;
+    registry_->entries[BUILTIN_TEXTURE_ID_WHITE].resource_name = builtin_texture_name_white;
+    registry_->entries[BUILTIN_TEXTURE_ID_WHITE].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_FLAT_NORMAL].texture_resource = tmp_texture_builtin_flat_normal;
+    registry_->entries[BUILTIN_TEXTURE_ID_FLAT_NORMAL].resource_name = builtin_texture_name_flat_normal;
+    registry_->entries[BUILTIN_TEXTURE_ID_FLAT_NORMAL].reference_count = 1;
+
+    tmp_texture_builtin_red = NULL;
+    tmp_texture_builtin_green = NULL;
+    tmp_texture_builtin_blue = NULL;
+    tmp_texture_builtin_white = NULL;
+    tmp_texture_builtin_flat_normal = NULL;
+
+    builtin_texture_name_red = NULL;
+    builtin_texture_name_green = NULL;
+    builtin_texture_name_blue = NULL;
+    builtin_texture_name_white = NULL;
+    builtin_texture_name_flat_normal = NULL;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    if(RESOURCE_REGISTRY_DATA_CORRUPTED == ret || RESOURCE_REGISTRY_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != tmp_texture_builtin_red) {
+        texture_resource_destroy(&tmp_texture_builtin_red);
+    }
+    if(NULL != tmp_texture_builtin_green) {
+        texture_resource_destroy(&tmp_texture_builtin_green);
+    }
+    if(NULL != tmp_texture_builtin_blue) {
+        texture_resource_destroy(&tmp_texture_builtin_blue);
+    }
+    if(NULL != tmp_texture_builtin_white) {
+        texture_resource_destroy(&tmp_texture_builtin_white);
+    }
+    if(NULL != tmp_texture_builtin_flat_normal) {
+        texture_resource_destroy(&tmp_texture_builtin_flat_normal);
+    }
+
+    if(NULL != builtin_texture_name_red) {
+        choco_string_destroy(&builtin_texture_name_red);
+    }
+    if(NULL != builtin_texture_name_green) {
+        choco_string_destroy(&builtin_texture_name_green);
+    }
+    if(NULL != builtin_texture_name_blue) {
+        choco_string_destroy(&builtin_texture_name_blue);
+    }
+    if(NULL != builtin_texture_name_white) {
+        choco_string_destroy(&builtin_texture_name_white);
+    }
+    if(NULL != builtin_texture_name_flat_normal) {
+        choco_string_destroy(&builtin_texture_name_flat_normal);
+    }
+
+    return ret;
 }
 
 // ============================================================
@@ -560,6 +812,10 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
         return false;
     }
     return true;
+}
+
+static bool texture_id_is_builtin(uint16_t texture_id_) {
+    return texture_id_ < MAX_BUILTIN_TEXTURE_COUNT;
 }
 
 // ============================================================

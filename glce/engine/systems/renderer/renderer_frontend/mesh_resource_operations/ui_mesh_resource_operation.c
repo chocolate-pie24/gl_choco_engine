@@ -14,6 +14,8 @@
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/systems/renderer/core/renderer_types.h"
+
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_texture_types.h"
 
 #include "engine/systems/renderer/resources/textures/texture_resource.h"
@@ -298,19 +300,37 @@ static renderer_frontend_result_t texture_import_or_acquire(const renderer_backe
         goto cleanup;
     }
 #endif
-
-    ret_resource_registry = texture_registry_exists(registry_, choco_string_c_str(import_config_->resource_name), &exists);
-    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
-        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
-        ERROR_MESSAGE("texture_import_or_acquire(%s) - texture_registry_exists failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    if(exists) {
-        ret_resource_registry = texture_registry_acquire(registry_, choco_string_c_str(import_config_->resource_name), &tmp_texture_id);
+    if(RESOURCE_IMPORT_SOURCE_BUILTIN == import_config_->source_type) {
+        if(MAX_BUILTIN_TEXTURE_COUNT <= import_config_->source.builtin.builtin_texture_id) {
+            ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+            ERROR_MESSAGE("texture_import_or_acquire(%s) - Provided import_config_ is not valid.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_resource_registry = texture_registry_exists_by_id(registry_, import_config_->source.builtin.builtin_texture_id, &exists);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry || !exists) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("texture_import_or_acquire(%s) - Builtin texture not found. Registry is corrupted.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    } else {
+        ret_resource_registry = texture_registry_exists(registry_, choco_string_c_str(import_config_->resource_name), &exists);
         if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
             ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
-            ERROR_MESSAGE("texture_import_or_acquire(%s) - texture_registry_acquire failed.", renderer_frontend_result_to_str(ret));
+            ERROR_MESSAGE("texture_import_or_acquire(%s) - texture_registry_exists failed.", renderer_frontend_result_to_str(ret));
             goto cleanup;
+        }
+    }
+
+    if(exists) {
+        if(RESOURCE_IMPORT_SOURCE_BUILTIN == import_config_->source_type) {
+            tmp_texture_id = import_config_->source.builtin.builtin_texture_id;
+        } else {
+            ret_resource_registry = texture_registry_acquire(registry_, choco_string_c_str(import_config_->resource_name), &tmp_texture_id);
+            if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+                ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+                ERROR_MESSAGE("texture_import_or_acquire(%s) - texture_registry_acquire failed.", renderer_frontend_result_to_str(ret));
+                goto cleanup;
+            }
         }
     } else {
         if(RESOURCE_IMPORT_SOURCE_FILE == import_config_->source_type) {
