@@ -67,6 +67,8 @@ aabb_3d_result_t aabb_3d_initialize_from_line_vertices(const line_vertex_t* vert
 
 aabb_3d_result_t aabb_3d_initialize_from_point_normal_vertices(const point_normal_vertex_t* vertices_, size_t vertex_count_, aabb_3d_t* out_aabb_);
 
+aabb_3d_result_t aabb_3d_initialize_from_textured_vertices(const textured_vertex_t* vertices_, size_t vertex_count_, aabb_3d_t* out_aabb_);
+
 /**
  * @brief aabb_のmin, maxを全て0で初期化する
  *

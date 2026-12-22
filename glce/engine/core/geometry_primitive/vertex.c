@@ -122,3 +122,16 @@ bool point_normal_vertex_is_valid(const point_normal_vertex_t* vertex_) {
     }
     return true;
 }
+
+bool textured_vertex_is_valid(const textured_vertex_t* vertex_) {
+    if(NULL == vertex_) {
+        return false;
+    }
+    if(!vec2f_is_finite(vertex_->tex_coord)) {
+        return false;
+    }
+    if(!vec3f_is_finite(vertex_->position)) {
+        return false;
+    }
+    return true;
+}
