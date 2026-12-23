@@ -18,9 +18,9 @@ typedef struct texture_import_config texture_import_config_t;
 typedef struct textured_mesh textured_mesh_t;
 typedef struct aabb_3d aabb_3d_t;
 
-renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const textured_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, const texture_import_config_t* diffuse_texture_config_, const texture_import_config_t* specular_texture_config_, textured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const textured_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, const texture_import_config_t* diffuse_texture_config_, const texture_import_config_t* specular_texture_config_, const texture_import_config_t* normal_texture_config_, textured_mesh_t* out_mesh_);
 
-renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, const char* diffuse_texture_resource_name_, const char* specular_texture_resource_name_, textured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, const char* diffuse_texture_resource_name_, const char* specular_texture_resource_name_, const char* normal_texture_resource_name_, textured_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_textured_mesh_release(renderer_frontend_t* renderer_frontend_, const textured_mesh_t* mesh_);
 

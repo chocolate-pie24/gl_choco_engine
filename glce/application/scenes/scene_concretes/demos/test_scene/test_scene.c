@@ -1295,6 +1295,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     phong_material_import_config_t* tmp_material_config = NULL;
     texture_import_config_t* tmp_diffuse_texture_config = NULL;
     texture_import_config_t* tmp_specular_texture_config = NULL;
+    texture_import_config_t* tmp_normal_texture_config = NULL;
 
     textured_mesh_t tmp_mesh = { 0 };
     static const textured_vertex_t vertices[] = {
@@ -1404,12 +1405,26 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
         goto cleanup;
     }
 
+    ret_resource_pipeline = texture_import_config_create_for_file_import(
+        "test_panel_normal",
+        asset_root_path_,
+        "textures",
+        "test_panel_normal",
+        "bmp",
+        &tmp_normal_texture_config);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("cube_mesh_initialize(%s) - Texture import config creation failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
     ret_renderer_frontend = renderer_frontend_textured_mesh_import_or_acquire(
         renderer_frontend_,
         tmp_geometry_config,
         tmp_material_config,
         tmp_diffuse_texture_config,
         tmp_specular_texture_config,
+        tmp_normal_texture_config,
         &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
@@ -1421,6 +1436,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     textured_geometry_import_config_destroy(&tmp_geometry_config);
     texture_import_config_destroy(&tmp_diffuse_texture_config);
     texture_import_config_destroy(&tmp_specular_texture_config);
+    texture_import_config_destroy(&tmp_normal_texture_config);
 
     *out_mesh_ = tmp_mesh;
 
@@ -1434,6 +1450,7 @@ cleanup:
     textured_geometry_import_config_destroy(&tmp_geometry_config);
     texture_import_config_destroy(&tmp_diffuse_texture_config);
     texture_import_config_destroy(&tmp_specular_texture_config);
+    texture_import_config_destroy(&tmp_normal_texture_config);
     return ret;
 }
 

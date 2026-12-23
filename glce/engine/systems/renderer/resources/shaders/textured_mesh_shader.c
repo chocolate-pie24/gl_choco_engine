@@ -41,6 +41,7 @@ typedef struct {
 
     int32_t diffuse_texture_sampler;
     int32_t specular_texture_sampler;
+    int32_t normal_texture_sampler;
 } uniform_location_t;
 
 struct textured_mesh_shader {
@@ -115,6 +116,13 @@ shader_result_t textured_mesh_shader_create(const char* vertex_shader_fullpath_,
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = shader_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("textured_mesh_shader_create(%s) - Failed to set specular texture sampler.", shader_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_backend = renderer_backend_shader_i32_uniform_set(backend_context_, tmp_uniform_location.normal_texture_sampler, TEXTURE_UNIT_NORMAL);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("textured_mesh_shader_create(%s) - Failed to set normal texture sampler.", shader_result_to_str(ret));
         goto cleanup;
     }
 
@@ -492,6 +500,9 @@ bool textured_mesh_shader_is_valid(const renderer_backend_context_t* backend_con
     if(0 > shader_->uniform_location.specular_texture_sampler) {
         return false;
     }
+    if(0 > shader_->uniform_location.normal_texture_sampler) {
+        return false;
+    }
 
     if(!general_allocator_ptr_is_allocated(shader_->shader)) {
         return false;
@@ -528,6 +539,7 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
 
     int32_t tmp_diffuse_sampler_location = 0;
     int32_t tmp_specular_sampler_location = 0;
+    int32_t tmp_normal_sampler_location = 0;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, SHADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(backend_shader_, ret, SHADER_INVALID_ARGUMENT);
@@ -632,6 +644,13 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
         goto cleanup;
     }
 
+    ret_renderer_backend = renderer_backend_shader_uniform_location_get(backend_context_, backend_shader_, "g_normal_map", &tmp_normal_sampler_location);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("uniform_location_initialize(%s) - Failed to get normal sampler location location.", shader_result_to_str(ret));
+        goto cleanup;
+    }
+
     out_uniform_location_->model_matrix_location = tmp_model_matrix_location;
     out_uniform_location_->view_matrix_location = tmp_view_matrix_location;
     out_uniform_location_->projection_matrix_location = tmp_projection_matrix_location;
@@ -650,6 +669,7 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
 
     out_uniform_location_->diffuse_texture_sampler = tmp_diffuse_sampler_location;
     out_uniform_location_->specular_texture_sampler = tmp_specular_sampler_location;
+    out_uniform_location_->normal_texture_sampler = tmp_normal_sampler_location;
 
     ret = SHADER_SUCCESS;
 
