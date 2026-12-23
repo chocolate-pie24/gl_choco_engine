@@ -9,6 +9,7 @@ struct Material {
 
 in vec3 view_normal;
 in vec3 view_position;
+in vec2 tex_coords;
 
 out vec4 out_color;
 
@@ -20,6 +21,8 @@ uniform float g_ambient_light_intensity;
 uniform vec3 g_ambient_light_color;
 
 uniform Material g_material;
+
+uniform sampler2D g_diffuse_map;
 
 void main() {
     vec3 normal = normalize(view_normal);
@@ -48,7 +51,10 @@ void main() {
         specular_color = g_material.specular * g_directional_light_color * g_directional_light_intensity * specular_factor;
     }
 
-    vec3 color = diffuse_color + ambient_color + specular_color;
+    vec3 diffuse_tex_color = texture(g_diffuse_map, tex_coords).rgb;
+
+    // Textureの色は物体によって反射される光の割合なので、加算ではなく乗算する
+    vec3 color = (diffuse_color + ambient_color) * diffuse_tex_color + specular_color;
 
     out_color = vec4(color, 1.0);
 }

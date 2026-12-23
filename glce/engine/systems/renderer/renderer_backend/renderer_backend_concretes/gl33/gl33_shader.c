@@ -64,6 +64,7 @@ static renderer_backend_result_t gl33_mat4f_uniform_set(int32_t location_, bool 
 static renderer_backend_result_t gl33_vec3f_uniform_set(int32_t location_, const float* data_);
 static renderer_backend_result_t gl33_float_uniform_set(int32_t location_, float data_);
 static renderer_backend_result_t gl33_vec4u8_uniform_set(int32_t location_, const uint8_t* data_);
+static renderer_backend_result_t gl33_i32_uniform_set(int32_t location_, int32_t data_);
 
 static renderer_backend_result_t gl33_shader_handle_addr_get(renderer_backend_shader_t* shader_handle_, shader_stage_t shader_stage_, GLuint** out_handle_addr_);
 static renderer_backend_result_t gl33_shader_resolve_target(shader_stage_t shader_stage_, GLenum* out_gl33_type_);
@@ -86,6 +87,7 @@ static void mock_glUniformMatrix4fv(GLint location_, GLsizei count_, GLboolean t
 static void mock_glUniform3f(GLint location_, GLfloat r_, GLfloat g_, GLfloat b_);
 static void mock_glUniform1f(GLint location_, GLfloat value_);
 static void mock_glUniform4fv(GLint location_, GLsizei count_, const GLfloat* value_);
+static void mock_glUniform1i(GLint location_, GLint v0_);
 static GLint mock_glGetUniformLocation(GLuint program_, const GLchar *name_);
 
 static bool gl33_shader_is_valid(const renderer_backend_shader_t* shader_);
@@ -101,6 +103,7 @@ static const renderer_shader_vtable_t s_gl33_shader_vtable = {
     .renderer_shader_vec3f_uniform_set = gl33_vec3f_uniform_set,
     .renderer_shader_float_uniform_set = gl33_float_uniform_set,
     .renderer_shader_vec4u8_uniform_set = gl33_vec4u8_uniform_set,
+    .renderer_shader_i32_uniform_set = gl33_i32_uniform_set,
     .renderer_shader_is_valid = gl33_shader_is_valid,
 };  /**< OpenGL3.3用シェーダー操作仮想関数テーブル */
 
@@ -688,6 +691,16 @@ cleanup:
     return ret;
 }
 
+static renderer_backend_result_t gl33_i32_uniform_set(int32_t location_, int32_t data_) {
+    renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+
+    mock_glUniform1i(location_, data_);
+
+    ret = RENDERER_BACKEND_SUCCESS;
+
+    return ret;
+}
+
 /**
  * @brief 指定されたシェーダーステージのハンドル格納先アドレスを取得する
  *
@@ -896,6 +909,10 @@ static void NO_COVERAGE mock_glUniform1f(GLint location_, GLfloat value_) {
 
 static void NO_COVERAGE mock_glUniform4fv(GLint location_, GLsizei count_, const GLfloat *value_) {
     glUniform4fv(location_, count_, value_);
+}
+
+static void NO_COVERAGE mock_glUniform1i(GLint location_, GLint v0_) {
+    glUniform1i(location_, v0_);
 }
 
 static GLint NO_COVERAGE mock_glGetUniformLocation(GLuint program_, const GLchar *name_) {

@@ -147,7 +147,7 @@ static void dynamic_point_vertices_update(test_scene_t* test_scene_);
 static scene_result_t ui_text_draw(const test_scene_t* test_scene_, renderer_frontend_t* renderer_frontend_);
 
 // Textured Mesh Rendering
-static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_frontend_, textured_mesh_t* out_mesh_);
+static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, textured_mesh_t* out_mesh_);
 
 // Camera.
 static scene_result_t test_scene_camera_create(const flight_camera_key_bind_t* camera_key_binds_, int framebuffer_width_, int framebuffer_height_, mat4x4f_t* out_view_matrix_, mat4x4f_t* out_projection_matrix_, flight_camera_t** out_flight_camera_);
@@ -241,7 +241,7 @@ static scene_result_t test_scene_create(renderer_frontend_t* renderer_frontend_,
     mat4f_identity(&tmp_test_scene->point_mesh_model_matrix);
 
     // Textured Mesh.
-    ret = cube_mesh_initialize(renderer_frontend_, &tmp_test_scene->cube_mesh);
+    ret = cube_mesh_initialize(renderer_frontend_, asset_root_path_, &tmp_test_scene->cube_mesh);
     if(SCENE_SUCCESS != ret) {
         ERROR_MESSAGE("test_scene_create(%s) - cube_mesh_initialize failed.", scene_result_to_str(ret));
         goto cleanup;
@@ -1285,7 +1285,7 @@ cleanup:
     return ret;
 }
 
-static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_frontend_, textured_mesh_t* out_mesh_) {
+static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, textured_mesh_t* out_mesh_) {
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -1293,6 +1293,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
 
     textured_geometry_import_config_t* tmp_geometry_config = NULL;
     phong_material_import_config_t* tmp_material_config = NULL;
+    texture_import_config_t* tmp_texture_config = NULL;
 
     textured_mesh_t tmp_mesh = { 0 };
     static const textured_vertex_t vertices[] = {
@@ -1375,10 +1376,30 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
         goto cleanup;
     }
 
+    // Texture Import Config.
+    ret_resource_pipeline =
+        texture_import_config_create_for_file_import(
+            "rabbit_512",
+            asset_root_path_,
+            "textures",
+            "rabbit_512",
+            "bmp",
+            &tmp_texture_config);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(
+            ret_resource_pipeline);
+        ERROR_MESSAGE(
+            "cube_mesh_initialize(%s) - "
+            "Texture import config creation failed.",
+            scene_result_to_str(ret));
+        goto cleanup;
+    }
+
     ret_renderer_frontend = renderer_frontend_textured_mesh_import_or_acquire(
         renderer_frontend_,
         tmp_geometry_config,
         tmp_material_config,
+        tmp_texture_config,
         &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
@@ -1388,6 +1409,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
 
     phong_material_import_config_destroy(&tmp_material_config);
     textured_geometry_import_config_destroy(&tmp_geometry_config);
+    texture_import_config_destroy(&tmp_texture_config);
 
     *out_mesh_ = tmp_mesh;
 
@@ -1399,6 +1421,7 @@ cleanup:
     }
     phong_material_import_config_destroy(&tmp_material_config);
     textured_geometry_import_config_destroy(&tmp_geometry_config);
+    texture_import_config_destroy(&tmp_texture_config);
     return ret;
 }
 

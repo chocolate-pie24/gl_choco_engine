@@ -38,6 +38,8 @@ typedef struct {
 
     int32_t ambient_light_color_location;
     int32_t ambient_light_intensity_location;
+
+    int32_t diffuse_texture_sampler;
 } uniform_location_t;
 
 struct textured_mesh_shader {
@@ -51,6 +53,7 @@ shader_result_t textured_mesh_shader_create(const char* vertex_shader_fullpath_,
     shader_result_t ret = SHADER_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
+    renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     textured_mesh_shader_t* tmp_textured_mesh_shader = NULL;
     renderer_backend_shader_t* tmp_backend_shader = NULL;
@@ -90,6 +93,20 @@ shader_result_t textured_mesh_shader_create(const char* vertex_shader_fullpath_,
     ret = uniform_location_initialize(backend_context_, tmp_backend_shader, &tmp_uniform_location);
     if(SHADER_SUCCESS != ret) {
         ERROR_MESSAGE("textured_mesh_shader_create(%s) - uniform_location_initialize failed.", shader_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_backend = renderer_backend_shader_use(backend_context_, tmp_backend_shader);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("textured_mesh_shader_create(%s) - renderer_backend_shader_use failed.", shader_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_backend = renderer_backend_shader_i32_uniform_set(backend_context_, tmp_uniform_location.diffuse_texture_sampler, TEXTURE_UNIT_DIFFUSE);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("textured_mesh_shader_create(%s) - Failed to set diffuse texture sampler.", shader_result_to_str(ret));
         goto cleanup;
     }
 
@@ -461,6 +478,10 @@ bool textured_mesh_shader_is_valid(const renderer_backend_context_t* backend_con
         return false;
     }
 
+    if(0 > shader_->uniform_location.diffuse_texture_sampler) {
+        return false;
+    }
+
     if(!general_allocator_ptr_is_allocated(shader_->shader)) {
         return false;
     }
@@ -493,6 +514,8 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
 
     int32_t tmp_ambient_light_color_location = 0;
     int32_t tmp_ambient_light_intensity_location = 0;
+
+    int32_t tmp_diffuse_sampler_location = 0;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, SHADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(backend_shader_, ret, SHADER_INVALID_ARGUMENT);
@@ -583,6 +606,13 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
         goto cleanup;
     }
 
+    ret_renderer_backend = renderer_backend_shader_uniform_location_get(backend_context_, backend_shader_, "g_diffuse_map", &tmp_diffuse_sampler_location);
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = shader_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("uniform_location_initialize(%s) - Failed to get diffuse sampler location location.", shader_result_to_str(ret));
+        goto cleanup;
+    }
+
     out_uniform_location_->model_matrix_location = tmp_model_matrix_location;
     out_uniform_location_->view_matrix_location = tmp_view_matrix_location;
     out_uniform_location_->projection_matrix_location = tmp_projection_matrix_location;
@@ -598,6 +628,8 @@ static shader_result_t uniform_location_initialize(const renderer_backend_contex
 
     out_uniform_location_->ambient_light_color_location = tmp_ambient_light_color_location;
     out_uniform_location_->ambient_light_intensity_location = tmp_ambient_light_intensity_location;
+
+    out_uniform_location_->diffuse_texture_sampler = tmp_diffuse_sampler_location;
 
     ret = SHADER_SUCCESS;
 

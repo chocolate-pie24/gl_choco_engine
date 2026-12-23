@@ -22,9 +22,12 @@
 #include "engine/systems/renderer/resources/shaders/core/shader_resource_types.h"
 #include "engine/systems/renderer/resources/shaders/textured_mesh_shader.h"
 
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
+
 #include "engine/systems/renderer/resources/meshes/textured_mesh.h"
 
 #include "engine/systems/renderer/resources/registries/materials/phong_material_registry.h"
+#include "engine/systems/renderer/resources/registries/texture/texture_registry.h"
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/textured_geometry_resource_manager.h"
@@ -39,8 +42,10 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_draw(renderer_fronten
     shader_result_t ret_shader = SHADER_INVALID_ARGUMENT;
     renderer_backend_result_t ret_renderer_backend = RENDERER_BACKEND_INVALID_ARGUMENT;
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
 
     const phong_material_t* material = NULL;
+    const texture_resource_t* texture_resource = NULL;
 
     draw_range_t vbo_range = { 0 };
     draw_range_t ebo_range = { 0 };
@@ -88,6 +93,21 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_draw(renderer_fronten
     if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
         ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
         ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - renderer_backend_vao_bind failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    texture_resource = texture_registry_resource_get(renderer_frontend_->texture_registry, mesh_->diffuse_texture_id);
+    if(NULL == texture_resource) {
+        // TODO: result codeを返す様に変更し、エラーコード変換を行う様に変更する
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - texture_registry_resource_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_texture = texture_resource_bind(texture_resource, TEXTURE_UNIT_DIFFUSE);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = renderer_frontend_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 

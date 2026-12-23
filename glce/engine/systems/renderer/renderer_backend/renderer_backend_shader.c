@@ -237,6 +237,26 @@ cleanup:
     return ret;
 }
 
+renderer_backend_result_t renderer_backend_shader_i32_uniform_set(const renderer_backend_context_t* backend_context_, int32_t location_, int32_t data_) {
+    renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
+    if(NULL == backend_context_->shader_vtable) {
+        ret = RENDERER_BACKEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_backend_shader_i32_uniform_set(%s) - Provided backend_context_ is corrupted.", renderer_backend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = backend_context_->shader_vtable->renderer_shader_i32_uniform_set(location_, data_);
+    if(RENDERER_BACKEND_SUCCESS != ret) {
+        ERROR_MESSAGE("renderer_backend_shader_i32_uniform_set(%s) - Failed to set int32_t uniform.", renderer_backend_result_to_str(ret));
+        goto cleanup;
+    }
+
+cleanup:
+    return ret;
+}
+
 bool renderer_backend_shader_is_valid(const renderer_backend_context_t* backend_context_, const renderer_backend_shader_t* shader_) {
     if(NULL == shader_) {
         return false;

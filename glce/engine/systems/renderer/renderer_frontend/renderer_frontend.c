@@ -3227,6 +3227,13 @@ static renderer_frontend_result_t textured_mesh_shader_attribute_initialize(rend
         goto cleanup;
     }
 
+    ret_renderer_backend = renderer_backend_vao_attribute_set(backend_context_, 2, 2, RENDERER_TYPE_FLOAT, false, sizeof(textured_vertex_t), offsetof(textured_vertex_t, tex_coord));    // テクスチャ情報(layout = 2)
+    if(RENDERER_BACKEND_SUCCESS != ret_renderer_backend) {
+        ret = renderer_frontend_result_convert_renderer_backend(ret_renderer_backend);
+        ERROR_MESSAGE("textured_mesh_shader_attribute_initialize(%s) - Failed to set vertex array attribute(tex_coord).", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
     ret_resource_pipeline = textured_geometry_resource_manager_vbo_unbind(resource_manager_);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);

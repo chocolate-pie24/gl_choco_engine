@@ -4,8 +4,8 @@ in vec2 tex_coords;
 
 out vec4 color;
 
-uniform sampler2D tex0;
+uniform sampler2D g_diffuse_map;
 
 void main() {
-    color = texture(tex0, tex_coords);
+    color = texture(g_diffuse_map, tex_coords);
 }
