@@ -76,7 +76,7 @@ typedef struct textured_vertex {
     vec3f_t position;
     vec4i8_t normal;    // 第四成分はpadding
     vec2f_t tex_coord;
-    vec4i8_t tangent;   // 第四成分はhandness(右手系 or 左手系)
+    vec4i8_t tangent;   // 第四成分はhandness(右手系(127) or 左手系(-127))
 } textured_vertex_t;
 
 bool line_vertices_transform(line_vertex_t* vertices_, size_t vertex_count_, const mat4x4f_t* transform_);
