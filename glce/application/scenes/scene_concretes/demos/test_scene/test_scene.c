@@ -1293,7 +1293,8 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
 
     textured_geometry_import_config_t* tmp_geometry_config = NULL;
     phong_material_import_config_t* tmp_material_config = NULL;
-    texture_import_config_t* tmp_texture_config = NULL;
+    texture_import_config_t* tmp_diffuse_texture_config = NULL;
+    texture_import_config_t* tmp_specular_texture_config = NULL;
 
     textured_mesh_t tmp_mesh = { 0 };
     static const textured_vertex_t vertices[] = {
@@ -1344,9 +1345,9 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     };
     const phong_material_t material = {
         .ambient = {{0.15f, 0.15f, 0.15f}},
-        .diffuse = {{0.65f, 0.65f, 0.65f}},
-        .specular = {{0.5f, 0.5f, 0.5f}},
-        .shininess = 32.0f,
+        .diffuse = {{0.4f, 0.4f, 0.4f}},
+        .specular = {{1.0f, 1.0f, 1.0f}},
+        .shininess = 8.0f,
     };
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
@@ -1377,21 +1378,29 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     }
 
     // Texture Import Config.
-    ret_resource_pipeline =
-        texture_import_config_create_for_file_import(
-            "rabbit_512",
-            asset_root_path_,
-            "textures",
-            "rabbit_512",
-            "bmp",
-            &tmp_texture_config);
+    ret_resource_pipeline = texture_import_config_create_for_file_import(
+        "test_panel_diffuse",
+        asset_root_path_,
+        "textures",
+        "test_panel_diffuse",
+        "bmp",
+        &tmp_diffuse_texture_config);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = scene_result_convert_resource_pipeline(
-            ret_resource_pipeline);
-        ERROR_MESSAGE(
-            "cube_mesh_initialize(%s) - "
-            "Texture import config creation failed.",
-            scene_result_to_str(ret));
+        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("cube_mesh_initialize(%s) - Texture import config creation failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_resource_pipeline = texture_import_config_create_for_file_import(
+        "test_panel_specular",
+        asset_root_path_,
+        "textures",
+        "test_panel_specular",
+        "bmp",
+        &tmp_specular_texture_config);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("cube_mesh_initialize(%s) - Texture import config creation failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
@@ -1399,7 +1408,8 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
         renderer_frontend_,
         tmp_geometry_config,
         tmp_material_config,
-        tmp_texture_config,
+        tmp_diffuse_texture_config,
+        tmp_specular_texture_config,
         &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
@@ -1409,7 +1419,8 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
 
     phong_material_import_config_destroy(&tmp_material_config);
     textured_geometry_import_config_destroy(&tmp_geometry_config);
-    texture_import_config_destroy(&tmp_texture_config);
+    texture_import_config_destroy(&tmp_diffuse_texture_config);
+    texture_import_config_destroy(&tmp_specular_texture_config);
 
     *out_mesh_ = tmp_mesh;
 
@@ -1421,7 +1432,8 @@ cleanup:
     }
     phong_material_import_config_destroy(&tmp_material_config);
     textured_geometry_import_config_destroy(&tmp_geometry_config);
-    texture_import_config_destroy(&tmp_texture_config);
+    texture_import_config_destroy(&tmp_diffuse_texture_config);
+    texture_import_config_destroy(&tmp_specular_texture_config);
     return ret;
 }
 

@@ -45,7 +45,8 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_draw(renderer_fronten
     texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
 
     const phong_material_t* material = NULL;
-    const texture_resource_t* texture_resource = NULL;
+    const texture_resource_t* diffuse_texture_resource = NULL;
+    const texture_resource_t* specular_texture_resource = NULL;
 
     draw_range_t vbo_range = { 0 };
     draw_range_t ebo_range = { 0 };
@@ -96,15 +97,30 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_draw(renderer_fronten
         goto cleanup;
     }
 
-    texture_resource = texture_registry_resource_get(renderer_frontend_->texture_registry, mesh_->diffuse_texture_id);
-    if(NULL == texture_resource) {
+    diffuse_texture_resource = texture_registry_resource_get(renderer_frontend_->texture_registry, mesh_->diffuse_texture_id);
+    if(NULL == diffuse_texture_resource) {
         // TODO: result codeを返す様に変更し、エラーコード変換を行う様に変更する
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;
         ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - texture_registry_resource_get failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_texture = texture_resource_bind(texture_resource, TEXTURE_UNIT_DIFFUSE);
+    ret_texture = texture_resource_bind(diffuse_texture_resource, TEXTURE_UNIT_DIFFUSE);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = renderer_frontend_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    specular_texture_resource = texture_registry_resource_get(renderer_frontend_->texture_registry, mesh_->specular_texture_id);
+    if(NULL == specular_texture_resource) {
+        // TODO: result codeを返す様に変更し、エラーコード変換を行う様に変更する
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - texture_registry_resource_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_texture = texture_resource_bind(specular_texture_resource, TEXTURE_UNIT_SPECULAR);
     if(TEXTURE_SUCCESS != ret_texture) {
         ret = renderer_frontend_result_convert_texture(ret_texture);
         ERROR_MESSAGE("renderer_frontend_textured_mesh_draw(%s) - texture_resource_bind failed.", renderer_frontend_result_to_str(ret));

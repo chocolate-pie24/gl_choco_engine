@@ -47,7 +47,7 @@ static renderer_frontend_result_t texture_import_or_acquire(const renderer_backe
 static renderer_frontend_result_t textured_geometry_import_or_acquire(textured_geometry_resource_manager_t* resource_manager_, const textured_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_);
 static renderer_frontend_result_t phong_material_import_or_acquire(phong_material_registry_t* registry_, const phong_material_import_config_t* import_config_, uint16_t* out_material_id_);
 
-renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const textured_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, const texture_import_config_t* texture_config_, textured_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const textured_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, const texture_import_config_t* diffuse_texture_config_, const texture_import_config_t* specular_texture_config_, textured_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -56,11 +56,14 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(ren
     textured_mesh_t tmp_mesh = { 0 };
     bool geometry_acquired = false;
     bool material_acquired = false;
+    bool diffuse_texture_acquired = false;
+    bool specular_texture_acquired = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(geometry_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(material_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(texture_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(diffuse_texture_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(specular_texture_config_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
     ret = textured_geometry_import_or_acquire(renderer_frontend_->textured_geometry_resource_manager, geometry_config_, &tmp_mesh.geometry_id);
@@ -77,11 +80,19 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(ren
     }
     material_acquired = true;
 
-    ret = texture_import_or_acquire(renderer_frontend_->renderer_backend_context, renderer_frontend_->texture_registry, texture_config_, &tmp_mesh.diffuse_texture_id);
+    ret = texture_import_or_acquire(renderer_frontend_->renderer_backend_context, renderer_frontend_->texture_registry, diffuse_texture_config_, &tmp_mesh.diffuse_texture_id);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_frontend_textured_mesh_import_or_acquire(%s) - texture_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
+    diffuse_texture_acquired = true;
+
+    ret = texture_import_or_acquire(renderer_frontend_->renderer_backend_context, renderer_frontend_->texture_registry, specular_texture_config_, &tmp_mesh.specular_texture_id);
+    if(RENDERER_FRONTEND_SUCCESS != ret) {
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_import_or_acquire(%s) - texture_import_or_acquire failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    specular_texture_acquired = true;
 
     *out_mesh_ = tmp_mesh;
 
@@ -90,6 +101,22 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_import_or_acquire(ren
 cleanup:
     if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
         return ret;
+    }
+    if(specular_texture_acquired) {
+        ret_resource_registry = texture_registry_release(renderer_frontend_->texture_registry, tmp_mesh.specular_texture_id);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("renderer_frontend_textured_mesh_import_or_acquire(%s) - Texture(Specular) rollback failed.", renderer_frontend_result_to_str(ret));
+            return ret;
+        }
+    }
+    if(diffuse_texture_acquired) {
+        ret_resource_registry = texture_registry_release(renderer_frontend_->texture_registry, tmp_mesh.diffuse_texture_id);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("renderer_frontend_textured_mesh_import_or_acquire(%s) - Texture(Diffuse) rollback failed.", renderer_frontend_result_to_str(ret));
+            return ret;
+        }
     }
     if(geometry_acquired) {
         ret_resource_pipeline = textured_geometry_resource_manager_resource_release(renderer_frontend_->textured_geometry_resource_manager, tmp_mesh.geometry_id);
@@ -111,7 +138,7 @@ cleanup:
     return ret;
 }
 
-renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, const char* texture_resource_name_, textured_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, const char* diffuse_texture_resource_name_, const char* specular_texture_resource_name_, textured_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -121,11 +148,14 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_fron
     textured_mesh_t tmp_mesh = { 0 };
     bool geometry_acquired = false;
     bool material_acquired = false;
+    bool diffuse_texture_acquired = false;
+    bool specular_texture_acquired = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(geometry_resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(material_resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(texture_resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(diffuse_texture_resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(specular_texture_resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
 
     ret_resource_pipeline = textured_geometry_resource_manager_resource_acquire(renderer_frontend_->textured_geometry_resource_manager, geometry_resource_name_, &tmp_mesh.geometry_id);
@@ -144,12 +174,21 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_fron
     }
     material_acquired = true;
 
-    ret_resource_registry = texture_registry_acquire(renderer_frontend_->texture_registry, texture_resource_name_, &tmp_mesh.diffuse_texture_id);
+    ret_resource_registry = texture_registry_acquire(renderer_frontend_->texture_registry, diffuse_texture_resource_name_, &tmp_mesh.diffuse_texture_id);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
         ERROR_MESSAGE("renderer_frontend_textured_mesh_acquire(%s) - texture_registry_acquire failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
+    diffuse_texture_acquired = true;
+
+    ret_resource_registry = texture_registry_acquire(renderer_frontend_->texture_registry, specular_texture_resource_name_, &tmp_mesh.specular_texture_id);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_acquire(%s) - texture_registry_acquire failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    specular_texture_acquired = true;
 
     *out_mesh_ = tmp_mesh;
 
@@ -158,6 +197,22 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_fron
 cleanup:
     if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
         return ret;
+    }
+    if(specular_texture_acquired) {
+        ret_resource_registry = texture_registry_release(renderer_frontend_->texture_registry, tmp_mesh.specular_texture_id);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("renderer_frontend_textured_mesh_acquire(%s) - Texture(Specular) rollback failed.", renderer_frontend_result_to_str(ret));
+            return ret;
+        }
+    }
+    if(diffuse_texture_acquired) {
+        ret_resource_registry = texture_registry_release(renderer_frontend_->texture_registry, tmp_mesh.diffuse_texture_id);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("renderer_frontend_textured_mesh_acquire(%s) - Texture(Diffuse) rollback failed.", renderer_frontend_result_to_str(ret));
+            return ret;
+        }
     }
     if(geometry_acquired) {
         ret_resource_pipeline = textured_geometry_resource_manager_resource_release(renderer_frontend_->textured_geometry_resource_manager, tmp_mesh.geometry_id);
@@ -186,7 +241,8 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_release(renderer_fron
 
     bool geometry_exists = false;
     bool material_exists = false;
-    bool texture_exists = false;
+    bool diffuse_texture_exists = false;
+    bool specular_texture_exists = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -204,13 +260,19 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_release(renderer_fron
         ERROR_MESSAGE("renderer_frontend_textured_mesh_release(%s) - phong_material_registry_exists_by_id failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
-    ret_resource_registry = texture_registry_exists_by_id(renderer_frontend_->texture_registry, mesh_->diffuse_texture_id, &texture_exists);
+    ret_resource_registry = texture_registry_exists_by_id(renderer_frontend_->texture_registry, mesh_->diffuse_texture_id, &diffuse_texture_exists);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
         ERROR_MESSAGE("renderer_frontend_textured_mesh_release(%s) - texture_registry_exists_by_id failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
-    if(!geometry_exists || !material_exists || !texture_exists) {
+    ret_resource_registry = texture_registry_exists_by_id(renderer_frontend_->texture_registry, mesh_->specular_texture_id, &specular_texture_exists);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_release(%s) - texture_registry_exists_by_id failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!geometry_exists || !material_exists || !diffuse_texture_exists || ! specular_texture_exists) {
         ret = RENDERER_FRONTEND_BAD_OPERATION;
         ERROR_MESSAGE("renderer_frontend_textured_mesh_release(%s) - Provided mesh_ is not registered.", renderer_frontend_result_to_str(ret));
         goto cleanup;
@@ -231,6 +293,13 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_release(renderer_fron
     }
 
     ret_resource_registry = texture_registry_release(renderer_frontend_->texture_registry, mesh_->diffuse_texture_id);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = RENDERER_FRONTEND_DATA_CORRUPTED;  // Preflightで登録済みを確認しているので、releaseでの失敗はcorrupted.
+        ERROR_MESSAGE("renderer_frontend_textured_mesh_release(%s) - texture_registry_release failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_resource_registry = texture_registry_release(renderer_frontend_->texture_registry, mesh_->specular_texture_id);
     if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
         ret = RENDERER_FRONTEND_DATA_CORRUPTED;  // Preflightで登録済みを確認しているので、releaseでの失敗はcorrupted.
         ERROR_MESSAGE("renderer_frontend_textured_mesh_release(%s) - texture_registry_release failed.", renderer_frontend_result_to_str(ret));

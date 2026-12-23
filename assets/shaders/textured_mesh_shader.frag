@@ -23,6 +23,7 @@ uniform vec3 g_ambient_light_color;
 uniform Material g_material;
 
 uniform sampler2D g_diffuse_map;
+uniform sampler2D g_specular_map;
 
 void main() {
     vec3 normal = normalize(view_normal);
@@ -52,9 +53,10 @@ void main() {
     }
 
     vec3 diffuse_tex_color = texture(g_diffuse_map, tex_coords).rgb;
+    vec3 specular_tex_color = texture(g_specular_map, tex_coords).rgb;
 
     // Textureの色は物体によって反射される光の割合なので、加算ではなく乗算する
-    vec3 color = (diffuse_color + ambient_color) * diffuse_tex_color + specular_color;
+    vec3 color = (diffuse_color + ambient_color) * diffuse_tex_color + specular_color * specular_tex_color;
 
     out_color = vec4(color, 1.0);
 }
