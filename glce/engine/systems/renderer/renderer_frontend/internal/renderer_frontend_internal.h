@@ -27,12 +27,14 @@ typedef struct point_mesh_shader point_mesh_shader_t;
 typedef struct ui_mesh_shader ui_mesh_shader_t;
 typedef struct ui_text_mesh_shader ui_text_mesh_shader_t;
 typedef struct untextured_mesh_shader untextured_mesh_shader_t;
+typedef struct textured_mesh_shader textured_mesh_shader_t;
 
 // Resource Managers.
 typedef struct line_geometry_resource_manager line_geometry_resource_manager_t;
 typedef struct static_point_geometry_resource_manager static_point_geometry_resource_manager_t;
 typedef struct point_normal_geometry_resource_manager point_normal_geometry_resource_manager_t;
 typedef struct ui_geometry_resource_manager ui_geometry_resource_manager_t;
+typedef struct textured_geometry_resource_manager textured_geometry_resource_manager_t;
 
 // Others.
 typedef struct renderer_backend_vao renderer_backend_vao_t;
@@ -77,6 +79,11 @@ typedef struct {
     renderer_backend_vao_t* static_vao;
     renderer_backend_vao_t* dynamic_vao;
 } ui_text_mesh_render_resource_t;
+
+typedef struct {
+    textured_mesh_shader_t* shader;
+    renderer_backend_vao_t* vao;
+} textured_mesh_render_resource_t;
 
 /**
  * @brief Range Allocator方式のGPU Bufferの使用状況
@@ -199,6 +206,7 @@ struct renderer_frontend {
     point_normal_geometry_resource_manager_t* point_normal_geometry_resource_manager;
     static_point_geometry_resource_manager_t* static_point_geometry_resource_manager;
     ui_geometry_resource_manager_t* ui_geometry_resource_manager;
+    textured_geometry_resource_manager_t* textured_geometry_resource_manager;
 
     // Resource Registries.
     texture_registry_t* texture_registry;
@@ -212,6 +220,7 @@ struct renderer_frontend {
     ui_mesh_render_resource_t* ui_mesh_render_resource;
     untextured_mesh_render_resource_t* untextured_mesh_render_resource;
     ui_text_mesh_render_resource_t* ui_text_mesh_render_resource;
+    textured_mesh_render_resource_t* textured_mesh_render_resource;
 
     resource_registries_t* resource_registries;
     gpu_buffer_managers_t* gpu_buffer_managers;

@@ -3670,6 +3670,8 @@ callerへOutputしてよいかを確認するphaseとして`Output eligibility`�
 
 ## Decision: Untextured / Textured MeshのMaterial構成とTexture参照lifetimeを分離する
 
+> **Follow-up (2026-12-22):** 2026-12-22の5 ID構成確定Decisionを参照。旧Textured Material専用Registry案は今回採用しない。
+
 **Status:** Partially Superseded（Phong Materialの名称・意味とRegistry共有の判断は2026-11-24 Decisionで更新。以下の本文は2026-10-09時点の設計履歴）  
 **Update (2026-11-24):** `untextured_material_t`と対応するLoader / Registry / Pipelineは`phong_material_t`と`phong_material_*`へ改名済み。Phong反射特性はUntextured Mesh専用ではない。異なるMesh間のMaterial / Texture Registry共有を却下する判断は、具体的な共有用途が判明したため確定方針ではなくなった。ただしRegistryインスタンスの共有化やRenderer FrontendのOwnership再編は未実施であり、Textured Mesh・Text Rendering等の実装後に再評価する。`texture_map_t` / `textured_material_t`の最終的な利用形態も未確定。後続の2026-11-24 Decisionsを参照する。  
 **Update (2026-11-02):** 本DecisionはRenderer側Material / Mesh Sliceの区分として維持する。Application Model Assemblyも2026-11-02「AssemblyをUntextured / Textured Modelの独立Sliceに分離し、同一Model内の混在を禁止する」で独立Sliceへ分離するが、Product Configurationの適用有無とShader種別を同一視するものではない。  
@@ -10745,6 +10747,8 @@ Texture Parameter設定・GPU Uploadのための一時Bindingは、描画経路�
 
 ## Decision: Builtin Textureを静的Assetとし、Renderer Frontend初期化時に登録する
 
+> **Follow-up (2026-12-22):** 2026-12-22 DecisionでRegistry Create内の生成・登録、固定ID・固定Reference Count、Solid Color存続を実装結果に合わせて確定した。旧Frontend側独立登録・Solid Color廃止部分は更新対象。
+
 **Status:** Accepted / Implementation Pending  
 **Date:** 2026-12-11  
 **Scope:** TODO-003 / Builtin Texture / Default Texture / Texture Registry / Renderer Frontend
@@ -11472,6 +11476,8 @@ Line / Point Normal / Static Point Geometryと同様、形状Resourceに属す�
 
 ## Decision: Texture Resource Managerを設けず、Texture Pipelineの取得責務をMesh Resource Operationへ移管する
 
+> **Follow-up (2026-12-22):** 2026-12-22 DecisionでBuiltinの具体契約を確定し、Solid Colorの廃止予定を撤回した。専用Managerを設けない方針は変更しない。
+
 **Status:** Accepted / UI Texture経路実装・基本描画確認済み
 **Date:** 2026-12-21
 **Scope:** TODO-003 B-08.D / B-03〜B-07 / Texture Registry / Mesh Resource Operations
@@ -11505,6 +11511,8 @@ Texture RegistryがResource管理の主体であり、独立したGPU Buffer Man
 
 ## Decision: Texture取得のprivate helperはVertical Sliceの独立性と一時Dataの解放契約を優先する
 
+> **Follow-up (2026-12-22):** 2026-12-22 DecisionでSolid Color生成を維持する方針に変更した。helper分離とData解放契約は維持する。
+
 **Status:** Accepted / UI Mesh実装済み / Textured Meshは未実装
 **Date:** 2026-12-21
 **Scope:** Mesh Resource Operations / Texture Import Config / TODO-003
@@ -11521,6 +11529,8 @@ Texture RegistryがResource管理の主体であり、独立したGPU Buffer Man
 ---
 
 ## Decision: Textured Meshの完成を優先し、公開InterfaceからResource Management Architectureを再設計する
+
+> **Follow-up (2026-12-22):** 2026-12-22のWork PlanではTextured Mesh内部の実装順を基本描画 → Mapping → 正式Resource管理に変更した。TODO-003完了後にTODO-084を進める大方針は維持する。
 
 **Status:** Accepted / 作業順序・設計アプローチ確定 / 新Architecture未設計・未実装
 **Date:** 2026-12-21
@@ -11576,3 +11586,116 @@ Line / Untextured / Static・Dynamic Point / UI MeshのResource管理移行と�
 ### Verification / Remaining Scope
 
 最新照合Sourceは glce_source_context(20261221-062251).txt。今回は文書・設計議論のみで、Source変更、追加Build / GPU実行、Failure Injection、Commit / Mergeは行っていない。実施順の正本は glce_todo.md、TODO-003の局所実装・検証は glce_textured_mesh_workplan.md、Text固有残Scopeは glce_text_rendering_refactoring_workplan.md、未確定候補は design_notes.md に記録する。
+
+---
+
+## Decision: Builtin TextureをTexture Registryの構築時に生成・固定ID登録し、Registry Lifetimeで管理する
+
+**Status:** Accepted / Implemented / 基本描画確認済み・詳細検証継続
+**Date:** 2026-12-22
+**Scope:** TODO-003 B-03〜B-06 / Builtin Texture Asset / Texture Registry / Renderer Frontend
+
+### Decision
+
+- Builtin TextureのPixel Dataは `resources/textures/builtin` の読み取り専用Static const `uint8_t` 配列として定義する。Getterはconst Pointerを返す。Asset ModuleはGPU ResourceやRegistryを所有しない。
+- 1×1 RGB8、NEAREST / CLAMP_TO_EDGEでGPU Textureを生成する。以下のID・予約Resource Nameを共通定義に従って用いる。
+
+| ID | Asset | Resource Name | RGB |
+|---:|---|---|---|
+| 0 | Red | `builtin.red` | 255,0,0 |
+| 1 | Green | `builtin.green` | 0,255,0 |
+| 2 | Blue | `builtin.blue` | 0,0,255 |
+| 3 | White | `builtin.white` | 255,255,255 |
+| 4 | Flat Normal | `builtin.flat_normal` | 128,128,255 |
+
+- FrontendがTexture Registryを直接所有する。Registry Create APIはBackend Contextをborrowし、内部helper `builtin_textures_initialize()` で5 GPU ResourceとNameを生成し、全成功後に固定SlotへCommitする。Frontendは別途登録helperを設けない。正常に公開されたRegistry自身が全Builtinの存在を保証する。
+- Configは通常Texture登録数を指定し、内部容量へ `MAX_BUILTIN_TEXTURE_COUNT` を加算する。ID / Capacity上限と配列サイズを検査する。Builtinと通常登録Resourceは同じEntry型を使い、ID範囲によって区別する。
+- Builtin EntryのReference Countは常に1とし、Acquire / Releaseで増減させない。通常Releaseから破棄を除外し、Registry Deinitialize時に所有するGPU ResourceとNameを破棄する。通常Resourceの登録・共有・最終Releaseの契約は維持する。
+- Registry Validatorは完成済みRegistryのBuiltin登録・Reference Countを検査し、DeepではEntry、固定Name、通常Entryの予約Name衝突を検査する。未構築の一時内部状態を完成済みRegistryと同一視しない。
+- 回復可能な構築失敗では未Commit Resource・Nameをhelperが解放し、Registry CreateがAllocatorをRollbackする。登録後はRegistryがOwner。DATA_CORRUPTED確定後は通常Cleanupを行わない。Static Pixel Data自体はAllocatorに移譲・解放しない。
+- BuiltinはAssetの分類、Defaultは未指定Mapへの利用目的である。White IDをDiffuse / Specular（Unit 0 / 2）で共用し、Flat NormalをNormal（Unit 1）に使用する方針を維持する。RGB8の量子化誤差は検証時に考慮する。
+
+### Rationale / Supersession
+
+Builtinの存在保証・固定Slot・LifetimeのSemantic OwnerはTexture Registryである。Registry構築時にこのInvariantを完成させれば、Frontend側に追加の登録手順・部分構築状態を公開する必要がない。通常Textureと同じResource表現・Entryを使用しつつ、固定1のReference CountとID範囲判定により通常の利用権管理から分離する。Default用途ごとのGPU複製やBuiltin専用Registryを新設しない。
+
+2026-12-11「Builtin Textureを静的Assetとし、Renderer Frontend初期化時に登録する」のうちFrontend側独立生成・登録やRegistry CreateのBackend非依存という案を本Decisionで置き換える。静的Asset・Registry Ownership・通常Reference Countとの分離は維持する。実施・残検証の正本は `glce_textured_mesh_workplan.md` §3A。
+
+---
+
+## Decision: Builtin Textureと任意色のSolid Color Texture取得経路を併存させる
+
+**Status:** Accepted / 実装・基本描画確認済み
+**Date:** 2026-12-22
+**Scope:** Texture Import Config / Mesh Resource Operation / test_scene / B-06〜B-07
+
+### Decision / Rationale
+
+Builtinは不変で頻繁に使う既知Asset、Solid Color Textureは任意RGBの色を指定する通常Resourceとして用途が異なる。Builtin導入のみを理由に既存Solid Color生成・Import Config・Resource Operationの分岐を削除しない。Solid Colorの一時Pixel Dataの生成・Upload・解放と通常ResourceのName / Reference Count / Lifetime契約を維持する。共有のためだけの新Pipeline / Facadeは導入しない。
+
+test_sceneでは既存Amber / TurquoiseのSolid ColorとBMP描画を残し、Builtin Red / Flat NormalのUI Meshを2つ追加した。開発者が描画正常を確認した。
+
+旧B-06 / B-07のSolid Color置換・廃止計画、2026-12-11のBuiltin Decision、2026-12-21のTexture Resource Manager / private helper DecisionのSolid Color廃止部分をこの判断で更新する。既存廃止済み旧Texture Pipeline・旧Frontend専用APIを復活させる判断ではない。
+
+---
+
+## Decision: Textured MeshはGeometry・Phong Material・3 Texture IDを直接保持し、既存Registryを共有する
+
+**Status:** Accepted / Design confirmed（正式統合は未実装）
+**Date:** 2026-12-22
+**Scope:** TODO-003 / Textured Mesh / Phong Material / Texture Registry / Resource Lifetime
+
+### Decision
+
+```c
+typedef struct textured_mesh {
+    uint16_t geometry_id;
+    uint16_t phong_material_id;
+    uint16_t diffuse_texture_id;
+    uint16_t specular_texture_id;
+    uint16_t normal_texture_id;
+} textured_mesh_t;
+```
+
+Phongの基本反射特性は既存 `phong_material_t` を変更せず利用する。TextureとPhong MaterialのIdentityとLifetimeは現行Frontend直接所有の各Registryへ委譲し、Untextured Mesh / UI Mesh等と共有可能とする。GeometryはTextured Geometryの独立管理を予定する。Mesh Value自身はTexture実体・Geometry実体を物理所有せず、Resource Operationが構成Resourceごとの取得Rightを管理する。全取得後のOutput Commit、回復可能な途中失敗のRollback、通常ResourceのReleaseとBuiltinの固定Lifetimeを維持する。
+
+旧 `textured_material_t` / `texture_map_t` はSourceに残るが採用せず、未使用を確認した上で廃止対象とする。Textured Material専用Registryを追加しない。Map未指定はBuiltin Defaultへ解決し、指定ResourceのImport失敗と区別する。Diffuse / Normal / Specular Unitは0 / 1 / 2。
+
+### Rationale / Revisit
+
+既存のShared Resourceの仕組みを直接流用し、Texture Map個々のIdentity / LifetimeとPhong値を独立に扱える。反射特性とTextureの組合せ自体を一つのMaterial Identityとして共有する旧案にも利点があるが、現段階では専用Registryと依存Lifetimeを追加しない。必要性が具体化した場合、TODO-084の公開Interface起点のResource Management Architecture再設計で比較する。
+
+2026-10-09のUntextured / Textured Material構成Decisionと2026-11-24のPhong命名Decisionを踏まえ、既存Work Plan / Notesの5 ID案を再確認・確定した。旧Decisionの反射特性とTextureの区別は維持し、専用Textured Material Value / Registry案を今回の実装対象から外す。
+
+### Implementation / Verification
+
+2026-12-22のWork Plan改訂で、①既存PhongベースのIndexed Cubeの暫定描画、②Diffuse / Specular / Normalの段階的な新規実装、③現行Resource管理への正式統合の順に変更した。これは開発・検証手段であり、暫定経路を最終公開Interfaceに採用する判断ではない。最終の5 ID構成・既存Registry共用・全Map省略・Lifecycle・回帰Done Gateは維持。UI TextとResource Management Layerの全面再設計はTODO-084へ保留する。
+
+照合Source: `glce_source_context(20261222-040124).txt`。Builtin実装・基本描画成功はSourceと開発者報告、Textured Vertex型 / Validator追加は静的確認、5 ID契約は設計合意。Textured Geometry / Shader・Mapping・正式Resource管理は未実装。追加Build / GPU実行・Failure Injection・Commit / Mergeは未実施。
+
+
+---
+
+## Decision: Textured Meshの基本Vertical Sliceを先行実装する
+
+**Status:** Accepted / 基本Engine実装済み（実描画・Mapping未完了）
+**Date:** 2026-12-23
+**Scope:** TODO-003 / TODO-084 / Textured Mesh / Implementation Sequence
+
+### Decision
+
+2026-12-22の暫定test_scene描画 → Mapping → Registry等正式統合という実装順のみを置き換える。既存Untextured / UI等を基準実装としてGeometry、Registry、Resource Manager、Import Config、Frontend Lifecycle / Shader、Mesh型、Mesh Resource Operation / Mesh Renderer、Render Packetを順次成立させる。Build可能な状態を維持するためFrontend・Shader・Mesh型を必要な依存より先行して実装することを許容する。test_scene専用の暫定Frontend APIは設けず既存の正規Interfaceで基本描画を確認する。5 ID構成、Phong、共有Registry、Map省略・Load失敗の区別、最終Done Gateは変更しない。
+
+Textured Geometryは完成済みVertex / U32 Local IndexをborrowしてUploadし、VBO / EBO RangeとOptional Local AABBを保持する。CPU Vertex / Index Arrayを永続所有しない。RegistryがName・Reference Count・Geometryを、ManagerがRegistryと独立VBO / EBO Managerを所有する。CapacityはGeometry数、Vertex数、Index数、最大Allocation数を独立指定し、Byte Sizeは要素サイズからChecked Arithmeticで算出する。FrontendがManager・対応Render Resourceを所有し、VAOにEBOを関連付ける。Import ConfigはNameをコピー所有、入力配列をborrowする。現行はVertex入力のみ、FILE追加に合わせてValidatorを拡張する。
+
+基本描画段階ではGeometry / Phong MaterialのReference Rightだけを取得 / Releaseし、3 Texture IDはPlaceholderである。この段階のゼロ値をBuiltinへの利用権として扱わない。Textureの取得・省略解決・Binding・Rollbackは各Map導入時に既存Texture Registryを共用して実装する。Mesh専用RegistryやTexture / Material専用Managerは新設しない。
+
+### Rationale / Revisit
+
+既存Vertical Sliceの実装パターンが確立しているため、新たな暫定経路を経由するより正規経路を直接成立させる方が、後から置換するコードを減らし、局所Review・依存順の実装を続けやすい。Mappingの演算学習と描画確認は引き続き段階的に行う。TODO-084の全体Architecture再設計を先行させない。
+
+Render PacketはMesh種別ごとに同一パターンのAPIが重複しているため、TODO-084の後続設計へ登録する。共通APIだけを追加する案に加え、データ構造自体を工夫する方向を優先して検討する。具体的なStorage形式・型安全性・Lifetimeや共通化範囲は未確定であり、今回の基本描画完成を待たせない。
+
+### Implementation / Verification
+
+最新照合Sourceは `glce_source_context(20261223-001136).txt`。対象9 CファイルのDEBUG / TEST / RELEASE構文確認（警告なし）、実際のCPU Allocator / Registry / Manager / Resource Operation / Render Packet / Mesh RendererとGPU Backend・Shader呼出しのMockを組み合わせた局所Testを3 Modeで実施。名前による取得・共有 / Release、Material取得失敗時のRollback、不在IDのRelease Preflight、Local AABB、Packet容量 / Reset / Read、非ゼロVBO / EBO RangeからのU32 Indexed Drawの引数、対象経路のCPU Allocation残留なしを確認した。Shaderは別途Mesa llvmpipeのOpenGL 4.5 Core上でGLSL 330のCompile / Linkおよび12 Uniform Locationを確認した。これらは全体のClean Build / Linkや開発者環境での実描画結果ではない。Sample RobotのPacket初期化ではUntextured Mesh容量がTextured Mesh位置に渡される不整合を確認（修正した引数で局所Test成功、最終Sourceへの反映は未確認）。 基本Vertical SliceのEngine側実装は完了したが、test_sceneのCube組み込み・Camera / Light更新・単色実描画、3種MappingとTexture Right、全Scene回帰・最終Commit / Mergeは未確認または未実装。詳細な進捗・検証は `glce_textured_mesh_workplan.md`、後続設計は `glce_todo.md` / `design_notes.md` を参照する。

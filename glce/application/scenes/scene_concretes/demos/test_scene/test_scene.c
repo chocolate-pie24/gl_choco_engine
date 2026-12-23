@@ -1277,7 +1277,7 @@ static scene_result_t render_packet_build(const test_scene_t* test_scene_, rende
     IF_ARG_NULL_GOTO_CLEANUP(packet_, ret, SCENE_INVALID_ARGUMENT);
 
     render_packet_deinitialize(packet_);
-    ret_render_packet = render_packet_initialize(0, point_mesh_count, 6, 0, packet_);
+    ret_render_packet = render_packet_initialize(0, point_mesh_count, 6, 0, 0, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_initialize failed.", scene_result_to_str(ret));

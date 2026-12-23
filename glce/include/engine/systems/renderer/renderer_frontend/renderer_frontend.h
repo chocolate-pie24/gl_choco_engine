@@ -36,6 +36,7 @@ typedef struct {
     size_t max_point_normal_geometry_count;     // Point Normal Geometry Registryに登録可能な最大point_normal_geometryの数
     size_t max_phong_material_count;            // Phong Material Registryに登録可能な最大phong_materialの数
     size_t max_font_count;                      // Font Registryに登録可能なfont_atlas_asset_tの数
+    size_t max_textured_geometry_count;
 } renderer_registry_config_t;
 
 /**
@@ -71,6 +72,11 @@ typedef struct {
     size_t static_glyph_capacity;               /**< Static VBOに同時に保持可能な総Glyph数（上限16384） */
     size_t static_glyph_max_allocation_count;    /**< Static UI Text Mesh VBOの最大同時Allocation数 */
     size_t dynamic_glyph_capacity;              /**< Dynamic VBOに1フレーム内で保持可能な総Glyph数（上限16384） */
+
+    // Textured Mesh
+    size_t textured_geometry_vertex_capacity;
+    size_t textured_geometry_index_capacity;
+    size_t textured_mesh_max_allocation_count;
 } renderer_gpu_buffer_config_t;
 
 // TODO: Render Resourceごとにモジュール分割(renderer_frontend_tの内部構造をinternal headerに含める)

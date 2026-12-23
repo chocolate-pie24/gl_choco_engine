@@ -1202,7 +1202,7 @@ static scene_result_t render_packet_build(stl_viewer_t* stl_viewer_) {
     // Point: 0, UI: 0
     // Untextured: 4 (Model, Debug Axis X/Y/Z)
     render_packet_deinitialize(stl_viewer_->render_packet);
-    ret_render_packet = render_packet_initialize(2, 0, 0, 4, stl_viewer_->render_packet);
+    ret_render_packet = render_packet_initialize(2, 0, 0, 4, 0, stl_viewer_->render_packet);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_initialize failed.", scene_result_to_str(ret));

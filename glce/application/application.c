@@ -589,6 +589,7 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     config_->registry_config.max_texture_count = 16;
     config_->registry_config.max_phong_material_count = 128;
     config_->registry_config.max_font_count = 8;
+    config_->registry_config.max_textured_geometry_count = 16;
 
     // Line Mesh
     // デバッグ用の座標軸、境界線、ワイヤーフレーム等の描画に使用する。
@@ -642,6 +643,11 @@ static void renderer_frontend_config_initialize(renderer_frontend_config_t* conf
     config_->gpu_buffer_config.static_glyph_capacity = 1024;
     config_->gpu_buffer_config.dynamic_glyph_capacity = 1024;
     config_->gpu_buffer_config.static_glyph_max_allocation_count = 512;
+
+    // Textured Mesh
+    config_->gpu_buffer_config.textured_geometry_vertex_capacity = 1024;
+    config_->gpu_buffer_config.textured_geometry_index_capacity = 4096;
+    config_->gpu_buffer_config.textured_mesh_max_allocation_count = 32;
 }
 
 static application_result_t keybinds_initialize(application_state_t* state_) {

@@ -827,7 +827,7 @@ static scene_result_t render_packet_build(const sample_robot_t* sample_robot_, r
     line_mesh_count++;  // floor grid mesh
 
     render_packet_deinitialize(packet_);
-    ret_render_packet = render_packet_initialize(line_mesh_count, 0, 0, untextured_mesh_count, packet_);
+    ret_render_packet = render_packet_initialize(line_mesh_count, 0, 0, untextured_mesh_count, 0, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_initialize failed.", scene_result_to_str(ret));
