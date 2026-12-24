@@ -24,6 +24,12 @@ typedef enum {
     LINEAR_RANGE_ALLOCATOR_UNDEFINED_ERROR,
 } linear_range_allocator_result_t;
 
+typedef struct linear_range_allocator_status {
+    size_t memory_pool_size;
+    size_t used_size;           /**< Alignment Paddingを含んだ使用量 */
+    size_t free_size;           /**< memory_pool_size - used_size */
+} linear_range_allocator_status_t;
+
 typedef struct linear_range_allocator_rollback_point {
     size_t offset;
 } linear_range_allocator_rollback_point_t;
@@ -41,6 +47,9 @@ linear_range_allocator_result_t linear_range_allocator_rollback_point_get(const 
 linear_range_allocator_result_t linear_range_allocator_rollback(linear_range_allocator_t* allocator_, const linear_range_allocator_rollback_point_t* rollback_point_);
 
 bool linear_range_allocator_is_valid(const linear_range_allocator_t* allocator_);
+
+// 内部状態が正常なallocator_に対して実行される。
+void linear_range_allocator_status_get(const linear_range_allocator_t* allocator_, linear_range_allocator_status_t* out_status_);
 
 #ifdef __cplusplus
 }

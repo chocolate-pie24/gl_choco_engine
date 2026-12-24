@@ -276,6 +276,8 @@ typedef struct range_allocator_status {
                                      */
 
     size_t allocation_count;        /**< 現在生存しているallocation数 */
+    size_t largest_free_block_size; /**< 最大の連続空き領域のByte数 */
+    size_t max_allocatable_size;    /**< 最大の連続空き領域をbase_alignの倍数に切り下げたByte数 */
 } range_allocator_status_t;
 
 range_allocator_result_t range_allocator_create(size_t memory_pool_size_, size_t max_allocation_count_, size_t base_align_, range_allocator_t** out_allocator_);
@@ -600,10 +602,9 @@ range_allocator_result_t range_allocator_free(range_allocator_t* allocator_, con
  * allocator_が保持する容量、alignment、node使用状況、および
  * allocation状況をrange_allocator_status_tへ格納する。
  *
- * 本関数は、内部データが破損している場合でも管理値を観測できるよう、
+ * 本関数は、正常なRange Allocatorの状態を取得するAPIであり、
  * pointerのNULLチェック以外のvalidationを行わない。
- * node poolおよびrange listを走査せず、Range Allocatorが保持する
- * cached管理値だけを使用する。
+ * Range Allocatorの内部整合性が成立していることを前提とする。
  *
  * 次の値はRange Allocatorが保持する管理値をそのまま取得する。
  *
@@ -615,7 +616,7 @@ range_allocator_result_t range_allocator_free(range_allocator_t* allocator_, con
  * - unused node count
  * - allocation count
  *
- * 次の値は管理値からO(1)で導出する。
+ * 次の値は管理値から導出する。
  *
  * @code{.c}
  * total_free_size = memory_pool_size - total_allocated_size;
@@ -623,26 +624,34 @@ range_allocator_result_t range_allocator_free(range_allocator_t* allocator_, con
  * free_block_count = used_node_count - allocation_count;
  * @endcode
  *
- * 内部データの不整合によっていずれかの減算がunderflowする場合は、
- * 対応する出力値を0へ飽和させる。
+ * largest_free_block_sizeは、range listを走査し、
+ * FREE nodeが保持するblock sizeの最大値を取得する。
+ *
+ * max_allocatable_sizeは、largest_free_block_sizeを
+ * base_alignの倍数に切り下げた値とする。
+ *
+ * @code{.c}
+ * max_allocatable_size = size_rounddown(largest_free_block_size, base_align);
+ * @endcode
+ *
+ * FREE nodeが存在しない場合、largest_free_block_sizeおよび
+ * max_allocatable_sizeはともに0となる。
  *
  * @param[in] allocator_
- * 状態を取得するRange Allocator。
+ * 状態を取得する正常なRange Allocator。
  * NULLの場合は何も行わない。
- *
- * 本関数はRange Allocator、node pool、およびrange listを変更しない。
  *
  * @param[out] out_status_
  * 状態snapshotの格納先。
- *
- * allocator_とout_status_がともにNULLでない場合、
- * すべてのfieldが設定される。
  * NULLの場合は何も行わない。
+ *
+ * @pre
+ * allocator_がNULLでない場合、
+ * Range Allocatorの内部整合性が成立していること。
  *
  * @post
  * allocator_とout_status_がともにNULLでない場合、
- * out_status_は呼び出し時点におけるRange Allocatorの管理値と、
- * それらから導出した状態値を保持する。
+ * out_status_のすべてのfieldに状態snapshotが格納される。
  *
  * @post
  * allocator_またはout_status_がNULLの場合、
@@ -652,11 +661,8 @@ range_allocator_result_t range_allocator_free(range_allocator_t* allocator_, con
  * Range Allocator、node pool、およびrange listの状態は変更されない。
  *
  * @note
- * 本関数はrange listを走査しないため、free_block_countは
- * FREE nodeを直接数えた値ではない。
- *
- * 内部状態が正常であれば、管理値から導出したfree_block_countは
- * range list上のFREE node数と一致する。
+ * free_block_countはcached管理値から導出した値であり、
+ * range list上のFREE nodeを直接数えた値ではない。
  *
  * @note
  * total_free_sizeはすべてのFREE rangeの合計サイズであり、
@@ -666,22 +672,31 @@ range_allocator_result_t range_allocator_free(range_allocator_t* allocator_, con
  * 断片化によってallocationに失敗する場合がある。
  *
  * @note
- * 本関数はdeep validationを行わない。
- * 取得したsnapshotだけでは、node pool、range list、または
- * cached管理値の整合性を保証できない。
+ * max_allocatable_sizeは、連続空き領域のサイズとalignmentに
+ * 基づいて算出した値であり、allocation_countおよび
+ * max_allocation_countによる制約は考慮しない。
+ *
+ * したがって、要求サイズがmax_allocatable_size以下であっても、
+ * allocationの成功を保証するものではない。
+ *
+ * @note
+ * 本関数はcanonical validatorを実行しない。
+ * Range Allocatorの正常性を確認する場合は、
+ * range_allocator_is_valid()を使用すること。
  *
  * @par 計算量
- * node poolおよびrange listを走査しないため、
- * 時間計算量はO(1)である。
+ * range listを走査するため、時間計算量はO(n)である。
+ * nはrange listに含まれるnode数とする。
  *
  * 本関数は動的メモリ確保を行わない。
  *
  * @see range_allocator_status_t
  * @see range_allocator_status_print
- * @see range_allocator_debug_print
+ * @see range_allocator_is_valid
+ * @see range_allocator_validation_report
  *
  * @par AI支援
- * このドキュメントはChatGPT Work（OpenAI Codex）を用いて草案を生成し、
+ * このドキュメントはChatGPT（OpenAI）を用いて草案を生成し、
  * プロジェクト作成者が内容を確認・修正した。
  */
 void range_allocator_status_get(const range_allocator_t* allocator_, range_allocator_status_t* out_status_);
@@ -751,7 +766,7 @@ void range_allocator_status_get(const range_allocator_t* allocator_, range_alloc
  *
  * @see range_allocator_status_get
  * @see range_allocator_status_t
- * @see range_allocator_debug_print
+ * @see range_allocator_validation_report
  *
  * @par AI支援
  * このドキュメントはChatGPT Work（OpenAI Codex）を用いて草案を生成し、
@@ -867,7 +882,7 @@ void range_allocator_status_print(const range_allocator_status_t* status_);
  * このドキュメントはChatGPT Work（OpenAI Codex）を用いて草案を生成し、
  * プロジェクト作成者が内容を確認・修正した。
  */
-void range_allocator_debug_print(const range_allocator_t* allocator_);
+void range_allocator_validation_report(const range_allocator_t* allocator_);
 
 /**
  * @brief Range Allocation Descriptorの構造的妥当性を検証する

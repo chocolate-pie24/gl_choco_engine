@@ -5,7 +5,7 @@
 
 #include "engine/base/choco_macros.h"
 
-#include "engine/systems/renderer/resources/textures/core/texture_types.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 
 const char* texture_result_to_str(texture_result_t result_) {
     switch(result_) {

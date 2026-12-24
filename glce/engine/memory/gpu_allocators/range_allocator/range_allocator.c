@@ -709,44 +709,37 @@ cleanup:
     return ret;
 }
 
-// このAPIは破損状態でも中身を確認したいため、エラー処理はNULLチェックのみとする
 void range_allocator_status_get(const range_allocator_t* allocator_, range_allocator_status_t* out_status_) {
-    size_t tmp_used_node_count = 0;
-    size_t tmp_free_block_count = 0;
-    size_t tmp_total_free_size = 0;
+    size_t index = 0;
+    size_t largest_free_block_size = 0;
+    const node_t* node = NULL;
 
     if(NULL == allocator_ || NULL == out_status_) {
         return;
     }
+
     out_status_->memory_pool_size = allocator_->memory_pool_size;
     out_status_->base_align = allocator_->base_align;
     out_status_->max_node_count = allocator_->max_node_count;
     out_status_->max_allocation_count = allocator_->max_allocation_count;
     out_status_->total_allocated_size = allocator_->total_allocated_size;
     out_status_->unused_node_count = allocator_->unused_node_count;
-
-    if(allocator_->memory_pool_size > out_status_->total_allocated_size) {
-        tmp_total_free_size = allocator_->memory_pool_size - out_status_->total_allocated_size;
-    } else {
-        tmp_total_free_size = 0;
-    }
-    out_status_->total_free_size = tmp_total_free_size;
-
-    if(allocator_->max_node_count > allocator_->unused_node_count) {
-        tmp_used_node_count = allocator_->max_node_count - allocator_->unused_node_count;
-    } else {
-        tmp_used_node_count = 0;
-    }
-    out_status_->used_node_count = tmp_used_node_count;
-
-    if(out_status_->used_node_count > allocator_->allocation_count) {
-        tmp_free_block_count = out_status_->used_node_count - allocator_->allocation_count;
-    } else {
-        tmp_free_block_count = 0;
-    }
-    out_status_->free_block_count = tmp_free_block_count;
-
     out_status_->allocation_count = allocator_->allocation_count;
+    out_status_->total_free_size = allocator_->memory_pool_size - allocator_->total_allocated_size;
+    out_status_->used_node_count = allocator_->max_node_count - allocator_->unused_node_count;
+    out_status_->free_block_count = out_status_->used_node_count - allocator_->allocation_count;
+
+    node = allocator_->range_list_head;
+    while(NULL != node && index < allocator_->max_node_count) {
+        if(NODE_STATE_FREE == node->node_state) {
+            largest_free_block_size = (largest_free_block_size < node->block_size) ? node->block_size : largest_free_block_size;
+        }
+        node = node->next;
+        index++;
+    }
+
+    out_status_->largest_free_block_size = largest_free_block_size;
+    out_status_->max_allocatable_size = size_rounddown(largest_free_block_size, allocator_->base_align);
 }
 
 void range_allocator_status_print(const range_allocator_status_t* status_) {
@@ -759,9 +752,8 @@ void range_allocator_status_print(const range_allocator_status_t* status_) {
     funlockfile(stdout);
 }
 
-void range_allocator_debug_print(const range_allocator_t* allocator_) {
+void range_allocator_validation_report(const range_allocator_t* allocator_) {
     size_t index = 0;
-    size_t max_free_block_size = 0;
     size_t end_offset = 0;
 
     const node_t* node = NULL;
@@ -778,41 +770,42 @@ void range_allocator_debug_print(const range_allocator_t* allocator_) {
     }
 
     valid = range_allocator_is_valid(allocator_);
+
     flockfile(stdout); // 同一ストリームの同時書き込みをまとめる
-    fprintf(stdout, "\033[1;35m[RANGE ALLOCATOR DEBUG DUMP]\n");
-
-    range_allocator_status_get(allocator_, &status);
-    status_print(&status);
-
+    fprintf(stdout, "\033[1;35m[RANGE ALLOCATOR VALIDATION REPORT]\n");
     fprintf(stdout, "  range_allocator_is_valid = %s\n", valid ? "true" : "false");
-    fprintf(stdout, "  range nodes:\n");
-    node = allocator_->range_list_head;
-    while(NULL != node && index < allocator_->max_node_count) {
-        const char* state_str = NULL;
-        if(NODE_STATE_ALLOCATED == node->node_state) {
-            state_str = state_allocated;
-        } else if(NODE_STATE_FREE == node->node_state) {
-            max_free_block_size = (max_free_block_size < node->block_size) ? node->block_size : max_free_block_size;
-            state_str = state_free;
-        } else if(NODE_STATE_NOT_USED == node->node_state) {
-            state_str = state_not_used;
-        } else if(NODE_STATE_TRANSITIONING == node->node_state) {
-            state_str = state_transitioning;
-        } else {
-            state_str = state_undefined;
+
+    if(valid) {
+        range_allocator_status_get(allocator_, &status);
+        status_print(&status);
+
+        fprintf(stdout, "  range nodes:\n");
+        node = allocator_->range_list_head;
+        while(NULL != node && index < allocator_->max_node_count) {
+            const char* state_str = NULL;
+            if(NODE_STATE_ALLOCATED == node->node_state) {
+                state_str = state_allocated;
+            } else if(NODE_STATE_FREE == node->node_state) {
+                state_str = state_free;
+            } else if(NODE_STATE_NOT_USED == node->node_state) {
+                state_str = state_not_used;
+            } else if(NODE_STATE_TRANSITIONING == node->node_state) {
+                state_str = state_transitioning;
+            } else {
+                state_str = state_undefined;
+            }
+            if(!size_add_checked(node->block_size, node->offset, &end_offset)) {
+                fprintf(stdout, "    list_index = %zu state = %s offset = %zu, size = %zu, end = OVERFLOW\n", index, state_str, node->offset, node->block_size);
+            } else {
+                fprintf(stdout, "    list_index = %zu state = %s offset = %zu, size = %zu, end = %zu\n", index, state_str, node->offset, node->block_size, end_offset);
+            }
+            node = node->next;
+            index++;
         }
-        if(!size_add_checked(node->block_size, node->offset, &end_offset)) {
-            fprintf(stdout, "    list_index = %zu state = %s offset = %zu, size = %zu, end = OVERFLOW\n", index, state_str, node->offset, node->block_size);
-        } else {
-            fprintf(stdout, "    list_index = %zu state = %s offset = %zu, size = %zu, end = %zu\n", index, state_str, node->offset, node->block_size, end_offset);
+        if(NULL != node) {
+            fprintf(stdout, "  range_node_traversal = TRUNCATED (reached max_node_count=%zu; possible cycle or node-count inconsistency)\n", allocator_->max_node_count);
         }
-        node = node->next;
-        index++;
     }
-    if(NULL != node) {
-        fprintf(stdout, "  range_node_traversal = TRUNCATED (reached max_node_count=%zu; possible cycle or node-count inconsistency)\n", allocator_->max_node_count);
-    }
-    fprintf(stdout, "  max_free_block_size = %zu\n", max_free_block_size);
 
     fprintf(stdout, "\033[0m");
     funlockfile(stdout);
@@ -3403,6 +3396,8 @@ static void status_print(const range_allocator_status_t* status_) {
         fprintf(stdout, "  free_block_count = %zu\n", status_->free_block_count);
         fprintf(stdout, "  used_node_count = %zu\n", status_->used_node_count);
         fprintf(stdout, "  allocation_count = %zu\n", status_->allocation_count);
+        fprintf(stdout, "  largest_free_block_size = %zu\n", status_->largest_free_block_size);
+        fprintf(stdout, "  max_allocatable_size = %zu\n", status_->max_allocatable_size);
     }
 }
 

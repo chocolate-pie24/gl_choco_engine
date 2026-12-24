@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
+// TODO: bit_countが24, 32のみを許容する部分と、4, 8, 16も許容する部分があり、統一できないので統一する
 #include "engine/systems/renderer/resources/loaders/bmp_loader.h"
 
 #include <stdint.h>
@@ -20,14 +21,13 @@
 
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/loaders/core/loader_err_utils.h"
-#include "engine/systems/renderer/resources/textures/core/texture_cpu_resource_types.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 
 // ============================================================
 // Private Type Definitions
 // ============================================================
 /**
- * @brief 無効なBMPファイルの原因リスト
- *
+ * @brief BMP Headerの検証結果。
  */
 typedef enum {
     BMP_FILE_VALID,                 /**< BMPファイル有効 */
@@ -45,9 +45,8 @@ typedef enum {
 } bmp_invalid_reason_t;
 
 /**
- * @brief BMP FILEHEADER(14byte固定)
+ * @brief BMP File Headerの解析結果。
  * @note 参考: https://qiita.com/ImagingSolAkira/items/30fd3727afa3076b8050
- *
  */
 typedef struct file_header {
     uint16_t bf_type;       /**< bfType: ファイルタイプ。必ず "BM" (0x4D42), offset = 0 */
@@ -59,9 +58,8 @@ typedef struct file_header {
 } file_header_t;
 
 /**
- * @brief BMP INFOHEADER(40byte固定)
+ * @brief BMP Information Headerの解析結果。
  * @note 参考: https://qiita.com/ImagingSolAkira/items/30fd3727afa3076b8050
- *
  */
 typedef struct info_header {
     uint32_t bi_size;               /**< biSize: このヘッダーのサイズ(バイト)。通常40(0x28), offset = 14  */
@@ -78,21 +76,27 @@ typedef struct info_header {
     uint16_t bi_bit_count;          /**< biBitCount: 1ピクセルあたりのビット数(色深度)。1, 4, 8, 16, 24, 32 など, offset = 28 */
 } info_header_t;
 
-// pixel load, pixel normalize処理をやりやすくするためにheader情報を変換、コピーした構造体
+/**
+ * @brief BMP Headerから算出したPixel DataのLayout情報。
+ *
+ * @note widthとheightは正数であり、stride >= raw_data_sizeが成立する。
+ * @note pixel_sizeはstride * heightに等しく、
+ *       file_size - pixel_offset以下である。
+ */
 typedef struct pixel_layout {
-    size_t file_size;
-    size_t pixel_size;
+    size_t file_size;               /**< Header上のファイルサイズ（Byte） */
+    size_t pixel_size;              /**< Paddingを含むPixel Dataのサイズ（Byte） */
 
-    size_t stride;
-    size_t raw_data_size;
-    uint32_t pixel_offset;
+    size_t stride;                  /**< Paddingを含む1行のサイズ（Byte） */
+    size_t raw_data_size;           /**< Paddingを含まない1行のサイズ（Byte） */
+    uint32_t pixel_offset;          /**< Pixel Dataの開始Offset */
 
-    int32_t width;
-    int32_t height;
-    uint16_t bit_count;
+    int32_t width;                  /**< 画像の幅（Pixel数） */
+    int32_t height;                 /**< 画像の高さ（Pixel数） */
+    uint16_t bit_count;             /**< PixelあたりのBit数 */
 
-    bool requires_vertical_flip;
-} pixel_layout_t;
+    bool requires_vertical_flip;    /**< 垂直反転の要否 */
+} bmp_pixel_layout_t;
 
 // ============================================================
 // Private Constants
@@ -115,20 +119,20 @@ static const char* const invalid_bmp_file_reason_undefined = "undefined";       
 // ============================================================
 // Loading helpers
 static loader_result_t header_load(const char* fullpath_, file_header_t* out_file_header_, info_header_t* out_info_header_);
-static loader_result_t pixel_load(const char* fullpath_, const pixel_layout_t* pixel_layout_, uint8_t** out_pixels_);
+static loader_result_t pixel_load(const char* fullpath_, const bmp_pixel_layout_t* bmp_pixel_layout_, uint8_t** out_pixels_);
 
 // Parsing helpers
-static loader_result_t file_header_parse(const char header_[54], file_header_t* file_header_);
-static loader_result_t info_header_parse(const char header_[54], info_header_t* info_header_);
+static loader_result_t file_header_parse(const char header_[54], file_header_t* out_file_header_);
+static loader_result_t info_header_parse(const char header_[54], info_header_t* out_info_header_);
 
 // Pixel normalization helpers
-static loader_result_t pixel_normalize(const pixel_layout_t* pixel_layout_, const uint8_t* pixels_, uint8_t** out_pixels_, size_t* out_new_size_, uint8_t* out_channel_count_);
-static loader_result_t pixel_bgr_to_rgb(const pixel_layout_t* pixel_layout_, uint8_t* pixels_, uint8_t* out_channel_count_);
-static loader_result_t pixel_flip(const pixel_layout_t* pixel_layout_, uint8_t* pixels_);
-static loader_result_t padding_remove(const pixel_layout_t* pixel_layout_, const uint8_t* src_pixels_, uint8_t** out_pixels_, size_t* out_new_size_);
+static loader_result_t pixel_normalize(const bmp_pixel_layout_t* bmp_pixel_layout_, const uint8_t* pixels_, uint8_t** out_pixels_, uint8_t* out_channel_count_);
+static loader_result_t pixel_bgr_to_rgb(const bmp_pixel_layout_t* bmp_pixel_layout_, uint8_t* pixels_, uint8_t* out_channel_count_);
+static loader_result_t pixel_flip(const bmp_pixel_layout_t* bmp_pixel_layout_, uint8_t* pixels_);
+static loader_result_t padding_remove(const bmp_pixel_layout_t* bmp_pixel_layout_, const uint8_t* src_pixels_, uint8_t** out_pixels_);
 
 // Utilities
-static loader_result_t pixel_layout_initialize_from_header(const file_header_t* file_header_, const info_header_t* info_header_, pixel_layout_t* out_layout_);
+static loader_result_t pixel_layout_initialize_from_header(const file_header_t* file_header_, const info_header_t* info_header_, bmp_pixel_layout_t* out_bmp_layout_);
 static void file_header_copy(const file_header_t* src_, file_header_t* dst_);
 static void info_header_copy(const info_header_t* src_, info_header_t* dst_);
 
@@ -139,7 +143,7 @@ static const char* invalid_reason_to_str(bmp_invalid_reason_t reason_);
 // ============================================================
 // Public API
 // ============================================================
-loader_result_t bmp_loader_load(const char* fullpath_, texture_cpu_pixel_layout_t* out_pixel_layout_, uint8_t** out_pixels_) {
+loader_result_t bmp_loader_load(const char* fullpath_, texture_pixel_layout_t* out_pixel_layout_, uint8_t** out_pixels_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     uint8_t* tmp_pixels = NULL;
@@ -147,12 +151,11 @@ loader_result_t bmp_loader_load(const char* fullpath_, texture_cpu_pixel_layout_
 
     bmp_invalid_reason_t reason = BMP_FILE_UNDEFINED;
 
-    texture_cpu_pixel_layout_t tmp_cpu_pixel_layout = { 0 };
+    texture_pixel_layout_t tmp_pixel_layout = { 0 };
     file_header_t tmp_file_header = { 0 };
     info_header_t tmp_info_header = { 0 };
-    pixel_layout_t pixel_layout = { 0 };
+    bmp_pixel_layout_t bmp_pixel_layout = { 0 };
     uint8_t tmp_channel_count = 0;
-    size_t new_pixel_size = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(fullpath_, ret, LOADER_INVALID_ARGUMENT);
@@ -183,14 +186,14 @@ loader_result_t bmp_loader_load(const char* fullpath_, texture_cpu_pixel_layout_
     //////////////////////////////////////////////////////////////////////////////////////////
 
     // ヘッダからpixel_layoutを計算
-    ret = pixel_layout_initialize_from_header(&tmp_file_header, &tmp_info_header, &pixel_layout);
+    ret = pixel_layout_initialize_from_header(&tmp_file_header, &tmp_info_header, &bmp_pixel_layout);
     if(LOADER_SUCCESS != ret) {
         ERROR_MESSAGE("bmp_loader_load(%s) - pixel_layout_initialize_from_header failed.", loader_result_to_str(ret));
         goto cleanup;
     }
 
     // pixelロード
-    ret = pixel_load(fullpath_, &pixel_layout, &tmp_pixels);   // 内部でtmp_pixelsのメモリが確保されるが、失敗時には解放される
+    ret = pixel_load(fullpath_, &bmp_pixel_layout, &tmp_pixels);   // 内部でtmp_pixelsのメモリが確保されるが、失敗時には解放される
     if(LOADER_SUCCESS != ret) {
         ERROR_MESSAGE("bmp_loader_load(%s) - Failed to load BMP pixel data.", loader_result_to_str(ret));
         goto cleanup;
@@ -198,7 +201,7 @@ loader_result_t bmp_loader_load(const char* fullpath_, texture_cpu_pixel_layout_
 
     // pixel normalize
     // GLCE内部フォーマットへ変換
-    ret = pixel_normalize(&pixel_layout, tmp_pixels, &pixel_normalized, &new_pixel_size, &tmp_channel_count);
+    ret = pixel_normalize(&bmp_pixel_layout, tmp_pixels, &pixel_normalized, &tmp_channel_count);
     if(LOADER_SUCCESS != ret) {
         ERROR_MESSAGE("bmp_loader_load(%s) - pixel_normalize failed.", loader_result_to_str(ret));
         goto cleanup;
@@ -207,21 +210,21 @@ loader_result_t bmp_loader_load(const char* fullpath_, texture_cpu_pixel_layout_
     // pixel_normalizeが成功したため、以降はGLCE内部で利用可能なbmpであることが確定
     //////////////////////////////////////////////////////////////////////////////////////////
 
-    tmp_cpu_pixel_layout.channel_count = tmp_channel_count;
-    tmp_cpu_pixel_layout.width = pixel_layout.width;
-    tmp_cpu_pixel_layout.height = pixel_layout.height;
+    tmp_pixel_layout.channel_count = tmp_channel_count;
+    tmp_pixel_layout.width = bmp_pixel_layout.width;
+    tmp_pixel_layout.height = bmp_pixel_layout.height;
 
     // Result Validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
-    if(!texture_cpu_pixel_layout_is_valid(tmp_cpu_pixel_layout)) {
+    if(!texture_pixel_layout_is_valid(tmp_pixel_layout)) {
         ret = LOADER_DATA_CORRUPTED;
-        ERROR_MESSAGE("bmp_loader_load(%s) - Result validation failed for 'tmp_cpu_pixel_layout'.", loader_result_to_str(ret));
+        ERROR_MESSAGE("bmp_loader_load(%s) - Result validation failed for 'tmp_pixel_layout'.", loader_result_to_str(ret));
         goto cleanup;
     }
 #endif
 
     // Commit.
-    *out_pixel_layout_ = tmp_cpu_pixel_layout;
+    *out_pixel_layout_ = tmp_pixel_layout;
     *out_pixels_ = pixel_normalized;
     pixel_normalized = NULL;
 
@@ -232,7 +235,9 @@ cleanup:
         if(NULL != pixel_normalized) {
             general_allocator_free((void**)&pixel_normalized, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE);
         }
-        general_allocator_free((void**)&tmp_pixels, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE);
+        if(NULL != tmp_pixels) {
+            general_allocator_free((void**)&tmp_pixels, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE);
+        }
     }
 
     return ret;
@@ -248,6 +253,31 @@ void bmp_loader_pixels_destroy(uint8_t** pixels_) {
 // ============================================================
 // Loading helpers
 // ============================================================
+/**
+ * @brief BMPファイルのFile HeaderとInformation Headerを読み込む。
+ *
+ * @param[in] fullpath_ BMPファイルのパス
+ * @param[out] out_file_header_ File Headerの格納先
+ * @param[out] out_info_header_ Information Headerの格納先
+ *
+ * @pre fullpath_は有効なファイルパス文字列であること。
+ * @pre 各出力先は書き込み可能であること。
+ *
+ * @post 成功時、解析したHeaderを出力する。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval LOADER_SUCCESS Header読み込み成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_BAD_OPERATION 下位Moduleの操作条件不成立
+ * @retval LOADER_NO_MEMORY メモリ確保失敗
+ * @retval LOADER_LIMIT_EXCEEDED リソース上限超過
+ * @retval LOADER_OVERFLOW 算術Overflow
+ * @retval LOADER_FILE_OPEN_ERROR ファイルOpen失敗
+ * @retval LOADER_UNSUPPORTED_FILE Headerの読み込みサイズ不正
+ * @retval LOADER_RUNTIME_ERROR ファイル操作時のエラー
+ * @retval LOADER_DATA_CORRUPTED 下位Moduleの整合性異常
+ * @retval LOADER_UNDEFINED_ERROR 未定義のエラー
+ */
 static loader_result_t header_load(const char* fullpath_, file_header_t* out_file_header_, info_header_t* out_info_header_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
@@ -313,7 +343,32 @@ cleanup:
     return ret;
 }
 
-static loader_result_t pixel_load(const char* fullpath_, const pixel_layout_t* pixel_layout_, uint8_t** out_pixels_) {
+/**
+ * @brief BMPファイルからPaddingを含むPixel Dataを読み込む。
+ *
+ * @param[in] fullpath_ BMPファイルのパス
+ * @param[in] bmp_pixel_layout_ BMP Pixel Layout
+ * @param[out] out_pixels_ Pixel Dataの格納先
+ *
+ * @pre bmp_pixel_layout_は対象ファイルに対応する有効なLayoutであること。
+ * @pre out_pixels_は非NULLであり、*out_pixels_はNULLであること。
+ *
+ * @post 成功時、Pixel Dataの所有権をcallerへ移譲する。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval LOADER_SUCCESS Pixel Data読み込み成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_BAD_OPERATION 出力先の初期状態不正、または下位Moduleの操作条件不成立
+ * @retval LOADER_NO_MEMORY メモリ確保失敗
+ * @retval LOADER_LIMIT_EXCEEDED リソース上限超過
+ * @retval LOADER_OVERFLOW 算術Overflow
+ * @retval LOADER_FILE_OPEN_ERROR ファイルOpen失敗
+ * @retval LOADER_UNSUPPORTED_FILE ファイルの読み込みサイズ不正
+ * @retval LOADER_RUNTIME_ERROR ファイル操作時のエラー
+ * @retval LOADER_DATA_CORRUPTED 下位Moduleの整合性異常
+ * @retval LOADER_UNDEFINED_ERROR 未定義のエラー
+ */
+static loader_result_t pixel_load(const char* fullpath_, const bmp_pixel_layout_t* bmp_pixel_layout_, uint8_t** out_pixels_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
@@ -326,12 +381,12 @@ static loader_result_t pixel_load(const char* fullpath_, const pixel_layout_t* p
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(fullpath_, ret, LOADER_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(bmp_pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_pixels_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_pixels_, ret, LOADER_BAD_OPERATION);
     // fullpath_, pixel_layout_は上位関数でvalidation済みであること
 
-    ret_general_allocator = general_allocator_allocate(pixel_layout_->file_size, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&tmp_buffer);
+    ret_general_allocator = general_allocator_allocate(bmp_pixel_layout_->file_size, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&tmp_buffer);
     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
         ret = loader_result_convert_general_allocator(ret_general_allocator);
         ERROR_MESSAGE("pixel_load(%s) - general_allocator_allocate failed.", loader_result_to_str(ret));
@@ -345,26 +400,26 @@ static loader_result_t pixel_load(const char* fullpath_, const pixel_layout_t* p
         goto cleanup;
     }
 
-    ret_fs_stream = fs_stream_byte_read(fs_stream, pixel_layout_->file_size, &read_size_all, (char*)tmp_buffer);
+    ret_fs_stream = fs_stream_byte_read(fs_stream, bmp_pixel_layout_->file_size, &read_size_all, (char*)tmp_buffer);
     if(FS_STREAM_SUCCESS != ret_fs_stream) {
         ret = loader_result_convert_fs_stream(ret_fs_stream);
         ERROR_MESSAGE("pixel_load(%s) - Failed to read BMP file(%s).", loader_result_to_str(ret), fullpath_);
         goto cleanup;
-    } else if(pixel_layout_->file_size != read_size_all) {
+    } else if(bmp_pixel_layout_->file_size != read_size_all) {
         ret = LOADER_UNSUPPORTED_FILE;
         ERROR_MESSAGE("pixel_load(%s) - Invalid file size.", loader_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_general_allocator = general_allocator_allocate(pixel_layout_->pixel_size, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&tmp_pixels);
+    ret_general_allocator = general_allocator_allocate(bmp_pixel_layout_->pixel_size, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&tmp_pixels);
     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
         ret = loader_result_convert_general_allocator(ret_general_allocator);
         ERROR_MESSAGE("pixel_load(%s) - general_allocator_allocate failed.", loader_result_to_str(ret));
         goto cleanup;
     }
 
-    for(size_t i = 0; i != pixel_layout_->pixel_size; ++i) {
-        tmp_pixels[i] = tmp_buffer[i + pixel_layout_->pixel_offset];
+    for(size_t i = 0; i != bmp_pixel_layout_->pixel_size; ++i) {
+        tmp_pixels[i] = tmp_buffer[i + bmp_pixel_layout_->pixel_offset];
     }
 
     // close失敗はfs_stream_destroyないのERROR_MESSAGEを出力するのみとし、エラー処理は行わない
@@ -394,6 +449,20 @@ cleanup:
 // ============================================================
 // Parsing helpers
 // ============================================================
+/**
+ * @brief Header DataからBMP File Headerを解析する。
+ *
+ * @param[in] header_ BMP Header Data
+ * @param[out] out_file_header_ File Headerの格納先
+ *
+ * @pre header_は54 Byte以上の読み取り可能な領域を指すこと。
+ * @pre out_file_header_は書き込み可能であること。
+ *
+ * @post 成功時、解析したFile Headerを出力する。
+ *
+ * @retval LOADER_SUCCESS 解析成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ */
 static loader_result_t file_header_parse(const char header_[54], file_header_t* out_file_header_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
@@ -419,6 +488,20 @@ cleanup:
     return ret;
 }
 
+/**
+ * @brief Header DataからBMP Information Headerを解析する。
+ *
+ * @param[in] header_ BMP Header Data
+ * @param[out] out_info_header_ Information Headerの格納先
+ *
+ * @pre header_は54 Byte以上の読み取り可能な領域を指すこと。
+ * @pre out_info_header_は書き込み可能であること。
+ *
+ * @post 成功時、解析したInformation Headerを出力する。
+ *
+ * @retval LOADER_SUCCESS 解析成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ */
 static loader_result_t info_header_parse(const char header_[54], info_header_t* out_info_header_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
@@ -453,38 +536,62 @@ cleanup:
 // ============================================================
 // Pixel normalization helpers
 // ============================================================
-static loader_result_t pixel_normalize(const pixel_layout_t* pixel_layout_, const uint8_t* pixels_, uint8_t** out_pixels_, size_t* out_new_size_, uint8_t* out_channel_count_) {
+/**
+ * @brief BMP Pixel DataをGLCE内部形式へ変換する。
+ *
+ * @param[in] bmp_pixel_layout_ BMP Pixel Layout
+ * @param[in] pixels_ 変換元のPixel Data
+ * @param[out] out_pixels_ 変換後のPixel Dataの格納先
+ * @param[out] out_channel_count_ Channel数の格納先
+ *
+ * @pre bmp_pixel_layout_は有効なLayoutであること。
+ * @pre pixels_はLayoutに対応するPixel Dataを指すこと。
+ * @pre out_pixels_は非NULLであり、*out_pixels_はNULLであること。
+ * @pre out_channel_count_は書き込み可能であること。
+ *
+ * @post 成功時、PaddingのないRGBまたはRGBA Pixel Dataを出力する。
+ * @post 成功時、Pixel Dataの所有権をcallerへ移譲する。
+ * @post 変換元のPixel Dataは変更されない。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval LOADER_SUCCESS Pixel Data変換成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_BAD_OPERATION 出力先の初期状態不正、またはAllocatorの操作条件不成立
+ * @retval LOADER_NO_MEMORY メモリ確保失敗
+ * @retval LOADER_LIMIT_EXCEEDED メモリ確保制限超過
+ * @retval LOADER_OVERFLOW 算術Overflow
+ * @retval LOADER_UNSUPPORTED_FILE 非対応のBit Count
+ * @retval LOADER_DATA_CORRUPTED Allocatorの整合性異常
+ * @retval LOADER_UNDEFINED_ERROR 未定義のエラー
+ */
+static loader_result_t pixel_normalize(const bmp_pixel_layout_t* bmp_pixel_layout_, const uint8_t* pixels_, uint8_t** out_pixels_, uint8_t* out_channel_count_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
-    size_t new_pixel_size = 0;
     uint8_t* new_pixels = NULL;
     uint8_t tmp_channel_count = 0;
 
     // Preconditions.
-    IF_ARG_NULL_GOTO_CLEANUP(pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(bmp_pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(pixels_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_pixels_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_pixels_, ret, LOADER_BAD_OPERATION);
-    IF_ARG_NULL_GOTO_CLEANUP(out_new_size_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_channel_count_, ret, LOADER_INVALID_ARGUMENT);
 
     // Prepare.
-    if(0 < pixel_layout_->height) {
-        ret = padding_remove(pixel_layout_, pixels_, &new_pixels, &new_pixel_size); // 内部でnew_pixelsのメモリが確保されるが、失敗時には解放される
-        if(LOADER_SUCCESS != ret) {
-            ERROR_MESSAGE("bmp_loader_load(%s) - Failed to remove BMP row padding.", loader_result_to_str(ret));
-            goto cleanup;
-        }
+    ret = padding_remove(bmp_pixel_layout_, pixels_, &new_pixels); // 内部でnew_pixelsのメモリが確保されるが、失敗時には解放される
+    if(LOADER_SUCCESS != ret) {
+        ERROR_MESSAGE("bmp_loader_load(%s) - Failed to remove BMP row padding.", loader_result_to_str(ret));
+        goto cleanup;
     }
 
-    ret = pixel_bgr_to_rgb(pixel_layout_, new_pixels, &tmp_channel_count);
+    ret = pixel_bgr_to_rgb(bmp_pixel_layout_, new_pixels, &tmp_channel_count);
     if(LOADER_SUCCESS != ret) {
         ERROR_MESSAGE("bmp_loader_load(%s) - Failed to convert BGR to RGB.", loader_result_to_str(ret));
         goto cleanup;
     }
 
-    if(pixel_layout_->requires_vertical_flip) {
-        ret = pixel_flip(pixel_layout_, new_pixels);
+    if(bmp_pixel_layout_->requires_vertical_flip) {
+        ret = pixel_flip(bmp_pixel_layout_, new_pixels);
         if(LOADER_SUCCESS != ret) {
             ERROR_MESSAGE("bmp_loader_load(%s) - Failed to flip BMP pixel data vertically.", loader_result_to_str(ret));
             goto cleanup;
@@ -493,7 +600,6 @@ static loader_result_t pixel_normalize(const pixel_layout_t* pixel_layout_, cons
 
     // Output.
     *out_pixels_ = new_pixels;
-    *out_new_size_ = new_pixel_size;
     *out_channel_count_ = tmp_channel_count;
     new_pixels = NULL;
 
@@ -508,7 +614,25 @@ cleanup:
     return ret;
 }
 
-static loader_result_t pixel_bgr_to_rgb(const pixel_layout_t* pixel_layout_, uint8_t* pixels_, uint8_t* out_channel_count_) {
+/**
+ * @brief Pixel DataのChannel OrderをBGR(A)からRGB(A)へ変換する。
+ *
+ * @param[in] bmp_pixel_layout_ BMP Pixel Layout
+ * @param[in,out] pixels_ 変換対象のPixel Data
+ * @param[out] out_channel_count_ Channel数の格納先
+ *
+ * @pre bmp_pixel_layout_は有効なLayoutであること。
+ * @pre pixels_はPadding除去済みの書き込み可能なPixel Dataを指すこと。
+ * @pre out_channel_count_は書き込み可能であること。
+ *
+ * @post 成功時、Red ChannelとBlue Channelが入れ替わる。
+ * @post 成功時、Channel数として3または4を出力する。
+ *
+ * @retval LOADER_SUCCESS Channel Order変換成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_UNSUPPORTED_FILE 非対応のBit Count
+ */
+static loader_result_t pixel_bgr_to_rgb(const bmp_pixel_layout_t* bmp_pixel_layout_, uint8_t* pixels_, uint8_t* out_channel_count_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     size_t ii = 0;
@@ -516,20 +640,20 @@ static loader_result_t pixel_bgr_to_rgb(const pixel_layout_t* pixel_layout_, uin
     int32_t bit_count = 0;
 
     // Preconditions.
-    IF_ARG_NULL_GOTO_CLEANUP(pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(bmp_pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(pixels_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_channel_count_, ret, LOADER_INVALID_ARGUMENT);
-    if(24 != pixel_layout_->bit_count && 32 != pixel_layout_->bit_count) {
+    if(24 != bmp_pixel_layout_->bit_count && 32 != bmp_pixel_layout_->bit_count) {
         ret = LOADER_UNSUPPORTED_FILE;
         ERROR_MESSAGE("pixel_bgr_to_rgb(%s) - Provided pixel_layout_->bit_count is not valid.", loader_result_to_str(ret));
         goto cleanup;
     }
-    bit_count = pixel_layout_->bit_count;
+    bit_count = bmp_pixel_layout_->bit_count;
     channel_count = bit_count / 8;
 
     // Commit.
-    for(int32_t i = 0; i != pixel_layout_->height; ++i) {
-        for(int32_t j = 0; j != pixel_layout_->width; ++j) {
+    for(int32_t i = 0; i != bmp_pixel_layout_->height; ++i) {
+        for(int32_t j = 0; j != bmp_pixel_layout_->width; ++j) {
             const uint8_t tmp = pixels_[ii];
             pixels_[ii] = pixels_[ii + 2];
             pixels_[ii + 2] = tmp;
@@ -544,30 +668,44 @@ cleanup:
     return ret;
 }
 
-static loader_result_t pixel_flip(const pixel_layout_t* pixel_layout_, uint8_t* pixels_) {
+/**
+ * @brief Pixel Dataを垂直方向に反転する。
+ *
+ * @param[in] bmp_pixel_layout_ BMP Pixel Layout
+ * @param[in,out] pixels_ 反転対象のPixel Data
+ *
+ * @pre bmp_pixel_layout_は有効なLayoutであること。
+ * @pre pixels_はPadding除去済みの書き込み可能なPixel Dataを指すこと。
+ *
+ * @post 成功時、Pixel Dataの行順序が反転する。
+ *
+ * @retval LOADER_SUCCESS 反転成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ */
+static loader_result_t pixel_flip(const bmp_pixel_layout_t* bmp_pixel_layout_, uint8_t* pixels_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     // Preconditions.
-    IF_ARG_NULL_GOTO_CLEANUP(pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(bmp_pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(pixels_, ret, LOADER_INVALID_ARGUMENT);
 
     // Commit.
-    if(1 == pixel_layout_->height) {
+    if(1 == bmp_pixel_layout_->height) {
         // flip不要なので何もしない
-    } else if(2 == pixel_layout_->height) {
-        for(size_t i = 0; i != pixel_layout_->raw_data_size; ++i) {
+    } else if(2 == bmp_pixel_layout_->height) {
+        for(size_t i = 0; i != bmp_pixel_layout_->raw_data_size; ++i) {
             uint8_t tmp = pixels_[i];
-            pixels_[i] = pixels_[pixel_layout_->raw_data_size + i];
-            pixels_[pixel_layout_->raw_data_size + i] = tmp;
+            pixels_[i] = pixels_[bmp_pixel_layout_->raw_data_size + i];
+            pixels_[bmp_pixel_layout_->raw_data_size + i] = tmp;
         }
     } else {
-        size_t back = (size_t)(pixel_layout_->height) - 1;
-        const size_t to = (size_t)(pixel_layout_->height) / 2;
+        size_t back = (size_t)(bmp_pixel_layout_->height) - 1;
+        const size_t to = (size_t)(bmp_pixel_layout_->height) / 2;
         for(size_t i = 0; i != to; ++i) {
-            for(size_t j = 0; j != pixel_layout_->raw_data_size; ++j) {
-                uint8_t tmp = pixels_[i * pixel_layout_->raw_data_size + j];
-                pixels_[i * pixel_layout_->raw_data_size + j] = pixels_[back * pixel_layout_->raw_data_size + j];
-                pixels_[back * pixel_layout_->raw_data_size + j] = tmp;
+            for(size_t j = 0; j != bmp_pixel_layout_->raw_data_size; ++j) {
+                uint8_t tmp = pixels_[i * bmp_pixel_layout_->raw_data_size + j];
+                pixels_[i * bmp_pixel_layout_->raw_data_size + j] = pixels_[back * bmp_pixel_layout_->raw_data_size + j];
+                pixels_[back * bmp_pixel_layout_->raw_data_size + j] = tmp;
             }
             back = back - 1;
         }
@@ -579,7 +717,31 @@ cleanup:
     return ret;
 }
 
-static loader_result_t padding_remove(const pixel_layout_t* pixel_layout_, const uint8_t* src_pixels_, uint8_t** out_pixels_, size_t* out_new_size_) {
+/**
+ * @brief BMP Pixel DataからRow Paddingを除去したPixel Dataを生成する。
+ *
+ * @param[in] bmp_pixel_layout_ BMP Pixel Layout
+ * @param[in] src_pixels_ Paddingを含むPixel Data
+ * @param[out] out_pixels_ Padding除去後のPixel Dataの格納先
+ *
+ * @pre bmp_pixel_layout_は有効なLayoutであること。
+ * @pre src_pixels_はLayoutに対応するPixel Dataを指すこと。
+ * @pre out_pixels_は非NULLであり、*out_pixels_はNULLであること。
+ *
+ * @post 成功時、Pixel Dataの所有権をcallerへ移譲する。
+ * @post 変換元のPixel Dataは変更されない。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval LOADER_SUCCESS Padding除去成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_BAD_OPERATION 出力先の初期状態不正、またはAllocatorの操作条件不成立
+ * @retval LOADER_NO_MEMORY メモリ確保失敗
+ * @retval LOADER_LIMIT_EXCEEDED メモリ確保制限超過
+ * @retval LOADER_OVERFLOW 算術Overflow
+ * @retval LOADER_DATA_CORRUPTED Allocatorの整合性異常
+ * @retval LOADER_UNDEFINED_ERROR 未定義のエラー
+ */
+static loader_result_t padding_remove(const bmp_pixel_layout_t* bmp_pixel_layout_, const uint8_t* src_pixels_, uint8_t** out_pixels_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
@@ -591,15 +753,14 @@ static loader_result_t padding_remove(const pixel_layout_t* pixel_layout_, const
     size_t height = 0;
 
     // Preconditions.
-    IF_ARG_NULL_GOTO_CLEANUP(pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(bmp_pixel_layout_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(src_pixels_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_pixels_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_pixels_, ret, LOADER_BAD_OPERATION);
-    IF_ARG_NULL_GOTO_CLEANUP(out_new_size_, ret, LOADER_INVALID_ARGUMENT);
 
     // Prepare.
-    height = (size_t)pixel_layout_->height;
-    new_pixel_size = pixel_layout_->raw_data_size * height;    // 既にpixel_layout_の初期化でstride x heightの計算に成功しているため、オーバーフローチェックは不要(stride >= raw_data_size)
+    height = (size_t)bmp_pixel_layout_->height;
+    new_pixel_size = bmp_pixel_layout_->raw_data_size * height;    // 既にpixel_layout_の初期化でstride x heightの計算に成功しているため、オーバーフローチェックは不要(stride >= raw_data_size)
     ret_general_allocator = general_allocator_allocate(new_pixel_size, GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE, (void**)&new_pixels);
     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
         ret = loader_result_convert_general_allocator(ret_general_allocator);
@@ -607,14 +768,13 @@ static loader_result_t padding_remove(const pixel_layout_t* pixel_layout_, const
         goto cleanup;
     }
     for(size_t i = 0; i != height; ++i) {
-        src_addr = (uintptr_t)(src_pixels_) + (i * pixel_layout_->stride);
-        dst_addr = (uintptr_t)(new_pixels) + (i * pixel_layout_->raw_data_size);
-        memcpy((void*)dst_addr, (void*)src_addr, pixel_layout_->raw_data_size);
+        src_addr = (uintptr_t)(src_pixels_) + (i * bmp_pixel_layout_->stride);
+        dst_addr = (uintptr_t)(new_pixels) + (i * bmp_pixel_layout_->raw_data_size);
+        memcpy((void*)dst_addr, (void*)src_addr, bmp_pixel_layout_->raw_data_size);
     }
 
     // Output.
     *out_pixels_ = new_pixels;
-    *out_new_size_ = new_pixel_size;
     new_pixels = NULL;
 
     ret = LOADER_SUCCESS;
@@ -632,7 +792,25 @@ cleanup:
 // ============================================================
 // Utilities
 // ============================================================
-static loader_result_t pixel_layout_initialize_from_header(const file_header_t* file_header_, const info_header_t* info_header_, pixel_layout_t* out_layout_) {
+/**
+ * @brief BMP HeaderからPixel DataのLayoutを算出する。
+ *
+ * @param[in] file_header_ File Header
+ * @param[in] info_header_ Information Header
+ * @param[out] out_bmp_layout_ BMP Pixel Layoutの格納先
+ *
+ * @pre 両Headerはheader_is_valid()による検証に成功していること。
+ * @pre out_bmp_layout_は書き込み可能であること。
+ *
+ * @post 成功時、有効なBMP Pixel Layoutを出力する。
+ * @post 失敗時、出力先は変更されない。
+ *
+ * @retval LOADER_SUCCESS Layout算出成功
+ * @retval LOADER_INVALID_ARGUMENT 引数不正
+ * @retval LOADER_OVERFLOW 算術Overflow
+ * @retval LOADER_UNSUPPORTED_FILE Pixel Dataのサイズ不整合
+ */
+static loader_result_t pixel_layout_initialize_from_header(const file_header_t* file_header_, const info_header_t* info_header_, bmp_pixel_layout_t* out_bmp_layout_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     size_t width = 0;
@@ -647,7 +825,7 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(file_header_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(info_header_, ret, LOADER_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_layout_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_bmp_layout_, ret, LOADER_INVALID_ARGUMENT);
 
     // Prepare.
     width = (size_t)(info_header_->bi_width);
@@ -681,15 +859,15 @@ static loader_result_t pixel_layout_initialize_from_header(const file_header_t* 
     }
 
     // Output.
-    out_layout_->bit_count = info_header_->bi_bit_count;
-    out_layout_->file_size = file_header_->bf_size;
-    out_layout_->height = (int32_t)height;
-    out_layout_->raw_data_size = raw_data_size;
-    out_layout_->pixel_offset = file_header_->bf_off_bits;
-    out_layout_->pixel_size = pixel_buffer_size;
-    out_layout_->requires_vertical_flip = flip_require;
-    out_layout_->stride = stride;
-    out_layout_->width = (int32_t)width;
+    out_bmp_layout_->bit_count = info_header_->bi_bit_count;
+    out_bmp_layout_->file_size = file_header_->bf_size;
+    out_bmp_layout_->height = (int32_t)height;
+    out_bmp_layout_->raw_data_size = raw_data_size;
+    out_bmp_layout_->pixel_offset = file_header_->bf_off_bits;
+    out_bmp_layout_->pixel_size = pixel_buffer_size;
+    out_bmp_layout_->requires_vertical_flip = flip_require;
+    out_bmp_layout_->stride = stride;
+    out_bmp_layout_->width = (int32_t)width;
 
     ret = LOADER_SUCCESS;
 
@@ -698,12 +876,12 @@ cleanup:
 }
 
 /**
- * @brief FILEHEADER情報をコピーする
+ * @brief File Headerをコピーする。
  *
- * @note src_ == NULL or dst_ == NULLの場合は何もしない
+ * @param[in] src_ コピー元のFile Header
+ * @param[out] dst_ コピー先のFile Header
  *
- * @param[in] src_ コピー元ヘッダ
- * @param[out] dst_ コピー先ヘッダ
+ * @pre src_とdst_はアクセス可能なHeaderを指すこと。
  */
 static void file_header_copy(const file_header_t* src_, file_header_t* dst_) {
     if(NULL == src_ || NULL == dst_) {
@@ -717,12 +895,12 @@ static void file_header_copy(const file_header_t* src_, file_header_t* dst_) {
 }
 
 /**
- * @brief INFOHEADER情報をコピーする
+ * @brief Information Headerをコピーする。
  *
- * @note src_ == NULL or dst_ == NULLの場合は何もしない
+ * @param[in] src_ コピー元のInformation Header
+ * @param[out] dst_ コピー先のInformation Header
  *
- * @param[in] src_ コピー元ヘッダ
- * @param[out] dst_ コピー先ヘッダ
+ * @pre src_とdst_はアクセス可能なHeaderを指すこと。
  */
 static void info_header_copy(const info_header_t* src_, info_header_t* dst_) {
     if(NULL == src_ || NULL == dst_) {
@@ -744,6 +922,13 @@ static void info_header_copy(const info_header_t* src_, info_header_t* dst_) {
 // ============================================================
 // Validators
 // ============================================================
+/**
+ * @brief BMP Headerの検証結果を文字列へ変換する。
+ *
+ * @param[in] reason_ Headerの検証結果
+ *
+ * @return 検証結果に対応する静的文字列
+ */
 static const char* invalid_reason_to_str(bmp_invalid_reason_t reason_) {
     switch(reason_) {
     case BMP_FILE_VALID:
@@ -775,6 +960,14 @@ static const char* invalid_reason_to_str(bmp_invalid_reason_t reason_) {
     }
 }
 
+/**
+ * @brief BMP HeaderがLoaderのHeader受入条件を満たすか検証する。
+ *
+ * @param[in] file_header_ 検証対象のFile Header
+ * @param[in] info_header_ 検証対象のInformation Header
+ *
+ * @return Headerの検証結果
+ */
 static bmp_invalid_reason_t header_is_valid(const file_header_t* file_header_, const info_header_t* info_header_) {
     if(NULL == file_header_ || NULL == info_header_) {
         DEBUG_MESSAGE("BMP header validation failed: file_header or info_header is NULL. file_header=%p, info_header=%p", (const void*)file_header_, (const void*)info_header_);
@@ -805,7 +998,7 @@ static bmp_invalid_reason_t header_is_valid(const file_header_t* file_header_, c
     } else if(0 != info_header_->bi_compression) {
         DEBUG_MESSAGE("is_bmp_supported - Unsupported BMP compression: only BI_RGB(0) is supported. biCompression=%u", info_header_->bi_compression);
         return BMP_FILE_INVALID_COMPRESSION;
-    } else if(0 == info_header_->bi_height) {
+    } else if(0 == info_header_->bi_height || INT32_MIN == info_header_->bi_height) {
         DEBUG_MESSAGE("is_bmp_supported - Unsupported BMP height");
         return BMP_FILE_INVALID_HEIGHT;
     } else if(0 == info_header_->bi_width || info_header_->bi_width < 0) {

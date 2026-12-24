@@ -13,7 +13,7 @@
 
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
 
-#include "engine/systems/renderer/resources/textures/texture_gpu_resource.h"
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
 #include "engine/systems/renderer/resources/fonts/font_gpu_resource.h"
 
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
@@ -22,15 +22,30 @@
 // ============================================================
 // Private Type Definitions
 // ============================================================
+/**
+ * @brief Font Registryの登録Entry。
+ *
+ * @note 空Entryではatlas_assetとtexture_resourceがNULLであり、
+ *       reference_countは0である。
+ * @note 登録済みEntryでは両Pointerが非NULLであり、
+ *       reference_countは1以上である。
+ */
 typedef struct registry_entry {
-    const font_atlas_asset_t* atlas_asset;
-    texture_gpu_resource_t* gpu_resource;
-    uint16_t reference_count;
+    const font_atlas_asset_t* atlas_asset;  /**< Borrowed Font Atlas Asset */
+    texture_resource_t* texture_resource;   /**< Owned Texture Resource */
+    uint16_t reference_count;               /**< 利用権の保有数 */
 } registry_entry_t;
 
+/**
+ * @brief Font Resourceの登録状態を管理するRegistry。
+ *
+ * @note max_font_countは1以上UINT16_MAX以下である。
+ * @note entriesはmax_font_count個のEntryを保持する。
+ * @note Registry本体およびEntry配列のメモリはSubsystem Allocatorが管理する。
+ */
 struct font_registry {
-    size_t max_font_count;
-    registry_entry_t* entries;
+    size_t max_font_count;      /**< 最大登録数 */
+    registry_entry_t* entries;  /**< Entry配列 */
 };
 
 // ============================================================
@@ -189,21 +204,21 @@ const font_atlas_asset_t* font_registry_atlas_asset_get(const font_registry_t* r
     return registry_->entries[font_id_].atlas_asset;
 }
 
-const texture_gpu_resource_t* font_registry_gpu_resource_get(const font_registry_t* registry_, uint16_t font_id_) {
+const texture_resource_t* font_registry_texture_resource_get(const font_registry_t* registry_, uint16_t font_id_) {
     if(NULL == registry_) {
-        ERROR_MESSAGE("font_registry_gpu_resource_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("font_registry_texture_resource_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return NULL;
     }
     if(!font_id_is_in_range(registry_, font_id_)) {
-        ERROR_MESSAGE("font_registry_gpu_resource_get(%s) - provided font_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("font_registry_texture_resource_get(%s) - provided font_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return NULL;
     }
     if(!registry_entry_is_registered(&registry_->entries[font_id_])) {
-        ERROR_MESSAGE("font_registry_gpu_resource_get(%s) - provided font_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+        ERROR_MESSAGE("font_registry_texture_resource_get(%s) - provided font_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
         return NULL;
     }
 
-    return registry_->entries[font_id_].gpu_resource;
+    return registry_->entries[font_id_].texture_resource;
 }
 
 resource_registry_result_t font_registry_acquire(font_registry_t* registry_, const font_atlas_asset_t* asset_, uint16_t* out_font_id_) {
@@ -249,7 +264,7 @@ cleanup:
     return ret;
 }
 
-resource_registry_result_t font_registry_register(font_registry_t* registry_, const font_atlas_asset_t* asset_, texture_gpu_resource_t** gpu_resource_, uint16_t* out_font_id_) {
+resource_registry_result_t font_registry_register(font_registry_t* registry_, const font_atlas_asset_t* asset_, texture_resource_t** texture_resource_, uint16_t* out_font_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     size_t tmp_index = 0;
@@ -258,8 +273,8 @@ resource_registry_result_t font_registry_register(font_registry_t* registry_, co
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(asset_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(gpu_resource_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(*gpu_resource_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
+    IF_ARG_NULL_GOTO_CLEANUP(texture_resource_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(*texture_resource_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
     IF_ARG_NULL_GOTO_CLEANUP(out_font_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
     if(!font_registry_is_valid(registry_)) {
@@ -268,9 +283,9 @@ resource_registry_result_t font_registry_register(font_registry_t* registry_, co
         goto cleanup;
     }
 #endif
-    if(!texture_gpu_resource_is_valid(*gpu_resource_)) {
+    if(!texture_resource_is_valid(*texture_resource_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("font_registry_register(%s) - Provided *gpu_resource_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("font_registry_register(%s) - Provided *texture_resource_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(find_by_atlas_asset(registry_, asset_, &tmp_index)) {   // リソースの重複チェック
@@ -296,7 +311,7 @@ resource_registry_result_t font_registry_register(font_registry_t* registry_, co
     // Commit.
     // entry登録, 所有権移動commit
     registry_->entries[tmp_index].atlas_asset = asset_;
-    registry_->entries[tmp_index].gpu_resource = *gpu_resource_;
+    registry_->entries[tmp_index].texture_resource = *texture_resource_;
     registry_->entries[tmp_index].reference_count = 1;
 
     // Postconditions.
@@ -309,7 +324,7 @@ resource_registry_result_t font_registry_register(font_registry_t* registry_, co
 #endif
 
     // Output.
-    *gpu_resource_ = NULL;
+    *texture_resource_ = NULL;
     *out_font_id_ = (uint16_t)tmp_index;
 
     ret = RESOURCE_REGISTRY_SUCCESS;
@@ -375,18 +390,37 @@ bool font_registry_is_valid(const font_registry_t* registry_) {
 // ============================================================
 // Lifecycle
 // ============================================================
+/**
+ * @brief Entryが所有するTexture Resourceを破棄し、Entryを空状態にする。
+ *
+ * @param[in,out] entry_ 初期化解除対象のEntry
+ *
+ * @pre entry_は有効なEntryであること。
+ *
+ * @post entry_は空状態になる。
+ * @post Font Atlas Asset自体は破棄されない。
+ */
 static void registry_entry_deinitialize(registry_entry_t* entry_) {
     if(NULL == entry_) {
         return;
     }
     entry_->atlas_asset = NULL;
-    font_gpu_resource_destroy(&entry_->gpu_resource);
+    font_gpu_resource_destroy(&entry_->texture_resource);
     entry_->reference_count = 0;
 }
 
 // ============================================================
 // State Queries
 // ============================================================
+/**
+ * @brief Font IDがRegistryの管理範囲内にあるか確認する。
+ *
+ * @param[in] registry_ Font Registry
+ * @param[in] font_id_ 確認対象のFont ID
+ *
+ * @retval true 管理範囲内
+ * @retval false 管理範囲外、またはregistry_がNULL
+ */
 static bool font_id_is_in_range(const font_registry_t* registry_, uint16_t font_id_) {
     if(NULL == registry_) {
         return false;
@@ -397,6 +431,14 @@ static bool font_id_is_in_range(const font_registry_t* registry_, uint16_t font_
     return true;
 }
 
+/**
+ * @brief Entryが空状態であるか確認する。
+ *
+ * @param[in] entry_ 確認対象のEntry
+ *
+ * @retval true 空Entry
+ * @retval false 空Entryではない、またはentry_がNULL
+ */
 static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
@@ -404,7 +446,7 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL != entry_->atlas_asset) {
         return false;
     }
-    if(NULL != entry_->gpu_resource) {
+    if(NULL != entry_->texture_resource) {
         return false;
     }
     if(0 != entry_->reference_count) {
@@ -413,6 +455,14 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     return true;
 }
 
+/**
+ * @brief Entryが登録済み状態であるか確認する。
+ *
+ * @param[in] entry_ 確認対象のEntry
+ *
+ * @retval true 登録済みEntry
+ * @retval false 登録済みEntryではない、またはentry_がNULL
+ */
 static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
@@ -420,7 +470,7 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_->atlas_asset) {
         return false;
     }
-    if(NULL == entry_->gpu_resource) {
+    if(NULL == entry_->texture_resource) {
         return false;
     }
     if(0 == entry_->reference_count) {
@@ -432,6 +482,14 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
 // ============================================================
 // Validation
 // ============================================================
+/**
+ * @brief Entryの状態および所有するTexture Resourceの整合性を検証する。
+ *
+ * @param[in] entry_ 検証対象のEntry
+ *
+ * @retval true 有効な空Entry、または有効な登録済みEntry
+ * @retval false EntryまたはTexture Resourceが無効
+ */
 static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(NULL == entry_) {
         return false;
@@ -445,12 +503,29 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     }
 
     // 登録済みentryの検査
-    if(!texture_gpu_resource_is_valid(entry_->gpu_resource)) {
+    if(!texture_resource_is_valid(entry_->texture_resource)) {
         return false;
     }
     return true;
 }
 
+/**
+ * @brief Font Atlas AssetのPointer一致により登録済みEntryを検索する。
+ *
+ * @param[in] registry_ Font Registry
+ * @param[in] asset_ 検索対象のFont Atlas Asset
+ * @param[out] out_index_ Entry Indexの格納先
+ *
+ * @pre registry_は有効なFont Registryであること。
+ * @pre asset_は非NULLであること。
+ * @pre out_index_は書き込み可能であること。
+ *
+ * @post 検索成功時、対応するEntry Indexを出力する。
+ * @post 検索失敗時、出力先は変更されない。
+ *
+ * @retval true 対応するEntryが存在する
+ * @retval false 対応するEntryが存在しない、または引数不正
+ */
 static bool find_by_atlas_asset(const font_registry_t* registry_, const font_atlas_asset_t* asset_, size_t* out_index_) {
     size_t tmp_slot = 0;
     bool found = false;

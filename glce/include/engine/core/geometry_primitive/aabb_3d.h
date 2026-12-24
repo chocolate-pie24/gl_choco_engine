@@ -67,6 +67,8 @@ aabb_3d_result_t aabb_3d_initialize_from_line_vertices(const line_vertex_t* vert
 
 aabb_3d_result_t aabb_3d_initialize_from_point_normal_vertices(const point_normal_vertex_t* vertices_, size_t vertex_count_, aabb_3d_t* out_aabb_);
 
+aabb_3d_result_t aabb_3d_initialize_from_textured_vertices(const textured_vertex_t* vertices_, size_t vertex_count_, aabb_3d_t* out_aabb_);
+
 /**
  * @brief aabb_のmin, maxを全て0で初期化する
  *
@@ -77,7 +79,7 @@ aabb_3d_result_t aabb_3d_initialize_from_point_normal_vertices(const point_norma
  */
 void aabb_3d_reset(aabb_3d_t* aabb_);
 
-aabb_3d_result_t aabb_3d_vertices_get(const aabb_3d_t* aabb_, vec3f_t vertices_[8]);
+aabb_3d_result_t aabb_3d_vertices_get(const aabb_3d_t* aabb_, vec3f_t out_vertices_[8]);
 
 /**
  * @brief aabb_の内部データの整合性を検証する

@@ -364,6 +364,8 @@ renderer_backend_result_t renderer_backend_shader_float_uniform_set(const render
  */
 renderer_backend_result_t renderer_backend_shader_vec4u8_uniform_set(const renderer_backend_context_t* backend_context_, int32_t location_, const uint8_t* data_);
 
+renderer_backend_result_t renderer_backend_shader_i32_uniform_set(const renderer_backend_context_t* backend_context_, int32_t location_, int32_t data_);
+
 /**
  * @brief Shader管理Objectの構造的妥当性を検証する
  *

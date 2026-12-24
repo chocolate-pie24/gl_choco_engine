@@ -72,6 +72,13 @@ typedef struct point_normal_vertex {
     vec4i8_t normal;    /**< [Nx, Ny, Nz] + padding(4byte境界に揃えるため) */
 } point_normal_vertex_t;
 
+typedef struct textured_vertex {
+    vec3f_t position;
+    vec4i8_t normal;    // 第四成分はpadding
+    vec2f_t tex_coord;
+    vec4i8_t tangent;   // 第四成分はhandness(右手系(127) or 左手系(-127))
+} textured_vertex_t;
+
 bool line_vertices_transform(line_vertex_t* vertices_, size_t vertex_count_, const mat4x4f_t* transform_);
 
 bool point_vertices_transform(point_vertex_t* vertices_, size_t vertex_count_, const mat4x4f_t* transform_);
@@ -87,6 +94,8 @@ bool line_vertex_is_valid(const line_vertex_t* vertex_);
 bool point_vertex_is_valid(const point_vertex_t* vertex_);
 
 bool point_normal_vertex_is_valid(const point_normal_vertex_t* vertex_);
+
+bool textured_vertex_is_valid(const textured_vertex_t* vertex_);
 
 #ifdef __cplusplus
 }

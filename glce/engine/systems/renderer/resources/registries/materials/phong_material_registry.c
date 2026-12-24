@@ -325,6 +325,38 @@ cleanup:
     return ret;
 }
 
+resource_registry_result_t phong_material_registry_exists_by_id(const phong_material_registry_t* registry_, uint16_t material_id_, bool* out_exists_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    bool exists = false;
+
+    // Preconditions.
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!phong_material_registry_is_valid(registry_)) {
+        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
+        ERROR_MESSAGE("phong_material_registry_exists_by_id(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+#endif
+
+    if(!phong_material_id_is_in_range(registry_, material_id_)) {
+        exists = false;
+    } else if(registry_entry_is_registered(&registry_->entries[material_id_])) {
+        exists = true;
+    } else {
+        exists = false;
+    }
+
+    *out_exists_ = exists;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 /*
  * API-specific Validation Policy
  *

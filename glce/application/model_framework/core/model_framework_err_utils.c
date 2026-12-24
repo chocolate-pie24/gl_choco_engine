@@ -10,6 +10,8 @@
 #include "engine/containers/choco_string.h"
 #include "engine/containers/ring_queue.h"
 
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
+
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
 #include "application/model_framework/core/model_framework_types.h"
@@ -183,6 +185,37 @@ model_framework_result_t model_framework_result_convert_geometry(geometry_result
     case GEOMETRY_LIMIT_EXCEEDED:
         return MODEL_FRAMEWORK_LIMIT_EXCEEDED;
     case GEOMETRY_UNDEFINED_ERROR:
+        return MODEL_FRAMEWORK_UNDEFINED_ERROR;
+    default:
+        return MODEL_FRAMEWORK_UNDEFINED_ERROR;
+    }
+}
+
+model_framework_result_t model_framework_result_convert_resource_pipeline(resource_pipeline_result_t result_) {
+    switch(result_) {
+    case RESOURCE_PIPELINE_SUCCESS:
+        return MODEL_FRAMEWORK_SUCCESS;
+    case RESOURCE_PIPELINE_NO_MEMORY:
+        return MODEL_FRAMEWORK_NO_MEMORY;
+    case RESOURCE_PIPELINE_RUNTIME_ERROR:
+        return MODEL_FRAMEWORK_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_INVALID_ARGUMENT:
+        return MODEL_FRAMEWORK_INVALID_ARGUMENT;
+    case RESOURCE_PIPELINE_DATA_CORRUPTED:
+        return MODEL_FRAMEWORK_DATA_CORRUPTED;
+    case RESOURCE_PIPELINE_BAD_OPERATION:
+        return MODEL_FRAMEWORK_BAD_OPERATION;
+    case RESOURCE_PIPELINE_OVERFLOW:
+        return MODEL_FRAMEWORK_OVERFLOW;
+    case RESOURCE_PIPELINE_LIMIT_EXCEEDED:
+        return MODEL_FRAMEWORK_LIMIT_EXCEEDED;
+    case RESOURCE_PIPELINE_FILE_OPEN_ERROR:
+        return MODEL_FRAMEWORK_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_FILE_READ_ERROR:
+        return MODEL_FRAMEWORK_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_UNSUPPORTED_FILE:
+        return MODEL_FRAMEWORK_RUNTIME_ERROR;
+    case RESOURCE_PIPELINE_UNDEFINED_ERROR:
         return MODEL_FRAMEWORK_UNDEFINED_ERROR;
     default:
         return MODEL_FRAMEWORK_UNDEFINED_ERROR;

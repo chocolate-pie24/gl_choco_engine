@@ -15,6 +15,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/meshes/core/mesh_types.h"
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
@@ -33,6 +34,8 @@ model_framework_result_t model_framework_result_convert_renderer_frontend(render
 model_framework_result_t model_framework_result_convert_mesh(mesh_result_t result_);
 
 model_framework_result_t model_framework_result_convert_geometry(geometry_result_t result_);
+
+model_framework_result_t model_framework_result_convert_resource_pipeline(resource_pipeline_result_t result_);
 
 #ifdef __cplusplus
 }

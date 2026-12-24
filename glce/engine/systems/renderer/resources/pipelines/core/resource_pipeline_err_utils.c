@@ -6,6 +6,14 @@
 #include "engine/base/choco_macros.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
+#include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
+
+#include "engine/core/geometry_primitive/aabb_3d.h"
+
+#include "engine/containers/choco_string.h"
+
+#include "engine/io_utils/fs_stream.h"
+#include "engine/io_utils/fs_path.h"
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
@@ -332,6 +340,67 @@ resource_pipeline_result_t resource_pipeline_result_convert_font(font_result_t r
     case FONT_LIMIT_EXCEEDED:
         return RESOURCE_PIPELINE_LIMIT_EXCEEDED;
     case FONT_UNDEFINED_ERROR:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    default:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    }
+}
+
+resource_pipeline_result_t resource_pipeline_result_convert_aabb_3d(aabb_3d_result_t result_) {
+    switch(result_) {
+    case AABB_3D_SUCCESS:
+        return RESOURCE_PIPELINE_SUCCESS;
+    case AABB_3D_INVALID_ARGUMENT:
+        return RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    case AABB_3D_UNDEFINED_ERROR:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    default:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    }
+}
+
+resource_pipeline_result_t resource_pipeline_result_convert_subsystem_allocator(subsystem_allocator_result_t result_) {
+    switch(result_) {
+    case SUBSYSTEM_ALLOCATOR_SUCCESS:
+        return RESOURCE_PIPELINE_SUCCESS;
+    case SUBSYSTEM_ALLOCATOR_BAD_OPERATION:
+        return RESOURCE_PIPELINE_BAD_OPERATION;
+    case SUBSYSTEM_ALLOCATOR_DATA_CORRUPTED:
+        return RESOURCE_PIPELINE_DATA_CORRUPTED;
+    case SUBSYSTEM_ALLOCATOR_NO_MEMORY:
+        return RESOURCE_PIPELINE_NO_MEMORY;
+    case SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT:
+        return RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    case SUBSYSTEM_ALLOCATOR_OVERFLOW:
+        return RESOURCE_PIPELINE_OVERFLOW;
+    case SUBSYSTEM_ALLOCATOR_LIMIT_EXCEEDED:
+        return RESOURCE_PIPELINE_LIMIT_EXCEEDED;
+    case SUBSYSTEM_ALLOCATOR_UNDEFINED_ERROR:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    default:
+        return RESOURCE_PIPELINE_UNDEFINED_ERROR;
+    }
+}
+
+resource_pipeline_result_t resource_pipeline_result_convert_fs_path(fs_path_result_t result_) {
+    switch(result_) {
+    case FS_PATH_SUCCESS:
+        return RESOURCE_PIPELINE_SUCCESS;
+    case FS_PATH_INVALID_ARGUMENT:
+        return RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    case FS_PATH_BAD_OPERATION:
+        return RESOURCE_PIPELINE_BAD_OPERATION;
+    case FS_PATH_DATA_CORRUPTED:
+        return RESOURCE_PIPELINE_DATA_CORRUPTED;
+    case FS_PATH_NO_MEMORY:
+        return RESOURCE_PIPELINE_NO_MEMORY;
+    case FS_PATH_LIMIT_EXCEEDED:
+        return RESOURCE_PIPELINE_LIMIT_EXCEEDED;
+    case FS_PATH_OVERFLOW:
+        return RESOURCE_PIPELINE_OVERFLOW;
+    case FS_PATH_RUNTIME_ERROR:
+        return RESOURCE_PIPELINE_RUNTIME_ERROR;
+    case FS_PATH_UNDEFINED_ERROR:
         return RESOURCE_PIPELINE_UNDEFINED_ERROR;
     default:
         return RESOURCE_PIPELINE_UNDEFINED_ERROR;

@@ -210,6 +210,15 @@ bool linear_range_allocator_is_valid(const linear_range_allocator_t* allocator_)
     return true;
 }
 
+void linear_range_allocator_status_get(const linear_range_allocator_t* allocator_, linear_range_allocator_status_t* out_status_) {
+    if(NULL == allocator_ || NULL == out_status_) {
+        return;
+    }
+    out_status_->memory_pool_size = allocator_->capacity;
+    out_status_->used_size = allocator_->head_offset;
+    out_status_->free_size = allocator_->capacity - allocator_->head_offset;
+}
+
 static const char* result_to_str(linear_range_allocator_result_t result_) {
     switch(result_) {
     case LINEAR_RANGE_ALLOCATOR_SUCCESS:

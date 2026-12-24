@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdio.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -10,12 +11,13 @@
 #include "engine/memory/cpu_allocators/subsystem_allocator/subsystem_allocator.h"
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
+#include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
+#include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
 
 #include "application/core/application_types.h"
 #include "application/core/application_err_utils.h"
 #include "application/event/application_frame_state.h"
 
-static application_result_t memory_status_report(const subsystem_allocator_t* subsystem_allocator_);
 static application_result_t general_allocator_report(void);
 static application_result_t subsystem_allocator_report(const subsystem_allocator_t* subsystem_allocator_);
 
@@ -54,22 +56,25 @@ cleanup:
     return ret;
 }
 
-application_result_t application_diagnostics_status_report(const subsystem_allocator_t* subsystem_allocator_) {
+application_result_t application_diagnostics_runtime_status_report(const subsystem_allocator_t* subsystem_allocator_, renderer_frontend_t* renderer_frontend_) {
     application_result_t ret = APPLICATION_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(subsystem_allocator_, ret, APPLICATION_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, APPLICATION_INVALID_ARGUMENT);
 
-    INFO_MESSAGE("============================================================");
-    INFO_MESSAGE(" GLCE Runtime Status");
-    INFO_MESSAGE("============================================================");
+    fprintf(stdout, "============================================================\n");
+    fprintf(stdout, " GLCE Runtime Status\n");
+    fprintf(stdout, "============================================================\n");
 
-    ret = memory_status_report(subsystem_allocator_);
+    ret = application_diagnostics_cpu_memory_status_report(subsystem_allocator_);
     if(APPLICATION_SUCCESS != ret) {
-        ERROR_MESSAGE("application_diagnostics_status_report(%s) - memory_status_report failed.", application_result_to_str(ret));
+        ERROR_MESSAGE("application_diagnostics_runtime_status_report(%s) - application_diagnostics_cpu_memory_status_report failed.", application_result_to_str(ret));
         goto cleanup;
     }
 
-    INFO_MESSAGE("============================================================");
+    renderer_frontend_gpu_buffer_status_print(renderer_frontend_);
+
+    fprintf(stdout, "============================================================\n");
 
     ret = APPLICATION_SUCCESS;
 
@@ -77,24 +82,24 @@ cleanup:
     return ret;
 }
 
-static application_result_t memory_status_report(const subsystem_allocator_t* subsystem_allocator_) {
+application_result_t application_diagnostics_cpu_memory_status_report(const subsystem_allocator_t* subsystem_allocator_) {
     application_result_t ret = APPLICATION_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(subsystem_allocator_, ret, APPLICATION_INVALID_ARGUMENT);
 
-    INFO_MESSAGE("");
-    INFO_MESSAGE("[Memory]");
-    INFO_MESSAGE("");
+    fprintf(stdout, "\n");
+    fprintf(stdout, "[Memory]\n");
+    fprintf(stdout, "\n");
 
     ret = general_allocator_report();
     if(APPLICATION_SUCCESS != ret) {
-        ERROR_MESSAGE("memory_status_report(%s) - general_allocator_report failed.", application_result_to_str(ret));
+        ERROR_MESSAGE("application_diagnostics_cpu_memory_status_report(%s) - general_allocator_report failed.", application_result_to_str(ret));
         goto cleanup;
     }
 
     ret = subsystem_allocator_report(subsystem_allocator_);
     if(APPLICATION_SUCCESS != ret) {
-        ERROR_MESSAGE("memory_status_report(%s) - subsystem_allocator_report failed.", application_result_to_str(ret));
+        ERROR_MESSAGE("application_diagnostics_cpu_memory_status_report(%s) - subsystem_allocator_report failed.", application_result_to_str(ret));
         goto cleanup;
     }
 
@@ -136,23 +141,23 @@ static application_result_t general_allocator_report(void) {
         usage_percent = ((double)status.allocated_block_size / (double)status.memory_pool_size) * 100.0;
     }
 
-    INFO_MESSAGE("  General Allocator");
-    INFO_MESSAGE("    Pool");
-    INFO_MESSAGE("      Size                    : %10.2f MiB", pool_size_mib);
-    INFO_MESSAGE("      Used block size         : %10.2f MiB", allocated_block_size_mib);
-    INFO_MESSAGE("      Free block size         : %10.2f MiB", free_block_size_mib);
-    INFO_MESSAGE("      Usage                   : %10.2f %%", usage_percent);
+    fprintf(stdout, "  General Allocator\n");
+    fprintf(stdout, "    Pool\n");
+    fprintf(stdout, "      Size                    : %10.2f MiB\n", pool_size_mib);
+    fprintf(stdout, "      Used block size         : %10.2f MiB\n", allocated_block_size_mib);
+    fprintf(stdout, "      Free block size         : %10.2f MiB\n", free_block_size_mib);
+    fprintf(stdout, "      Usage                   : %10.2f %%\n", usage_percent);
 
-    INFO_MESSAGE("");
-    INFO_MESSAGE("    Allocation");
-    INFO_MESSAGE("      Payload allocated       : %10.2f MiB", total_allocated_mib);
-    INFO_MESSAGE("      Allocated blocks        : %10zu", status.allocated_block_count);
-    INFO_MESSAGE("      Free blocks             : %10zu", status.free_block_count);
-    INFO_MESSAGE("      Largest free block      : %10.2f MiB", largest_free_block_size_mib);
-    INFO_MESSAGE("      Max allocatable size     : %10.2f MiB", max_allocatable_size_mib);
+    fprintf(stdout, "\n");
+    fprintf(stdout, "    Allocation\n");
+    fprintf(stdout, "      Payload allocated       : %10.2f MiB\n", total_allocated_mib);
+    fprintf(stdout, "      Allocated blocks        : %10zu\n", status.allocated_block_count);
+    fprintf(stdout, "      Free blocks             : %10zu\n", status.free_block_count);
+    fprintf(stdout, "      Largest free block      : %10.2f MiB\n", largest_free_block_size_mib);
+    fprintf(stdout, "      Max allocatable size     : %10.2f MiB\n", max_allocatable_size_mib);
 
-    INFO_MESSAGE("");
-    INFO_MESSAGE("    Memory Tags");
+    fprintf(stdout, "\n");
+    fprintf(stdout, "    Memory Tags\n");
 
     for(size_t i = 0; i != GENERAL_ALLOCATOR_MEMORY_TAG_MAX; ++i) {
         const general_allocator_memory_tag_t memory_tag = (general_allocator_memory_tag_t)i;
@@ -160,15 +165,15 @@ static application_result_t general_allocator_report(void) {
         const char* tag_name = general_allocator_memory_tag_to_str(memory_tag);
 
         if(allocated_bytes >= MIB) {
-            INFO_MESSAGE("      %-16s : %12.2f MiB", tag_name, (double)allocated_bytes / MIB);
+            fprintf(stdout, "      %-16s : %12.2f MiB\n", tag_name, (double)allocated_bytes / MIB);
         } else if(allocated_bytes >= KIB) {
-            INFO_MESSAGE("      %-16s : %12.2f KiB", tag_name, (double)allocated_bytes / KIB);
+            fprintf(stdout, "      %-16s : %12.2f KiB\n", tag_name, (double)allocated_bytes / KIB);
         } else {
-            INFO_MESSAGE("      %-16s : %12zu B", tag_name, allocated_bytes);
+            fprintf(stdout, "      %-16s : %12zu B\n", tag_name, allocated_bytes);
         }
     }
 
-    INFO_MESSAGE("");
+    fprintf(stdout, "\n");
 
     ret = APPLICATION_SUCCESS;
 
@@ -206,27 +211,27 @@ static application_result_t subsystem_allocator_report(const subsystem_allocator
         usage_percent = ((double)status.used_size / (double)status.memory_pool_size) * 100.0;
     }
 
-    INFO_MESSAGE("  Subsystem Allocator");
-    INFO_MESSAGE("    Pool");
-    INFO_MESSAGE("      Size                    : %10.2f KiB", pool_size_kib);
-    INFO_MESSAGE("      Used                    : %10.2f KiB", used_size_kib);
-    INFO_MESSAGE("      Free                    : %10.2f KiB", free_size_kib);
-    INFO_MESSAGE("      Usage                   : %10.2f %%", usage_percent);
+    fprintf(stdout, "  Subsystem Allocator\n");
+    fprintf(stdout, "    Pool\n");
+    fprintf(stdout, "      Size                    : %10.2f KiB\n", pool_size_kib);
+    fprintf(stdout, "      Used                    : %10.2f KiB\n", used_size_kib);
+    fprintf(stdout, "      Free                    : %10.2f KiB\n", free_size_kib);
+    fprintf(stdout, "      Usage                   : %10.2f %%\n", usage_percent);
 
-    INFO_MESSAGE("");
-    INFO_MESSAGE("    Allocation");
-    INFO_MESSAGE("      Payload allocated       : %10.2f KiB", total_allocated_kib);
+    fprintf(stdout, "\n");
+    fprintf(stdout, "    Allocation\n");
+    fprintf(stdout, "      Payload allocated       : %10.2f KiB\n", total_allocated_kib);
 
-    INFO_MESSAGE("");
-    INFO_MESSAGE("    Memory Tags");
+    fprintf(stdout, "\n");
+    fprintf(stdout, "    Memory Tags\n");
 
     for(size_t i = 0; i != SUBSYSTEM_ALLOCATOR_MEMORY_TAG_MAX; ++i) {
         const subsystem_allocator_memory_tag_t memory_tag = (subsystem_allocator_memory_tag_t)i;
         const double allocated_kib = (double)status.memory_tag_allocated[i] / 1024.0;
-        INFO_MESSAGE("      %-23s : %10.2f KiB", subsystem_allocator_memory_tag_to_str(memory_tag), allocated_kib);
+        fprintf(stdout, "      %-23s : %10.2f KiB\n", subsystem_allocator_memory_tag_to_str(memory_tag), allocated_kib);
     }
 
-    INFO_MESSAGE("");
+    fprintf(stdout, "\n");
 
     ret = APPLICATION_SUCCESS;
 

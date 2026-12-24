@@ -13,7 +13,9 @@
 
 AIによる提案・生成内容は、それ自体を採用済み方針とはみなさない。GLCEの目的、制約、既存実装、設計判断との整合を確認して採用する。
 
-最終更新: 2026-11-29
+2026-12-15: 旧Project管理文書 `glce_validation_review_procedure.txt` を廃止し、固有のレビュー手順をSection 9へ統合した。Validationの規則とレビュー手順の正本を本書に一本化する。既存Policyの実行規則・検証責務はこの統合によって変更しない。
+
+最終更新: 2026-12-15
 
 ---
 
@@ -438,4 +440,60 @@ Recoverable failure時のrollback / cleanupの構成、private unchecked helper�
 - Subsystem stateとapplication stateの関係。
 - 独立した`INVARIANTS`相当build optionの要否。
 
-個別moduleのvalidator実装状況、適用順序、保留事項は`glce_near_term_todo.md`を正本とする。
+個別moduleのvalidator実装状況、適用順序、保留事項は`glce_todo.md`および該当するWork Planを正本とする。
+
+
+---
+
+## 9. Validation Review Procedure
+
+本節はSection 2〜7の既存Policyを実装・レビューへ適用する手順を定める。独立したValidation規則ではない。レビューは最新版の本書と最新Source、公開APIのContractを参照し、Module全体の構造、個々の関数、Validator自体、Module全体の横断確認の順に進める。
+
+### 9.1 Moduleのデータ構造とValidation Architecture
+
+- Moduleが管理するObject、Field、配列、Entry、Owned Child、Borrowed Pointer、Object間Relationを特定する。意味のあるデータのまとまりごとにInvariant、Stable State、Ownership / Lifecycle Contractおよび既存ValidatorのScopeを整理する。
+- 検証責務の所在、既存Validatorで成立させる条件、下位Moduleへの委譲、既に保証されたContractを区別する。Validatorの欠落と責務の重複を確認する。Validator数を増やすこと自体を目的としない。
+
+### 9.2 Public / Private Functionごとのレビュー
+
+次のA〜Eを関数ごとに確認する。Validator呼び出しの有無を起点とせず、実際のData Access / Mutationと既存の保証を先に特定する。
+
+**A. Access / Mutation Analysis**
+
+- 読み取るField / Element / RelationとAccess方法（dereference、traversal、indexing、文字列走査、下位APIへの受け渡し等）、更新するField、Ownership Transfer、Lifecycle Transitionを特定する。
+- PointerやValueを単純に取得・転送・格納することとSemantic Consumptionを区別する（Section 3.1）。
+
+**B. Preconditions / Validation Scope**
+
+- Operationに必要なContractごとに、そのSemantic Ownerと条件の成立根拠（直接Check、Validator、委譲先のContract、Trusted / Hard Precondition等）を確認する。
+- 正常終了したProducer / Constructorの保証が維持されている間、後続のGetterや内部処理で成立済みの条件を再認証することを機械的に要求しない。Contractが成立しているだけで不十分な別のOperation固有条件や通常のRecoverable Failureとは区別する（Section 3.2 / 3.3 / 3.7 / 6.1）。
+- 検査可能であることのみを理由として追加Validationを要求しない。逆に必要なChecked Preconditionや正常なOperation Failureの処理が欠けていないか確認する。必要な検査を特定した上で、Section 6に従ってBUILD_MODE、既存のENABLE_VALID_DEEP設定等による自動実行の制御を判断する。検査を行わない選択も既存Contractで成立する場合には明示する。
+
+**C. Preflight / Failure Handling**
+
+- 通常発生し得るRecoverable Failure、Commit前の検出、下位APIの成功・失敗Contract、失敗時のOutput、確保済みResourceおよび一時領域の扱いを確認する。
+- Commit後も失敗し得る場合はRollback可能性とStable Stateを確認する。回復可能な失敗とDATA_CORRUPTED検出後のFail-stopを区別する（Section 5 / 7）。
+
+**D. Mutation Scope / Stable Boundary**
+
+- 実際に変更するMemoryと、その変更が影響するInvariantの範囲を区別する。
+- 単一Field、Entry、複数Entry間Relation、親Object全体のどのStable Stateを成立させるOperationかを確認し、Lifecycle / Ownership Transitionを含む場合はCommit完了時点を特定する。
+
+**E. Postcondition / Result Validation**
+
+- Dで特定したStable Boundaryに対しSection 5.3 / 5.4 / 6を適用する。Result Candidateの検証とCommit後のState検証を区別する。
+- Canonical、浅い検査、Operation固有の直接Check、既存Contractに基づく検査省略のうち、どの方式がPolicyと実際のOperationに対応するかを確認する。すべてのMutatorやConstructorに同一のDepthを機械的に要求しない。
+
+### 9.3 Validator自体のレビュー
+
+- Canonical Validatorが対象型のInvariant、Ownership Closureおよび実際に保証するRelationを表現しているか確認する。型が保証しない条件を診断目的だけで新たなInvariantとしない。
+- Section 4.3〜4.5に従い、Module自身が確保するRoot Objectとraw owned storageのAllocation Validity、独立Child ObjectへのValidator委譲、Caller-provided / Borrowed storageを区別する。独立ChildのAllocation方式を親が仮定してAllocator queryを直接実行することを要求しない。親の存在条件・所有Relationの検査は引き続き親の責務とする。
+- Dereferenceや配列・Linkageの走査前の安全性、有限実行、論理Sizeと利用可能なAllocation Rangeの関係、Allocatorが提供できる情報の限界を確認する。Child Validatorの実装が委譲された責務をまだ満たさない場合はそのChild側の問題として扱い、親の責務に組み込むことを自動的に要求しない。
+
+### 9.4 Module全体の横断確認とレビュー結果
+
+- 各APIについてPrecondition / Preflight / Result / Postcondition / Explicit Validationの区分、実行条件とBuild Modeを整理する。
+- 同種Operation間でValidation ResponsibilityとFailure Classificationが食い違っていないか、過剰な重複検査と必要な検査の欠落がないかを両方向から確認する。
+- 明示Validatorの実行経路や診断範囲が限られる場合も、それだけで追加のAutomatic Validationを必須とみなさない。
+- レビュー結果は、既存Contract / Policyへの具体的な違反や実装不具合と、追加Diagnostic Coverageを得るための選択肢や設計候補を区別して提示する。後者を採用前から不備・修正必須と断定しない。必要なValidationの実施は維持し、自動実行条件は既存Policyに従う。
+- 検証済みの範囲と未確認のBuild / Runtime / Failure Pathを区別する。設計判断の確定後、必要な公開API仕様、Decision、残Taskを整備する。

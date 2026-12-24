@@ -5,6 +5,8 @@
 
 #include <stdbool.h>
 #include <math.h>
+#include <stddef.h>
+#include <stdint.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -13,6 +15,7 @@
 
 #include "engine/core/geometry_primitive/cone.h"
 #include "engine/core/geometry_primitive/cylinder.h"
+#include "engine/core/geometry_primitive/vertex.h"
 
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
@@ -25,16 +28,21 @@
 
 #include "engine/systems/platform_system/core/platform_system_types.h"
 
-#include "engine/systems/renderer/resources/geometries/line_mesh_geometry.h"
+#include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
-#include "engine/systems/renderer/resources/meshes/point_mesh.h"
-#include "engine/systems/renderer/resources/meshes/ui_mesh.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
+#include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
+
 #include "engine/systems/renderer/render_packet/render_packet.h"
+
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/line_mesh_renderer.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/untextured_mesh_renderer.h"
 
 #include "application/model_framework/core/model_framework_types.h"
 #include "application/model_framework/assembly/untextured_model/model_assembly_config.h"
@@ -79,7 +87,7 @@ static const float s_default_near_clip = 0.1f;
 static const float s_default_far_clip = 3000.0f;
 
 // Vtable Functions.
-static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend_, const void* scene_config_, const char* asset_root_path_, int framebuffer_width_, int framebuffer_height_, void** out_scene_concrete__);
+static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend_, const void* scene_config_, const char* asset_root_path_, int framebuffer_width_, int framebuffer_height_, void** out_scene_concrete_);
 static void sample_robot_destroy(renderer_frontend_t* renderer_frontend_, void** scene_concrete_);
 static scene_result_t sample_robot_update(void* scene_concrete_, const platform_event_view_t* event_view_, float delta_time_, bool window_resized_, int framebuffer_width_, int framebuffer_height_);
 static scene_result_t sample_robot_draw(void* scene_concrete_, renderer_frontend_t* renderer_frontend_);
@@ -746,7 +754,9 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
 
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
+    line_geometry_import_config_t* tmp_geometry_config = NULL;
     line_vertex_t* tmp_vertices = NULL;
     size_t tmp_vertex_count = 0;
     line_mesh_t tmp_mesh = { 0 };
@@ -757,18 +767,27 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
     ret_geometry = line_grid_geometry_vertices_create(LINE_GRID_PLANE_XZ, vec4u8_initialize(128, 128, 128, 255), vec3f_initialize(-500.0f, 0.0f, -1300.0f), vec3f_initialize(500.0f, 0.0f, 100.0f), 50.0f, &tmp_vertices, &tmp_vertex_count);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = scene_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("floor_grid_mesh_create(%s) - line_grid_geometry_vertices_create failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - line_grid_geometry_vertices_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
-    ret_renderer_frontend = renderer_frontend_line_mesh_import_from_vertices(renderer_frontend_, "floor_grid_line", tmp_vertices, tmp_vertex_count, &tmp_mesh);
+    ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import("sample_robot_floor_grid_line", tmp_vertices, tmp_vertex_count, false, &tmp_geometry_config);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - line_geometry_import_config_create_for_vertex_import failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_renderer_frontend = renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, &tmp_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("floor_grid_mesh_create(%s) - renderer_frontend_line_mesh_import_from_vertices failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - renderer_frontend_line_mesh_import_or_acquire failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
     *out_mesh_ = tmp_mesh;
+
+    line_geometry_import_config_destroy(&tmp_geometry_config);
     line_grid_geometry_vertices_destroy(&tmp_vertices);
 
     ret = SCENE_SUCCESS;
@@ -777,6 +796,7 @@ cleanup:
     if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
         return ret;
     }
+    line_geometry_import_config_destroy(&tmp_geometry_config);
     if(NULL != tmp_vertices) {
         line_grid_geometry_vertices_destroy(&tmp_vertices);
     }
@@ -807,7 +827,7 @@ static scene_result_t render_packet_build(const sample_robot_t* sample_robot_, r
     line_mesh_count++;  // floor grid mesh
 
     render_packet_deinitialize(packet_);
-    ret_render_packet = render_packet_initialize(line_mesh_count, 0, 0, untextured_mesh_count, packet_);
+    ret_render_packet = render_packet_initialize(line_mesh_count, 0, 0, untextured_mesh_count, 0, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_initialize failed.", scene_result_to_str(ret));

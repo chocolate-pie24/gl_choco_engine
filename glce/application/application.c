@@ -207,9 +207,9 @@ application_result_t application_create(void) {
         goto cleanup;
     }
 
-    ret = application_diagnostics_status_report(tmp_subsystem_allocator);
+    ret = application_diagnostics_runtime_status_report(tmp_subsystem_allocator, tmp_renderer_frontend);
     if(APPLICATION_SUCCESS != ret) {
-        ERROR_MESSAGE("application_create(%s) - application_diagnostics_status_report failed.", application_result_to_str(ret));
+        ERROR_MESSAGE("application_create(%s) - application_diagnostics_runtime_status_report failed.", application_result_to_str(ret));
         goto cleanup;
     }
 
@@ -262,8 +262,10 @@ cleanup:
     return ret;
 }
 
-// TODO: test
+// TODO: 全subsystem終了後、general allocatorのstatusを表示しても良い
 void application_destroy(void) {
+    application_result_t ret = APPLICATION_INVALID_ARGUMENT;
+
     INFO_MESSAGE("Starting application shutdown...");
     if(NULL == s_application_state) {
         goto cleanup;
@@ -285,11 +287,16 @@ void application_destroy(void) {
         fs_path_destroy(&s_application_state->asset_root_path);
     }
 
-    application_diagnostics_status_report(s_application_state->subsystem_allocator);
+    ret = application_diagnostics_cpu_memory_status_report(s_application_state->subsystem_allocator);
+    if(APPLICATION_SUCCESS != ret) {
+        ERROR_MESSAGE("application_destroy(%s) - application_diagnostics_cpu_memory_status_report failed.", application_result_to_str(ret));
+        if(APPLICATION_DATA_CORRUPTED == ret) {
+            goto cleanup;
+        }
+    }
 
     subsystem_allocator_destroy(&s_application_state->subsystem_allocator);
     general_allocator_free((void**)&s_application_state, GENERAL_ALLOCATOR_MEMORY_TAG_APPLICATION);
-    INFO_MESSAGE("Freed all memory.");
 
     INFO_MESSAGE("Application destroyed successfully.");
 cleanup:
@@ -363,9 +370,9 @@ application_result_t application_run(void) {
 
         // Diagnostics.
         if(s_application_state->frame_state.runtime_status_report_requested) {
-            ret = application_diagnostics_status_report(s_application_state->subsystem_allocator);
+            ret = application_diagnostics_runtime_status_report(s_application_state->subsystem_allocator, s_application_state->renderer_frontend);
             if(APPLICATION_SUCCESS != ret) {
-                ERROR_MESSAGE("application_run(%s) - application_diagnostics_status_report failed.", application_result_to_str(ret));
+                ERROR_MESSAGE("application_run(%s) - application_diagnostics_runtime_status_report failed.", application_result_to_str(ret));
                 goto cleanup;
             }
         } else if(s_application_state->frame_state.validation_report_requested) {
@@ -574,43 +581,73 @@ static void platform_system_config_initialize(platform_system_config_t* config_)
 }
 
 static void renderer_frontend_config_initialize(renderer_frontend_config_t* config_) {
+    // Resource Registry
+    config_->registry_config.max_line_geometry_count = 128;
+    config_->registry_config.max_point_mesh_geometry_count = 1024;
+    config_->registry_config.max_ui_geometry_count = 16;
+    config_->registry_config.max_point_normal_geometry_count = 128;
+    config_->registry_config.max_texture_count = 16;
+    config_->registry_config.max_phong_material_count = 128;
+    config_->registry_config.max_font_count = 8;
+    config_->registry_config.max_textured_geometry_count = 16;
+
     // Line Mesh
-    config_->line_mesh_resource_config.max_geometry_count = 128;
-    config_->line_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
-    config_->line_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->line_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
+    // デバッグ用の座標軸、境界線、ワイヤーフレーム等の描画に使用する。
+    // line_capacityはVBOに同時に保持可能な総線分数を指定する。1線分につき2頂点を使用する。
+    // VBO Size = line_capacity * 2 * sizeof(line_vertex_t)
+    // max_allocation_countは同時に生存可能なGPU Allocation数の上限を指定する。
+    config_->gpu_buffer_config.line_max_allocation_count = 512;
+    config_->gpu_buffer_config.line_capacity = 1024;
 
     // Point Mesh
-    config_->point_mesh_resource_config.max_geometry_count = 1024;
-    config_->point_mesh_resource_config.static_max_allocation_count = 512;
-    config_->point_mesh_resource_config.static_point_capacity = 1024;
-
-    config_->point_mesh_resource_config.dynamic_point_capacity = 1024;
+    // 点群、LiDARデータ、デバッグ用の点等の描画に使用する。
+    // static_point_capacityはStatic VBOに同時に保持可能な総点数を指定する。
+    // dynamic_point_capacityは1フレーム内でDynamic VBOに書き込む総点数の上限を指定する。1点につき1頂点を使用する。
+    // Static Geometryは個別に解放されるまでVBO上に保持される。
+    // Dynamic Geometryはフレーム単位でGPU Allocationが一括解放される。
+    // 複数の点群を描画する場合は、各点群の点数の合計を考慮して設定する。
+    config_->gpu_buffer_config.static_point_max_allocation_count = 512;
+    config_->gpu_buffer_config.static_point_capacity = 1024;
+    config_->gpu_buffer_config.dynamic_point_capacity = 1024;
 
     // UI Mesh
-    config_->ui_mesh_resource_config.max_geometry_count = 16;
-    config_->ui_mesh_resource_config.max_texture_count = 16;
-
-    config_->ui_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
-    config_->ui_mesh_resource_config.vbo_config.max_allocation_count = 32;
-    config_->ui_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * MIB;
-
-    config_->ui_mesh_resource_config.ebo_config.buffer_usage = BUFFER_USAGE_STATIC;
-    config_->ui_mesh_resource_config.ebo_config.max_allocation_count = 32;
-    config_->ui_mesh_resource_config.ebo_config.gpu_buffer_size = 1 * MIB;
+    // アイコン、背景画像、UI Panel等の描画に使用する。
+    // ui_capacityはGPU Bufferに同時に保持可能な総UI Geometry数を指定する。
+    // 1 UI Geometryにつき4頂点、6 Indexを使用する。
+    // VBO Size = ui_capacity * 4 * sizeof(ui_vertex_t)
+    // EBO Size = ui_capacity * 6 * sizeof(uint16_t)
+    // max_allocation_countはVBO/EBOそれぞれの最大同時Allocation数を指定する。
+    // Textureを共有する場合、UI Geometry数とTexture数は一致する必要はない。
+    config_->gpu_buffer_config.ui_capacity = 128;
+    config_->gpu_buffer_config.ui_max_allocation_count = 32;
 
     // Untextured Mesh
-    config_->untextured_mesh_resource_config.max_geometry_count = 128;
-    config_->untextured_mesh_resource_config.max_material_count = 128;
-    config_->untextured_mesh_resource_config.vbo_config.buffer_usage = BUFFER_USAGE_STATIC;
-    config_->untextured_mesh_resource_config.vbo_config.max_allocation_count = 512;
-    config_->untextured_mesh_resource_config.vbo_config.gpu_buffer_size = 1 * GIB;
+    // STL Model等のTextureを使用しない3D Geometryの描画に使用する。
+    // vertex_capacityはVBOに同時に保持可能な総頂点数を指定する。
+    // 現行のNon-indexed Triangle描画では1 Triangleにつき3頂点を使用する。
+    // 例えば100万TriangleのModelを保持するには300万頂点分の容量が必要となる。
+    // 複数のModelを同時に保持する場合は、各Modelの頂点数の合計を考慮する。
+    // VBO Size = vertex_capacity * sizeof(point_normal_vertex_t)
+    // Geometry数やMaterial数とは独立してGPU Buffer容量を設定する。
+    config_->gpu_buffer_config.point_normal_max_allocation_count = 512;
+    config_->gpu_buffer_config.point_normal_triangle_capacity = 32 * 1024 * 1024;
 
     // UI Text Mesh
-    config_->ui_text_mesh_resource_config.max_font_count = 8;
-    config_->ui_text_mesh_resource_config.static_glyph_capacity = 1024;
-    config_->ui_text_mesh_resource_config.dynamic_glyph_capacity = 1024;
-    config_->ui_text_mesh_resource_config.static_max_allocation_count = 512;
+    // 固定文字列、FPS表示、センサー値等の文字描画に使用する。
+    // static_glyph_capacityはStatic VBOに同時に保持可能な総Glyph数を指定する。
+    // dynamic_glyph_capacityは1フレーム内で生成する総Glyph数の上限を指定する。
+    // 1 Glyphにつき4頂点、6 Indexを使用する。
+    // Static/Dynamic VBOは独立し、EBOは両者で共用する。
+    // EBOの容量はStatic/Dynamic Glyph Capacityの大きい方から決定される。
+    // U16 Indexを使用するため、各Glyph Capacityの上限は16384となる。
+    config_->gpu_buffer_config.static_glyph_capacity = 1024;
+    config_->gpu_buffer_config.dynamic_glyph_capacity = 1024;
+    config_->gpu_buffer_config.static_glyph_max_allocation_count = 512;
+
+    // Textured Mesh
+    config_->gpu_buffer_config.textured_geometry_vertex_capacity = 1024;
+    config_->gpu_buffer_config.textured_geometry_index_capacity = 4096;
+    config_->gpu_buffer_config.textured_mesh_max_allocation_count = 32;
 }
 
 static application_result_t keybinds_initialize(application_state_t* state_) {

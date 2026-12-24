@@ -19,6 +19,8 @@
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
+#include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
 const char* resource_registry_result_to_str(resource_registry_result_t result_) {
@@ -89,6 +91,56 @@ resource_registry_result_t resource_registry_result_convert_choco_string(choco_s
         return RESOURCE_REGISTRY_OVERFLOW;
     case CHOCO_STRING_LIMIT_EXCEEDED:
         return RESOURCE_REGISTRY_LIMIT_EXCEEDED;
+    default:
+        return RESOURCE_REGISTRY_UNDEFINED_ERROR;
+    }
+}
+
+resource_registry_result_t resource_registry_result_convert_geometry(geometry_result_t result_) {
+    switch(result_) {
+    case GEOMETRY_SUCCESS:
+        return RESOURCE_REGISTRY_SUCCESS;
+    case GEOMETRY_NO_MEMORY:
+        return RESOURCE_REGISTRY_NO_MEMORY;
+    case GEOMETRY_RUNTIME_ERROR:
+        return RESOURCE_REGISTRY_RUNTIME_ERROR;
+    case GEOMETRY_INVALID_ARGUMENT:
+        return RESOURCE_REGISTRY_INVALID_ARGUMENT;
+    case GEOMETRY_DATA_CORRUPTED:
+        return RESOURCE_REGISTRY_DATA_CORRUPTED;
+    case GEOMETRY_BAD_OPERATION:
+        return RESOURCE_REGISTRY_BAD_OPERATION;
+    case GEOMETRY_OVERFLOW:
+        return RESOURCE_REGISTRY_OVERFLOW;
+    case GEOMETRY_LIMIT_EXCEEDED:
+        return RESOURCE_REGISTRY_LIMIT_EXCEEDED;
+    case GEOMETRY_UNDEFINED_ERROR:
+        return RESOURCE_REGISTRY_UNDEFINED_ERROR;
+    default:
+        return RESOURCE_REGISTRY_UNDEFINED_ERROR;
+    }
+}
+
+resource_registry_result_t resource_registry_result_convert_texture(texture_result_t result_) {
+    switch(result_) {
+    case TEXTURE_SUCCESS:
+        return RESOURCE_REGISTRY_SUCCESS;
+    case TEXTURE_INVALID_ARGUMENT:
+        return RESOURCE_REGISTRY_INVALID_ARGUMENT;
+    case TEXTURE_RUNTIME_ERROR:
+        return RESOURCE_REGISTRY_RUNTIME_ERROR;
+    case TEXTURE_NO_MEMORY:
+        return RESOURCE_REGISTRY_NO_MEMORY;
+    case TEXTURE_LIMIT_EXCEEDED:
+        return RESOURCE_REGISTRY_LIMIT_EXCEEDED;
+    case TEXTURE_BAD_OPERATION:
+        return RESOURCE_REGISTRY_BAD_OPERATION;
+    case TEXTURE_DATA_CORRUPTED:
+        return RESOURCE_REGISTRY_DATA_CORRUPTED;
+    case TEXTURE_OVERFLOW:
+        return RESOURCE_REGISTRY_OVERFLOW;
+    case TEXTURE_UNDEFINED_ERROR:
+        return RESOURCE_REGISTRY_UNDEFINED_ERROR;
     default:
         return RESOURCE_REGISTRY_UNDEFINED_ERROR;
     }

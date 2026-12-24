@@ -178,6 +178,8 @@ void phong_material_registry_deinitialize(phong_material_registry_t* registry_);
  */
 resource_registry_result_t phong_material_registry_exists(const phong_material_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 
+resource_registry_result_t phong_material_registry_exists_by_id(const phong_material_registry_t* registry_, uint16_t material_id_, bool* out_exists_);
+
 /**
  * @brief Material IDに対応するPhong Materialを取得する。
  *

@@ -9,6 +9,7 @@
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
+#include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/buffer_managers/core/buffer_manager_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
@@ -318,6 +319,37 @@ renderer_frontend_result_t renderer_frontend_result_convert_texture(texture_resu
     case TEXTURE_OVERFLOW:
         return RENDERER_FRONTEND_OVERFLOW;
     case TEXTURE_UNDEFINED_ERROR:
+        return RENDERER_FRONTEND_UNDEFINED_ERROR;
+    default:
+        return RENDERER_FRONTEND_UNDEFINED_ERROR;
+    }
+}
+
+renderer_frontend_result_t renderer_frontend_result_convert_loader(loader_result_t result_) {
+    switch(result_) {
+    case LOADER_SUCCESS:
+        return RENDERER_FRONTEND_SUCCESS;
+    case LOADER_NO_MEMORY:
+        return RENDERER_FRONTEND_NO_MEMORY;
+    case LOADER_RUNTIME_ERROR:
+        return RENDERER_FRONTEND_RUNTIME_ERROR;
+    case LOADER_INVALID_ARGUMENT:
+        return RENDERER_FRONTEND_INVALID_ARGUMENT;
+    case LOADER_DATA_CORRUPTED:
+        return RENDERER_FRONTEND_DATA_CORRUPTED;
+    case LOADER_BAD_OPERATION:
+        return RENDERER_FRONTEND_BAD_OPERATION;
+    case LOADER_OVERFLOW:
+        return RENDERER_FRONTEND_OVERFLOW;
+    case LOADER_LIMIT_EXCEEDED:
+        return RENDERER_FRONTEND_LIMIT_EXCEEDED;
+    case LOADER_FILE_OPEN_ERROR:
+        return RENDERER_FRONTEND_RUNTIME_ERROR;
+    case LOADER_FILE_READ_ERROR:
+        return RENDERER_FRONTEND_RUNTIME_ERROR;
+    case LOADER_UNSUPPORTED_FILE:
+        return RENDERER_FRONTEND_RUNTIME_ERROR;
+    case LOADER_UNDEFINED_ERROR:
         return RENDERER_FRONTEND_UNDEFINED_ERROR;
     default:
         return RENDERER_FRONTEND_UNDEFINED_ERROR;

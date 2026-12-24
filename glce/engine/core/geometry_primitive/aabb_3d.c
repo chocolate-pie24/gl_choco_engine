@@ -281,6 +281,41 @@ cleanup:
     return ret;
 }
 
+aabb_3d_result_t aabb_3d_initialize_from_textured_vertices(const textured_vertex_t* vertices_, size_t vertex_count_, aabb_3d_t* out_aabb_) {
+    aabb_3d_result_t ret = AABB_3D_INVALID_ARGUMENT;
+
+    aabb_3d_t tmp_aabb = { 0 };
+    vec3f_t min = { 0 };
+    vec3f_t max = { 0 };
+
+    // Preconditions.
+    IF_ARG_NULL_GOTO_CLEANUP(vertices_, ret, AABB_3D_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_aabb_, ret, AABB_3D_INVALID_ARGUMENT);
+    if(0 == vertex_count_) {
+        ret = AABB_3D_INVALID_ARGUMENT;
+        ERROR_MESSAGE("aabb_3d_initialize_from_textured_vertices(%s) - Provided vertex_count_ is not valid.", result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Prepare.
+    min = vertices_[0].position;
+    max = vertices_[0].position;
+    for(size_t i = 0; i != vertex_count_; ++i) {
+        min = vec3f_component_min(min, vertices_[i].position);
+        max = vec3f_component_max(max, vertices_[i].position);
+    }
+    tmp_aabb.min = min;
+    tmp_aabb.max = max;
+
+    // Output.
+    *out_aabb_ = tmp_aabb;
+
+    ret = AABB_3D_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 // aabb_3d_reset Validation Policy
 //
 // - aabb_ == NULLは本APIの定義されたno-opとして扱い、その場合は即座にreturnする。

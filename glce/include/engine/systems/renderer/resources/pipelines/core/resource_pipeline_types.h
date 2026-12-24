@@ -23,6 +23,14 @@ typedef enum {
     RESOURCE_PIPELINE_UNDEFINED_ERROR,    /**< 未定義エラー */
 } resource_pipeline_result_t;
 
+typedef enum {
+    RESOURCE_IMPORT_SOURCE_FILE,
+    RESOURCE_IMPORT_SOURCE_VERTICES,
+    RESOURCE_IMPORT_SOURCE_MATERIAL,
+    RESOURCE_IMPORT_SOURCE_TEXTURE_SOLID_COLOR,
+    RESOURCE_IMPORT_SOURCE_BUILTIN,
+} resource_import_source_t;
+
 #ifdef __cplusplus
 }
 #endif

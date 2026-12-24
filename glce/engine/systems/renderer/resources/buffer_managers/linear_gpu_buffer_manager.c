@@ -6,6 +6,8 @@
 #include <stdbool.h>
 #include <stddef.h>
 
+#include "config/build_config.h"
+
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/intmath.h"
@@ -334,12 +336,16 @@ bool linear_gpu_buffer_manager_config_is_valid(const linear_gpu_buffer_manager_c
 }
 
 bool linear_gpu_buffer_manager_is_valid(const linear_gpu_buffer_manager_t* buffer_manager_) {
+    linear_range_allocator_status_t status = { 0 };
+
     if(NULL == buffer_manager_) {
         return false;
     }
+#if ENABLE_VALID_DEEP == 1
     if(!general_allocator_ptr_is_allocated(buffer_manager_)) {
         return false;
     }
+#endif
 
     if(NULL == buffer_manager_->backend_context) {
         return false;
@@ -362,6 +368,12 @@ bool linear_gpu_buffer_manager_is_valid(const linear_gpu_buffer_manager_t* buffe
         return false;
     }
 
+    // ConfigとLinear Range Allocatorの整合性
+    linear_range_allocator_status_get(buffer_manager_->linear_range_allocator, &status);
+    if(buffer_manager_->config.gpu_buffer_size != status.memory_pool_size) {
+        return false;
+    }
+
     return true;
 }
 
@@ -380,4 +392,20 @@ bool linear_gpu_buffer_manager_is_in_range(const linear_gpu_buffer_manager_t* bu
     }
 
     return true;
+}
+
+void linear_gpu_buffer_manager_status_get(const linear_gpu_buffer_manager_t* buffer_manager_, linear_gpu_buffer_manager_status_t* out_status_) {
+    linear_range_allocator_status_t status = { 0 };
+
+    if(NULL == buffer_manager_ || NULL == out_status_) {
+        return;
+    }
+
+    linear_range_allocator_status_get(buffer_manager_->linear_range_allocator, &status);
+
+    out_status_->gpu_buffer_size = buffer_manager_->config.gpu_buffer_size;
+    out_status_->used_size = status.used_size;
+    out_status_->free_size = status.free_size;
+    out_status_->base_align = buffer_manager_->config.base_align;
+    out_status_->buffer_usage = buffer_manager_->config.buffer_usage;
 }

@@ -15,13 +15,13 @@
 #include "engine/systems/renderer/resources/registries/font/font_registry.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_err_utils.h"
 
-resource_pipeline_result_t font_pipeline_import(const renderer_backend_context_t* backend_context_, font_registry_t* registry_, int32_t texture_unit_index_, const font_atlas_asset_t* asset_, uint16_t* out_font_id_) {
+resource_pipeline_result_t font_pipeline_import(const renderer_backend_context_t* backend_context_, font_registry_t* registry_, const font_atlas_asset_t* asset_, uint16_t* out_font_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
     font_result_t ret_font = FONT_INVALID_ARGUMENT;
 
-    texture_gpu_resource_t* gpu_resource = NULL;
+    texture_resource_t* tmp_texture_resource = NULL;
 
     uint16_t tmp_font_id = 0;
     bool exists = false;
@@ -47,13 +47,13 @@ resource_pipeline_result_t font_pipeline_import(const renderer_backend_context_t
             goto cleanup;
         }
     } else {
-        ret_font = font_gpu_resource_create(backend_context_, texture_unit_index_, asset_, &gpu_resource);
+        ret_font = font_gpu_resource_create(backend_context_, asset_, &tmp_texture_resource);
         if(FONT_SUCCESS != ret_font) {
             ret = resource_pipeline_result_convert_font(ret_font);
             ERROR_MESSAGE("font_pipeline_import(%s) - font_gpu_resource_create failed.", resource_pipeline_result_to_str(ret));
             goto cleanup;
         }
-        ret_resource_registry = font_registry_register(registry_, asset_, &gpu_resource, &tmp_font_id);
+        ret_resource_registry = font_registry_register(registry_, asset_, &tmp_texture_resource, &tmp_font_id);
         if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
             ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
             ERROR_MESSAGE("font_pipeline_import(%s) - font_registry_register failed.", resource_pipeline_result_to_str(ret));
@@ -70,7 +70,7 @@ cleanup:
         return ret;
     }
     if(RESOURCE_PIPELINE_SUCCESS != ret) {
-        font_gpu_resource_destroy(&gpu_resource);
+        font_gpu_resource_destroy(&tmp_texture_resource);
     }
     return ret;
 }

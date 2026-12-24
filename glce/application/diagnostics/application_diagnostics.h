@@ -15,6 +15,7 @@ extern "C" {
 typedef struct application_frame_state application_frame_state_t;
 typedef struct platform_event_view platform_event_view_t;
 typedef struct subsystem_allocator subsystem_allocator_t;
+typedef struct renderer_frontend renderer_frontend_t;
 
 typedef struct application_diagnostics_config {
     keycode_t runtime_status_report;
@@ -23,7 +24,9 @@ typedef struct application_diagnostics_config {
 
 application_result_t application_diagnostics_update(const application_diagnostics_config_t* config_, const platform_event_view_t* event_view_, application_frame_state_t* frame_state_);
 
-application_result_t application_diagnostics_status_report(const subsystem_allocator_t* subsystem_allocator_);
+application_result_t application_diagnostics_runtime_status_report(const subsystem_allocator_t* subsystem_allocator_, renderer_frontend_t* renderer_frontend_);
+
+application_result_t application_diagnostics_cpu_memory_status_report(const subsystem_allocator_t* subsystem_allocator_);
 
 #ifdef __cplusplus
 }

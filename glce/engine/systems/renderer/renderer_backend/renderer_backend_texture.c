@@ -17,7 +17,7 @@
 #include "engine/systems/renderer/renderer_backend/renderer_backend_context.h"
 #include "engine/systems/renderer/renderer_backend/vtables/renderer_backend_texture_vtable.h"
 
-renderer_backend_result_t renderer_backend_texture_create(const renderer_backend_context_t* backend_context_, int32_t texture_unit_index_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_) {
+renderer_backend_result_t renderer_backend_texture_create(const renderer_backend_context_t* backend_context_, const texture_gpu_config_t* config_, renderer_backend_texture_t** out_texture_handle_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -30,7 +30,7 @@ renderer_backend_result_t renderer_backend_texture_create(const renderer_backend
         goto cleanup;
     }
 
-    ret = backend_context_->texture_vtable->renderer_texture_create(texture_unit_index_, config_, out_texture_handle_);
+    ret = backend_context_->texture_vtable->renderer_texture_create(config_, out_texture_handle_);
     if(RENDERER_BACKEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_backend_texture_create(%s) - Failed to create texture.", renderer_backend_result_to_str(ret));
         goto cleanup;
@@ -52,7 +52,7 @@ void renderer_backend_texture_destroy(const renderer_backend_context_t* backend_
     backend_context_->texture_vtable->renderer_texture_destroy(texture_handle_);
 }
 
-renderer_backend_result_t renderer_backend_texture_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_) {
+renderer_backend_result_t renderer_backend_texture_bind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -63,7 +63,7 @@ renderer_backend_result_t renderer_backend_texture_bind(const renderer_backend_c
         goto cleanup;
     }
 
-    ret = backend_context_->texture_vtable->renderer_texture_bind(texture_handle_);
+    ret = backend_context_->texture_vtable->renderer_texture_bind(texture_handle_, texture_unit_index_);
     if(RENDERER_BACKEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_backend_texture_bind(%s) - Failed to bind texture.", renderer_backend_result_to_str(ret));
         goto cleanup;
@@ -73,7 +73,7 @@ cleanup:
     return ret;
 }
 
-renderer_backend_result_t renderer_backend_texture_unbind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_) {
+renderer_backend_result_t renderer_backend_texture_unbind(const renderer_backend_context_t* backend_context_, const renderer_backend_texture_t* texture_handle_, int32_t texture_unit_index_) {
     renderer_backend_result_t ret = RENDERER_BACKEND_INVALID_ARGUMENT;
 
     IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RENDERER_BACKEND_INVALID_ARGUMENT);
@@ -84,7 +84,7 @@ renderer_backend_result_t renderer_backend_texture_unbind(const renderer_backend
         goto cleanup;
     }
 
-    ret = backend_context_->texture_vtable->renderer_texture_unbind(texture_handle_);
+    ret = backend_context_->texture_vtable->renderer_texture_unbind(texture_handle_, texture_unit_index_);
     if(RENDERER_BACKEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_backend_texture_unbind(%s) - Failed to unbind texture.", renderer_backend_result_to_str(ret));
         goto cleanup;

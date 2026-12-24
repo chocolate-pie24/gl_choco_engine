@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdio.h>  // for fprintf
 
+#include "config/build_config.h"
+
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/intmath.h"
@@ -28,6 +30,8 @@ struct gpu_buffer_manager {
     range_allocator_t* range_allocator;         /**< GPU Buffer内の論理rangeを管理するRange Allocator */
     renderer_backend_gpu_buffer_t* gpu_buffer;  /**< 所有するRenderer Backend GPU Buffer */
 };
+
+static void status_print(const gpu_buffer_manager_status_t* status_);
 
 buffer_manager_result_t gpu_buffer_manager_create(renderer_backend_context_t* backend_context_, const gpu_buffer_manager_config_t* config_, gpu_buffer_manager_t** out_buffer_manager_) {
     buffer_manager_result_t ret = BUFFER_MANAGER_INVALID_ARGUMENT;
@@ -379,7 +383,9 @@ bool gpu_buffer_manager_config_is_valid(const gpu_buffer_manager_config_t* confi
 }
 
 bool gpu_buffer_manager_is_valid(const gpu_buffer_manager_t* buffer_manager_) {
+#if ENABLE_VALID_DEEP == 1
     range_allocator_status_t status = { 0 };
+#endif
 
     if(NULL == buffer_manager_) {
         return false;
@@ -416,64 +422,82 @@ bool gpu_buffer_manager_is_valid(const gpu_buffer_manager_t* buffer_manager_) {
     }
 
     // ConfigとRange Allocatorの整合性
+    // range_allocator_status_getはO(n)であるため、ENABLE_VALID_DEEPのみで使用する
+#if ENABLE_VALID_DEEP == 1
     range_allocator_status_get(buffer_manager_->range_allocator, &status);
-
     if(buffer_manager_->config.gpu_buffer_size != status.memory_pool_size) {
         return false;
     }
-
     if(buffer_manager_->config.max_allocation_count != status.max_allocation_count) {
         return false;
     }
-
     if(buffer_manager_->config.base_align != status.base_align) {
         return false;
     }
+#endif
 
     return true;
 }
 
-void gpu_buffer_manager_status_print(const gpu_buffer_manager_t* buffer_manager_) {
+void gpu_buffer_manager_status_get(const gpu_buffer_manager_t* buffer_manager_, gpu_buffer_manager_status_t* out_status_) {
     range_allocator_status_t status = { 0 };
 
-    const bool valid = gpu_buffer_manager_is_valid(buffer_manager_);
-
-    flockfile(stdout); // 同一ストリームの同時書き込みをまとめる
-    fprintf(stdout, "\033[1;35m[GPU Buffer MANAGER STATUS]\n");
-    if(!valid) {
-        fprintf(stdout, "  gpu_buffer_manager_is_valid = false\n");
-    } else {
-        fprintf(stdout, "  gpu_buffer_manager_is_valid = true\n");
-        fprintf(stdout, "  gpu_buffer_size = %zu\n", buffer_manager_->config.gpu_buffer_size);
-        fprintf(stdout, "  max_allocation_count = %zu\n", buffer_manager_->config.max_allocation_count);
-        fprintf(stdout, "  buffer_usage = %s\n", BUFFER_USAGE_STATIC == buffer_manager_->config.buffer_usage ? "STATIC" : "DYNAMIC");
-
-        range_allocator_status_get(buffer_manager_->range_allocator, &status);
+    if(NULL == buffer_manager_ || NULL == out_status_) {
+        return;
     }
-    fprintf(stdout, "\033[0m");
-    funlockfile(stdout);
-    if(valid) {
-        range_allocator_status_print(&status);
-    }
+
+    range_allocator_status_get(buffer_manager_->range_allocator, &status);
+
+    out_status_->gpu_buffer_size = buffer_manager_->config.gpu_buffer_size;
+    out_status_->allocated_size = status.total_allocated_size;
+    out_status_->free_size = status.total_free_size;
+    out_status_->base_align = buffer_manager_->config.base_align;
+    out_status_->buffer_usage = buffer_manager_->config.buffer_usage;
+    out_status_->allocation_count = status.allocation_count;
+    out_status_->max_allocation_count = buffer_manager_->config.max_allocation_count;
+    out_status_->free_block_count = status.free_block_count;
+    out_status_->largest_free_block_size = status.largest_free_block_size;
+    out_status_->max_allocatable_size = status.max_allocatable_size;
 }
 
-void gpu_buffer_manager_debug_print(const gpu_buffer_manager_t* buffer_manager_) {
-    const bool valid = gpu_buffer_manager_is_valid(buffer_manager_);
-
-    flockfile(stdout); // 同一ストリームの同時書き込みをまとめる
-    fprintf(stdout, "\033[1;35m[GPU Buffer MANAGER DEBUG DUMP]\n");
-    if(!valid) {
-        fprintf(stdout, "  gpu_buffer_manager_is_valid = false\n");
-    } else {
-        fprintf(stdout, "  gpu_buffer_manager_is_valid = true\n");
-        fprintf(stdout, "  gpu_buffer_size = %zu\n", buffer_manager_->config.gpu_buffer_size);
-        fprintf(stdout, "  max_allocation_count = %zu\n", buffer_manager_->config.max_allocation_count);
-        fprintf(stdout, "  buffer_usage = %s\n", BUFFER_USAGE_STATIC == buffer_manager_->config.buffer_usage ? "STATIC" : "DYNAMIC");
+void gpu_buffer_manager_status_print(const gpu_buffer_manager_status_t* status_) {
+    if(NULL == status_) {
+        return;
     }
+
+    flockfile(stdout);
+    fprintf(stdout, "\033[1;35m[GPU BUFFER MANAGER STATUS]\n");
+
+    status_print(status_);
+
     fprintf(stdout, "\033[0m");
     funlockfile(stdout);
+}
+
+void gpu_buffer_manager_validation_report(const gpu_buffer_manager_t* buffer_manager_) {
+    gpu_buffer_manager_status_t status = { 0 };
+    bool valid = false;
+
+    if(NULL == buffer_manager_) {
+        return;
+    }
+
+    valid = gpu_buffer_manager_is_valid(buffer_manager_);
+
+    flockfile(stdout);
+    fprintf(stdout, "\033[1;35m[GPU BUFFER MANAGER VALIDATION REPORT]\n");
+    fprintf(stdout, "  gpu_buffer_manager_is_valid = %s\n", valid ? "true" : "false");
+
     if(valid) {
-        range_allocator_debug_print(buffer_manager_->range_allocator);
+        gpu_buffer_manager_status_get(buffer_manager_, &status);
+        status_print(&status);
+    }
+
+    fprintf(stdout, "\033[0m");
+    funlockfile(stdout);
+
+    if(valid) {
+        range_allocator_validation_report(buffer_manager_->range_allocator);
     }
 }
 
@@ -492,4 +516,21 @@ bool gpu_buffer_manager_is_in_range(const gpu_buffer_manager_t* buffer_manager_,
     }
 
     return true;
+}
+
+static void status_print(const gpu_buffer_manager_status_t* status_) {
+    if(NULL == status_) {
+        return;
+    }
+
+    fprintf(stdout, "  gpu_buffer_size = %zu\n", status_->gpu_buffer_size);
+    fprintf(stdout, "  allocated_size = %zu\n", status_->allocated_size);
+    fprintf(stdout, "  free_size = %zu\n", status_->free_size);
+    fprintf(stdout, "  base_align = %zu\n", status_->base_align);
+    fprintf(stdout, "  buffer_usage = %s\n", BUFFER_USAGE_STATIC == status_->buffer_usage ? "STATIC" : "DYNAMIC");
+    fprintf(stdout, "  allocation_count = %zu\n", status_->allocation_count);
+    fprintf(stdout, "  max_allocation_count = %zu\n", status_->max_allocation_count);
+    fprintf(stdout, "  free_block_count = %zu\n", status_->free_block_count);
+    fprintf(stdout, "  largest_free_block_size = %zu\n", status_->largest_free_block_size);
+    fprintf(stdout, "  max_allocatable_size = %zu\n", status_->max_allocatable_size);
 }

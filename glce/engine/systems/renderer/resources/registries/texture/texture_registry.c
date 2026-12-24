@@ -7,6 +7,8 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#include "config/build_config.h"
+
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
 #include "engine/base/intmath.h"
@@ -16,110 +18,51 @@
 
 #include "engine/containers/choco_string.h"
 
-#include "engine/systems/renderer/resources/textures/texture_cpu_resource.h"
-#include "engine/systems/renderer/resources/textures/texture_gpu_resource.h"
+#include "engine/systems/renderer/core/renderer_types.h"
+
+#include "engine/systems/renderer/renderer_backend/core/renderer_backend_texture_types.h"
+
+#include "engine/systems/renderer/resources/textures/texture_resource.h"
+#include "engine/systems/renderer/resources/textures/builtin/builtin_texture.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 #include "engine/systems/renderer/resources/registries/core/resource_registry_err_utils.h"
-
-/*
- * Module Internal Contract
- *
- * Resource Identity:
- * - Texture IDはEntry配列のindexに対応する。
- * - IDとEntryの対応を管理する独立したmappingは持たない。
- * - 解放済みEntryのindexは、後の新規登録で再利用できる。
- *
- * Entry State:
- * - Entryの正常なstable stateはEmpty StateとRegistered Stateである。
- * - Empty StateではResource Name、CPU Texture、GPU Textureが
- *   すべてNULLであり、Reference Countは0となる。
- * - Registered Stateでは3つの所有ポインタがすべて非NULLであり、
- *   Reference Countは1以上となる。
- * - 3つのResourceは一組として登録・解放する。
- * - Entryは正常なstate transitionの途中を除き、
- *   Empty StateまたはRegistered Stateのいずれかを満たす。
- * - 両Stateの構造的条件は各State Predicateが判定し、
- *   canonical validityはregistry_entry_is_valid()が判定する。
- *
- * Reference Count:
- * - 新規登録によってEmpty StateからRegistered Stateへ遷移し、
- *   Reference Countを1に初期化する。
- * - Acquireでは登録済みEntryのReference Countを1増加させる。
- * - Release後もReference Countが残る場合、Resourceを維持する。
- * - 最後の利用権の返却では所有Resourceを破棄し、
- *   EntryをEmpty Stateへ戻す。
- * - Registry全体のdeinitializeではReference Countを消費せず、
- *   全Entryに対して終了処理を実行する。
- *
- * Resource Ownership:
- * - RegistryはResource Name、CPU Texture、GPU Textureを所有する。
- * - CPU TextureとGPU Textureは個別のReference Countを持たない。
- * - 各Resourceの破棄は対応するdestroy APIへ委譲する。
- * - GPU Textureが保持するBackend Contextはborrowであり、
- *   RegistryはBackend Context自体を所有しない。
- * - 登録済みGPU Textureの破棄が完了するまで、
- *   Backend Contextが利用可能であることをcallerが保証する。
- *
- * Destruction:
- * - Resource Name、CPU Texture、GPU Textureの順に破棄する。
- * - 各destroy APIはvoidであり、破棄失敗をResultとして返さない。
- * - 正常な内部状態では、破棄後のEntryはEmpty Stateとなる。
- * - 下位destroy APIが破棄を完了できなかった場合、
- *   本Moduleはその失敗をResultとして検出・伝播できない。
- *
- * Initialization:
- * - Subsystem Allocatorのzero-initialized storageを使用し、
- *   生成直後の全EntryをEmpty Stateとする。
- * - Registryの利用期間中、Entry配列の容量は変更しない。
- * - deinitializeが正常に完了するとmax_texture_countが0となり、
- *   Registryのlogical lifetimeが終了する。
- *
- * AI支援:
- * - 本セクションはChatGPTを用いて草案を作成し、
- *   プロジェクト作成者が実装との整合性を確認・修正した。
- * - 実装コードはプロジェクト作成者が作成した。
- */
 
 // ============================================================
 // Private Type Definitions
 // ============================================================
-/*
- * Texture IDに対応する一つの登録Entryを表す。
+/**
+ * @brief Texture Resourceの登録情報。
  *
- * - resource_nameはRegistryが所有するResource Nameを指す。
- * - cpu_resourceはRegistryが所有するCPU Textureを指す。
- * - gpu_resourceはRegistryが所有するGPU Textureを指す。
- * - 3つのResourceは同一Textureに属する一組として管理する。
- * - reference_countは、このResourceの組に対して
- *   保持されている利用権の数を表す。
- * - Empty Stateではすべての所有ポインタがNULLとなり、
- *   reference_countは0となる。
- * - Registered Stateではすべての所有ポインタが非NULLとなり、
- *   reference_countは1以上となる。
- * - 各Stateの構造的条件およびcanonical validityは、
- *   対応するState PredicateとValidatorが定義する。
+ * @note Empty Stateでは両PointerがNULLかつreference_countが0となる。
+ * @note Registered Stateでは両Pointerが非NULLかつreference_countが1以上となる。
  */
 typedef struct registry_entry {
-    choco_string_t* resource_name;
-    texture_gpu_resource_t* gpu_resource;
-    texture_cpu_resource_t* cpu_resource;
-    uint16_t reference_count;
+    choco_string_t* resource_name;          /**< Owned */
+    texture_resource_t* texture_resource;   /**< Owned */
+    uint16_t reference_count;               /**< 利用権の数 */
 } registry_entry_t;
 
-/*
- * Texture Resourceの登録状態を管理するRegistry本体。
+/**
+ * @brief Texture Registryの内部状態。
  *
- * - max_texture_countは登録数ではなくEntry配列の容量を表す。
- * - entriesはTexture IDによって直接参照するEntry配列である。
- * - 正常な利用可能状態では、max_texture_countは
- *   1以上UINT16_MAX以下、entriesはNULL以外となる。
- * - Registryの利用期間中、Entry配列のstorageは変更しない。
- * - deinitializeが正常に完了するとmax_texture_countが0となり、
- *   Registryのlogical lifetimeが終了する。
+ * @note 利用可能な状態ではmax_texture_countは1以上UINT16_MAX以下であり、
+ *       entriesは非NULLとなる。
+ * @note max_texture_countが0の場合、Registryのlogical lifetimeは終了している。
  */
 struct texture_registry {
-    size_t max_texture_count;
-    registry_entry_t* entries;
+    size_t max_texture_count;   /**< Entry配列の容量 */
+    registry_entry_t* entries;  /**< Subsystem Allocatorが管理するEntry配列 */
+};
+
+// ============================================================
+// Private Constants
+// ============================================================
+static const char* const s_builtin_texture_names[MAX_BUILTIN_TEXTURE_COUNT] = {
+    [BUILTIN_TEXTURE_ID_RED]         = "builtin.red",
+    [BUILTIN_TEXTURE_ID_GREEN]       = "builtin.green",
+    [BUILTIN_TEXTURE_ID_BLUE]        = "builtin.blue",
+    [BUILTIN_TEXTURE_ID_WHITE]       = "builtin.white",
+    [BUILTIN_TEXTURE_ID_FLAT_NORMAL] = "builtin.flat_normal",
 };
 
 // ============================================================
@@ -127,11 +70,13 @@ struct texture_registry {
 // ============================================================
 // Lifecycle
 static void registry_entry_deinitialize(registry_entry_t* entry_);
+static resource_registry_result_t builtin_textures_initialize(texture_registry_t* registry_, renderer_backend_context_t* backend_context_);
 
 // State Queries
 static bool texture_id_is_in_range(const texture_registry_t* registry_, uint16_t texture_id_);
 static bool registry_entry_is_empty(const registry_entry_t* entry_);
 static bool registry_entry_is_registered(const registry_entry_t* entry_);
+static bool texture_id_is_builtin(uint16_t texture_id_);
 
 // Validation
 static bool registry_entry_is_valid(const registry_entry_t* entry_);
@@ -177,7 +122,8 @@ static bool find_by_name(const texture_registry_t* registry_, const char* name_,
  *   出力後に追加のcanonical validationは実行しない。
  */
 
-resource_registry_result_t texture_registry_create(size_t max_texture_count_, subsystem_allocator_t* allocator_, texture_registry_t** out_registry_) {
+// max_texture_count_にはbuiltin textureの数は含まない
+resource_registry_result_t texture_registry_create(size_t max_texture_count_, subsystem_allocator_t* allocator_, renderer_backend_context_t* backend_context_, texture_registry_t** out_registry_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     subsystem_allocator_result_t ret_subsystem_allocator = SUBSYSTEM_ALLOCATOR_INVALID_ARGUMENT;
@@ -185,19 +131,22 @@ resource_registry_result_t texture_registry_create(size_t max_texture_count_, su
     texture_registry_t* tmp_registry = NULL;
     registry_entry_t* tmp_entries = NULL;
 
+    size_t total_texture_count = 0;
     size_t array_size = 0;
     subsystem_allocator_rollback_point_t rollback_point = { 0 };
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(allocator_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_registry_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
-    if(0 == max_texture_count_ || UINT16_MAX < max_texture_count_) {
+    if(0 == max_texture_count_ || (UINT16_MAX - MAX_BUILTIN_TEXTURE_COUNT) < max_texture_count_) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
         ERROR_MESSAGE("texture_registry_create(%s) - Provided max_texture_count_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         goto cleanup;
     }
-    if(!size_mul_checked(max_texture_count_, sizeof(registry_entry_t), &array_size)) {
+    total_texture_count = max_texture_count_ + MAX_BUILTIN_TEXTURE_COUNT;
+    if(!size_mul_checked(total_texture_count, sizeof(registry_entry_t), &array_size)) {
         ret = RESOURCE_REGISTRY_OVERFLOW;
         ERROR_MESSAGE("texture_registry_create(%s) - array size overflow.", resource_registry_result_to_str(ret));
         goto cleanup;
@@ -225,8 +174,14 @@ resource_registry_result_t texture_registry_create(size_t max_texture_count_, su
         goto cleanup;
     }
 
-    tmp_registry->max_texture_count = max_texture_count_;
+    tmp_registry->max_texture_count = total_texture_count;
     tmp_registry->entries = tmp_entries;
+
+    ret = builtin_textures_initialize(tmp_registry, backend_context_);
+    if(RESOURCE_REGISTRY_SUCCESS != ret) {
+        ERROR_MESSAGE("texture_registry_create(%s) - builtin_textures_initialize failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
 
     // Result validation.
 #if defined(DEBUG_BUILD) || defined(TEST_BUILD)
@@ -255,37 +210,6 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_のNULLを全Build Modeで検査する。
- * - DEBUG / TESTでは、全EntryのOwned Resourceを破棄する前に
- *   Registry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼し、
- *   canonical validationを省略する。
- * - GPU Textureが借用するBackend Contextのlifetimeは、
- *   GPU Texture Resource側のcontractとcallerの責務とする。
- *
- * Deinitialization:
- * - Empty Stateを含む全Entryに対して
- *   registry_entry_deinitialize()を実行する。
- * - Reference Countの値によって終了処理を切り替えない。
- * - 各EntryのResource Name、CPU Texture、GPU Textureを破棄する。
- * - 全Entryの終了処理後、max_texture_countを0に設定する。
- *
- * Failure:
- * - 引数不正またはDEBUG / TESTでcanonical validationに
- *   失敗した場合、終了処理を開始しない。
- * - 各Resourceのdestroy APIはvoidであり、
- *   個別の破棄結果を取得・伝播しない。
- * - 下位destroy APIが内部で破棄を中断した場合、
- *   Registryは解放完了を確認できない。
- *
- * Postconditions:
- * - 正常終了後のRegistryは利用可能なstable object modelから
- *   外れるため、canonical validationを実行しない。
- */
 void texture_registry_deinitialize(texture_registry_t* registry_) {
     if(NULL == registry_) {
         ERROR_MESSAGE("texture_registry_deinitialize(%s) - provided registry_ is NULL.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
@@ -303,30 +227,6 @@ void texture_registry_deinitialize(texture_registry_t* registry_) {
     registry_->max_texture_count = 0;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_、resource_name_、out_exists_のNULLと、
- *   Resource Nameの空文字列を全Build Modeで検査する。
- * - Resource NameでEntry配列を検索するため、
- *   DEBUG / TESTではRegistry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼する。
- * - 登録名だけに限定したValidationも可能だが、
- *   既存Validatorとの重複実装を避け、
- *   Registry全体のcanonical validationを使用する。
- *
- * Lookup:
- * - Resource Nameの検索はfind_by_name()に委譲する。
- * - 未登録は正常な検索結果として扱う。
- * - 検索によってReference Countを変更しない。
- *
- * Result:
- * - 検索完了後にout_exists_へ登録状態を出力する。
- * - 失敗時はout_exists_を変更しない。
- * - Registryの状態を変更しないため、
- *   Result validationとPostconditions validationは行わない。
- */
 resource_registry_result_t texture_registry_exists(const texture_registry_t* registry_, const char* resource_name_, bool* out_exists_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -359,111 +259,55 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_のNULL、Texture IDの範囲、
- *   および対象EntryのRegistered Stateを全Build Modeで検査する。
- * - Texture IDによって対象Entryへ直接アクセスし、
- *   Entry配列全体を走査しないため、
- *   Registry全体のcanonical validationは実行しない。
- * - GPU Textureの内部状態をconsumeせず、
- *   既存ポインタをborrowとして返すだけなので、
- *   GPU Textureのcanonical validationも実行しない。
- *
- * Result:
- * - 戻り値はRegistryが所有するGPU Textureへのconst borrowである。
- * - Reference Countを変更せず、利用権を新たに取得しない。
- * - Registryの状態を変更しないため、
- *   Result validationとPostconditions validationは行わない。
- */
-const texture_gpu_resource_t* texture_registry_gpu_resource_get(const texture_registry_t* registry_, uint16_t texture_id_) {
+resource_registry_result_t texture_registry_exists_by_id(const texture_registry_t* registry_, uint16_t texture_id_, bool* out_exists_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    bool exists = false;
+
+    // Preconditions.
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_exists_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!texture_registry_is_valid(registry_)) {
+        ret = RESOURCE_REGISTRY_DATA_CORRUPTED;
+        ERROR_MESSAGE("texture_registry_exists_by_id(%s) - Precondition validation failed for 'registry_'.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+#endif
+
+    if(!texture_id_is_in_range(registry_, texture_id_)) {
+        exists = false;
+    } else if(registry_entry_is_registered(&registry_->entries[texture_id_])) {
+        exists = true;
+    } else {
+        exists = false;
+    }
+
+    *out_exists_ = exists;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+const texture_resource_t* texture_registry_resource_get(const texture_registry_t* registry_, uint16_t texture_id_) {
     if(NULL == registry_) {
-        ERROR_MESSAGE("texture_registry_gpu_resource_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("texture_registry_resource_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return NULL;
     }
     if(!texture_id_is_in_range(registry_, texture_id_)) {
-        ERROR_MESSAGE("texture_registry_gpu_resource_get(%s) - provided texture_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
+        ERROR_MESSAGE("texture_registry_resource_get(%s) - provided texture_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
         return NULL;
     }
     if(!registry_entry_is_registered(&registry_->entries[texture_id_])) {
-        ERROR_MESSAGE("texture_registry_gpu_resource_get(%s) - provided texture_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
+        ERROR_MESSAGE("texture_registry_resource_get(%s) - provided texture_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
         return NULL;
     }
 
-    return registry_->entries[texture_id_].gpu_resource;
+    return registry_->entries[texture_id_].texture_resource;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_のNULL、Texture IDの範囲、
- *   および対象EntryのRegistered Stateを全Build Modeで検査する。
- * - Texture IDによって対象Entryへ直接アクセスし、
- *   Entry配列全体を走査しないため、
- *   Registry全体のcanonical validationは実行しない。
- * - CPU Textureの内部状態をconsumeせず、
- *   既存ポインタをborrowとして返すだけなので、
- *   CPU Textureのcanonical validationも実行しない。
- *
- * Result:
- * - 戻り値はRegistryが所有するCPU Textureへのconst borrowである。
- * - Reference Countを変更せず、利用権を新たに取得しない。
- * - Registryの状態を変更しないため、
- *   Result validationとPostconditions validationは行わない。
- */
-const texture_cpu_resource_t* texture_registry_cpu_resource_get(const texture_registry_t* registry_, uint16_t texture_id_) {
-    if(NULL == registry_) {
-        ERROR_MESSAGE("texture_registry_cpu_resource_get(%s) - provided registry_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return NULL;
-    }
-    if(!texture_id_is_in_range(registry_, texture_id_)) {
-        ERROR_MESSAGE("texture_registry_cpu_resource_get(%s) - provided texture_id_ is not valid.", resource_registry_result_to_str(RESOURCE_REGISTRY_INVALID_ARGUMENT));
-        return NULL;
-    }
-    if(!registry_entry_is_registered(&registry_->entries[texture_id_])) {
-        ERROR_MESSAGE("texture_registry_cpu_resource_get(%s) - provided texture_id_ is not registered.", resource_registry_result_to_str(RESOURCE_REGISTRY_BAD_OPERATION));
-        return NULL;
-    }
-
-    return registry_->entries[texture_id_].cpu_resource;
-}
-
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_、resource_name_、out_texture_id_のNULLと、
- *   Resource Nameの空文字列を全Build Modeで検査する。
- * - Resource NameによってEntry配列を検索するため、
- *   DEBUG / TESTではRegistry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼する。
- *
- * Preflight:
- * - find_by_name()によって対象Resourceの登録状態を確認する。
- * - 未登録の場合はBAD_OPERATIONとして扱う。
- * - 対象EntryのindexがUINT16_MAX以下であることを確認する。
- * - Reference CountがUINT16_MAXに達している場合は
- *   LIMIT_EXCEEDEDとして扱う。
- * - これらの条件が成立するまでReference Countを変更しない。
- *
- * Commit:
- * - 対象EntryのReference Countを1増加させる。
- * - Resource Name、CPU Texture、GPU Texture、
- *   およびTexture IDとの対応は変更しない。
- *
- * Postconditions:
- * - Commitは検証済みReference Countに対する単一の加算であり、
- *   Registered Stateの構造を維持する。
- * - Commit後のcanonical validationは実行しない。
- * - Reference Countの加算後にTexture IDを出力する。
- *
- * Failure:
- * - Commit前の失敗ではRegistryと出力先を変更しない。
- * - DATA_CORRUPTEDの場合、Registryの内部整合性は保証しない。
- */
 resource_registry_result_t texture_registry_acquire(texture_registry_t* registry_, const char* resource_name_, uint16_t* out_texture_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -497,6 +341,11 @@ resource_registry_result_t texture_registry_acquire(texture_registry_t* registry
         ERROR_MESSAGE("texture_registry_acquire(%s) - Resource registry is corrupted.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
+    if(texture_id_is_builtin(tmp_texture_id)) {
+        *out_texture_id_ = tmp_texture_id;
+        ret = RESOURCE_REGISTRY_SUCCESS;
+        goto cleanup;
+    }
     if(!u16_add_checked(registry_->entries[tmp_index].reference_count, 1, &tmp_reference_count)) {
         ret = RESOURCE_REGISTRY_LIMIT_EXCEEDED;
         ERROR_MESSAGE("texture_registry_acquire(%s) - Reference count overflow.", resource_registry_result_to_str(ret));
@@ -512,54 +361,7 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - Registry、Resource Name、CPU / GPU Textureの所有Pointer、
- *   Texture IDの出力Pointerについて、NULL条件を検査する。
- * - CPU / GPU Textureの所有PointerがNULLの場合は
- *   BAD_OPERATIONとして扱う。
- * - Resource Nameの空文字列を全Build Modeで検査する。
- * - callerから受け取るCPU / GPU Textureについて、
- *   全Build Modeでcanonical validationする。
- * - invalidなCPU / GPU TextureはINVALID_ARGUMENTとして扱う。
- * - Resource Nameの重複検索と空きEntryの探索に先立ち、
- *   DEBUG / TESTではRegistry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼する。
- *
- * Preflight:
- * - Resource Nameが未登録であることを確認する。
- * - registry_entry_is_empty()によって空きEntryを探索する。
- * - 空きEntryが存在しない場合はLIMIT_EXCEEDEDとして扱う。
- * - Resource Nameの複製をCommit前に完了する。
- * - これらの処理が成功するまでRegistryとcallerの所有状態を
- *   変更しない。
- *
- * Commit:
- * - CPU Texture、GPU Texture、Resource Nameの
- *   所有ポインタを対象Entryに格納する。
- * - Reference Countを1に初期化する。
- * - Empty StateからRegistered Stateへの遷移を成立させる。
- *
- * Postconditions:
- * - DEBUG / TESTでは、登録後にRegistry全体をcanonical validationし、
- *   Commit後のstable stateが成立していることを確認する。
- * - RELEASEでは、PreconditionsとCommitのcontractを信頼し、
- *   canonical validationを省略する。
- * - caller側の所有ポインタのNULL初期化およびTexture IDの出力は、
- *   Postconditions validationの成功後に行う。
- *
- * Failure:
- * - Commit前の回復可能な失敗では、一時Resource Nameを破棄し、
- *   Registryとcaller側の所有状態を変更しない。
- * - DATA_CORRUPTED発生時は、通常のcleanupによる
- *   一時Resource Nameの破棄を行わない。
- * - Commit後のPostconditions validationで失敗した場合、
- *   Ownership Transferの完了状態およびRegistryの状態復元を
- *   保証しない。
- */
-resource_registry_result_t texture_registry_register(texture_registry_t* registry_, const char* resource_name_, texture_gpu_resource_t** gpu_resource_, texture_cpu_resource_t** cpu_resource_, uint16_t* out_texture_id_) {
+resource_registry_result_t texture_registry_register(texture_registry_t* registry_, const char* resource_name_, texture_resource_t** texture_resource_, uint16_t* out_texture_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
     choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
@@ -571,10 +373,8 @@ resource_registry_result_t texture_registry_register(texture_registry_t* registr
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(gpu_resource_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(*gpu_resource_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
-    IF_ARG_NULL_GOTO_CLEANUP(cpu_resource_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(*cpu_resource_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
+    IF_ARG_NULL_GOTO_CLEANUP(texture_resource_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(*texture_resource_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
     IF_ARG_NULL_GOTO_CLEANUP(out_texture_id_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
     if('\0' == resource_name_[0]) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
@@ -588,14 +388,9 @@ resource_registry_result_t texture_registry_register(texture_registry_t* registr
         goto cleanup;
     }
 #endif
-    if(!texture_cpu_resource_is_valid(*cpu_resource_)) {
+    if(!texture_resource_is_valid(*texture_resource_)) {
         ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("texture_registry_register(%s) - Provided *cpu_resource_ is not valid.", resource_registry_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!texture_gpu_resource_is_valid(*gpu_resource_)) {
-        ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
-        ERROR_MESSAGE("texture_registry_register(%s) - Provided *gpu_resource_ is not valid.", resource_registry_result_to_str(ret));
+        ERROR_MESSAGE("texture_registry_register(%s) - Provided *texture_resource_ is not valid.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
     if(find_by_name(registry_, resource_name_, &tmp_index)) {   // リソースの重複チェック
@@ -605,7 +400,7 @@ resource_registry_result_t texture_registry_register(texture_registry_t* registr
     }
 
     // Preflight.
-    for(size_t i = 0; i != registry_->max_texture_count; ++i) {
+    for(size_t i = MAX_BUILTIN_TEXTURE_COUNT; i != registry_->max_texture_count; ++i) {
         if(registry_entry_is_empty(&registry_->entries[i])) {
             found_free_slot = true;
             tmp_index = i;
@@ -628,8 +423,7 @@ resource_registry_result_t texture_registry_register(texture_registry_t* registr
 
     // Commit.
     // entry登録, 所有権移動commit
-    registry_->entries[tmp_index].cpu_resource = *cpu_resource_;
-    registry_->entries[tmp_index].gpu_resource = *gpu_resource_;
+    registry_->entries[tmp_index].texture_resource = *texture_resource_;
     registry_->entries[tmp_index].resource_name = tmp_name;
     registry_->entries[tmp_index].reference_count = 1;
 
@@ -643,8 +437,7 @@ resource_registry_result_t texture_registry_register(texture_registry_t* registr
 #endif
 
     // Output.
-    *cpu_resource_ = NULL;
-    *gpu_resource_ = NULL;
+    *texture_resource_ = NULL;
     tmp_name = NULL;
 
     *out_texture_id_ = (uint16_t)tmp_index;
@@ -660,46 +453,6 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - registry_のNULLを全Build Modeで検査する。
- * - DEBUG / TESTでは、Registry全体をcanonical validationする。
- * - RELEASEでは、成立済みのRegistry internal contractを信頼する。
- * - Texture IDの範囲と対象EntryのRegistered Stateを
- *   全Build Modeで直接検査する。
- * - 未登録EntryへのReleaseはBAD_OPERATIONとして扱う。
- *
- * Validation Scope:
- * - ReleaseはRegistryの状態を変更するため、DEBUG / TESTでは
- *   診断範囲を広げてRegistry全体をcanonical validationする。
- * - Operationの対象は単一Entryであるため、
- *   Registry全体の検査は実行上必須の条件ではない。
- * - Validation Costが問題となる場合は、対象Entryのみの
- *   canonical validationへ変更する選択肢がある。
- *
- * Commit:
- * - Reference Countが2以上の場合はReference Countを
- *   1減少させ、Resourceの登録状態を維持する。
- * - Reference Countが1の場合はregistry_entry_deinitialize()へ
- *   委譲し、Resource Name、CPU Texture、GPU Textureを破棄する。
- * - 最後の利用権が返却された場合、正常な破棄処理によって
- *   対象EntryがEmpty Stateとなる。
- *
- * Postconditions:
- * - Reference Countの減算のみの場合、Registered Stateを維持する。
- * - 最後の利用権の返却では、下位destroy APIのcontractを信頼する。
- * - 破棄済みResourceの再検証や、Commit後の
- *   canonical validationは実行しない。
- *
- * Failure:
- * - Commit前の失敗ではRegistryを変更しない。
- * - 各Resourceのdestroy APIはvoidであるため、
- *   内部の破棄失敗をResultとして検出・伝播しない。
- * - 下位destroy APIが破棄を完了できなかった場合、
- *   EntryがEmpty Stateになったことは保証できない。
- */
 resource_registry_result_t texture_registry_release(texture_registry_t* registry_, uint16_t texture_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 
@@ -722,6 +475,10 @@ resource_registry_result_t texture_registry_release(texture_registry_t* registry
         ERROR_MESSAGE("texture_registry_release(%s) - provided texture id entry is empty.", resource_registry_result_to_str(ret));
         goto cleanup;
     }
+    if(texture_id_is_builtin(texture_id_)) {
+        ret = RESOURCE_REGISTRY_SUCCESS;
+        goto cleanup;
+    }
 
     // Commit.
     if(1 == registry_->entries[texture_id_].reference_count) {
@@ -736,106 +493,268 @@ cleanup:
     return ret;
 }
 
-/*
- * Canonical Validation Policy
- *
- * - Registryのcanonical validityを診断する公開Validatorであり、
- *   Build Modeによって検査内容を変更しない。
- * - RegistryのNULL、最大登録数の範囲、Entry配列のNULLを
- *   先に検査し、明らかに不正な構造を走査しない。
- * - 最大登録数を走査上限として全Entryを検証する。
- * - 各Entryのcanonical validityはregistry_entry_is_valid()へ
- *   委譲する。
- * - 各EntryはReference Countを含めて、
- *   Empty StateまたはRegistered Stateを満たす必要がある。
- * - Registered StateではResource Name、CPU Texture、
- *   GPU Textureのallocation-level validityを確認する。
- * - それぞれのOwned Resourceのcanonical validityは
- *   対応するResource ModuleのValidatorへ委譲する。
- *
- * Validation Limitations:
- * - Resource NameのEntry間一意性は検証しない。
- * - CPU / GPU Texture間の画像情報の一致は検証しない。
- * - Registry本体とEntry配列のallocation-level validityは
- *   検証しない。
- * - Allocator全体の内部状態は検証しない。
- *
- * - Registry本体とEntry配列のmemory readabilityおよび
- *   lifetimeはcallerのcontractとして扱う。
- * - Registryの状態を変更せず、追加のvalidationも実行しない。
- */
+// AI(Chat GPT) Generated.
 bool texture_registry_is_valid(const texture_registry_t* registry_) {
     if(NULL == registry_) {
         return false;
     }
-    if(0 == registry_->max_texture_count || UINT16_MAX < registry_->max_texture_count) {
+    if(MAX_BUILTIN_TEXTURE_COUNT >= registry_->max_texture_count || UINT16_MAX < registry_->max_texture_count) {
         return false;
     }
     if(NULL == registry_->entries) {
         return false;
     }
-    for(size_t i = 0; i != registry_->max_texture_count; ++i) {
-        if(!registry_entry_is_valid(&registry_->entries[i])) {
+    for(size_t i = 0; i != MAX_BUILTIN_TEXTURE_COUNT; ++i) {
+        if(!registry_entry_is_registered(&registry_->entries[i])) {
+            return false;
+        }
+        if(1 != registry_->entries[i].reference_count) {
             return false;
         }
     }
+
+#if ENABLE_VALID_DEEP == 1
+    // Builtin Texture Entries.
+    for(size_t i = 0; i != MAX_BUILTIN_TEXTURE_COUNT; ++i) {
+        const registry_entry_t* entry = &registry_->entries[i];
+
+        if(!registry_entry_is_valid(entry)) {
+            return false;
+        }
+        if(!choco_string_is_equal(choco_string_c_str(entry->resource_name), s_builtin_texture_names[i])) {
+            return false;
+        }
+    }
+
+    // Regular Texture Entries.
+    for(size_t i = MAX_BUILTIN_TEXTURE_COUNT;
+        i != registry_->max_texture_count; ++i) {
+        const registry_entry_t* entry = &registry_->entries[i];
+
+        if(!registry_entry_is_valid(entry)) {
+            return false;
+        }
+        if(registry_entry_is_empty(entry)) {
+            continue;
+        }
+
+        for(size_t j = 0; j != MAX_BUILTIN_TEXTURE_COUNT; ++j) {
+            if(choco_string_is_equal(choco_string_c_str(entry->resource_name), s_builtin_texture_names[j])) {
+                return false;
+            }
+        }
+    }
+#endif
+
     return true;
 }
 
 // ============================================================
 // Lifecycle
 // ============================================================
-/*
- * Private Helper Contract
+/**
+ * @brief Entryが所有するResourceを破棄し、Reference Countを0にする。
  *
- * - Entryが所有するResource Name、CPU Texture、GPU Textureを
- *   この順に破棄する。
- * - 各Resourceの破棄は対応するdestroy APIへ委譲する。
- * - 破棄処理後、Reference Countを0に設定する。
- * - Empty StateのEntryにも適用できる。
- * - 正常に全Resourceが破棄された場合、EntryはEmpty Stateとなる。
+ * @param[in,out] entry_ 終了処理対象のEntry
  *
- * Preconditions:
- * - entry_のNULLを検査する。
- * - NULLの場合は処理せずreturnする。
- * - NULL以外のEntryについては、所有ポインタがそれぞれ
- *   Empty / Registered Stateのcontractを満たすことを
- *   callerが保証する。
- * - 本HelperはEntryのcanonical validationを実行しない。
- *
- * Failure:
- * - 各destroy APIはvoidであり、破棄結果を受け取らない。
- * - 下位destroy APIが破棄を中断した場合でも、
- *   Reference Countの0への設定は実行する。
- * - その場合、EntryのEmpty State成立は保証されない。
- * - 本Helperはrollbackを行わない。
- *
- * Postconditions:
- * - 正常な内部状態で実行された場合、
- *   すべての所有Resourceが破棄され、EntryはEmpty Stateとなる。
- * - 終了後のcanonical validationは実行しない。
+ * @pre 非NULLのentry_は有効なEntryであること。
+ * @post 正常終了時、EntryはEmpty Stateとなる。
  */
 static void registry_entry_deinitialize(registry_entry_t* entry_) {
     if(NULL == entry_) {
         return;
     }
     choco_string_destroy(&entry_->resource_name);
-    texture_cpu_resource_destroy(&entry_->cpu_resource);
-    texture_gpu_resource_destroy(&entry_->gpu_resource);
+    texture_resource_destroy(&entry_->texture_resource);
     entry_->reference_count = 0;
+}
+
+static resource_registry_result_t builtin_textures_initialize(texture_registry_t* registry_, renderer_backend_context_t* backend_context_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    texture_result_t ret_texture = TEXTURE_INVALID_ARGUMENT;
+    choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
+
+    texture_resource_t* tmp_texture_builtin_red = NULL;
+    texture_resource_t* tmp_texture_builtin_green = NULL;
+    texture_resource_t* tmp_texture_builtin_blue = NULL;
+    texture_resource_t* tmp_texture_builtin_white = NULL;
+    texture_resource_t* tmp_texture_builtin_flat_normal = NULL;
+
+    choco_string_t* builtin_texture_name_red = NULL;
+    choco_string_t* builtin_texture_name_green = NULL;
+    choco_string_t* builtin_texture_name_blue = NULL;
+    choco_string_t* builtin_texture_name_white = NULL;
+    choco_string_t* builtin_texture_name_flat_normal = NULL;
+
+    texture_gpu_config_t gpu_config;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(backend_context_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+
+    gpu_config.format = TEXTURE_FORMAT_RGB8;
+    gpu_config.mag_filter_config = TEXTURE_MAG_FILTER_CONFIG_NEAREST;
+    gpu_config.min_filter_config = TEXTURE_MIN_FILTER_CONFIG_NEAREST;
+    gpu_config.wrap_config_s_axis = TEXTURE_WRAP_CONFIG_CLAMP_TO_EDGE;
+    gpu_config.wrap_config_t_axis = TEXTURE_WRAP_CONFIG_CLAMP_TO_EDGE;
+
+    // Resource Create
+    // Builtin Texture Red
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_red_pixels_get(), &tmp_texture_builtin_red);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_RED], &builtin_texture_name_red);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture Green
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_green_pixels_get(), &tmp_texture_builtin_green);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_GREEN], &builtin_texture_name_green);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture Blue
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_blue_pixels_get(), &tmp_texture_builtin_blue);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_BLUE], &builtin_texture_name_blue);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture White
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_white_pixels_get(), &tmp_texture_builtin_white);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_WHITE], &builtin_texture_name_white);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Builtin Texture Flat Normal
+    ret_texture = texture_resource_create(backend_context_, &gpu_config, 1, 1, builtin_texture_flat_normal_pixels_get(), &tmp_texture_builtin_flat_normal);
+    if(TEXTURE_SUCCESS != ret_texture) {
+        ret = resource_registry_result_convert_texture(ret_texture);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - texture_resource_create failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(s_builtin_texture_names[BUILTIN_TEXTURE_ID_FLAT_NORMAL], &builtin_texture_name_flat_normal);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = resource_registry_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("builtin_textures_initialize(%s) - choco_string_create_from_c_string failed.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Commit.
+    // entry登録, 所有権移動commit
+    registry_->entries[BUILTIN_TEXTURE_ID_RED].texture_resource = tmp_texture_builtin_red;
+    registry_->entries[BUILTIN_TEXTURE_ID_RED].resource_name = builtin_texture_name_red;
+    registry_->entries[BUILTIN_TEXTURE_ID_RED].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_GREEN].texture_resource = tmp_texture_builtin_green;
+    registry_->entries[BUILTIN_TEXTURE_ID_GREEN].resource_name = builtin_texture_name_green;
+    registry_->entries[BUILTIN_TEXTURE_ID_GREEN].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_BLUE].texture_resource = tmp_texture_builtin_blue;
+    registry_->entries[BUILTIN_TEXTURE_ID_BLUE].resource_name = builtin_texture_name_blue;
+    registry_->entries[BUILTIN_TEXTURE_ID_BLUE].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_WHITE].texture_resource = tmp_texture_builtin_white;
+    registry_->entries[BUILTIN_TEXTURE_ID_WHITE].resource_name = builtin_texture_name_white;
+    registry_->entries[BUILTIN_TEXTURE_ID_WHITE].reference_count = 1;
+
+    registry_->entries[BUILTIN_TEXTURE_ID_FLAT_NORMAL].texture_resource = tmp_texture_builtin_flat_normal;
+    registry_->entries[BUILTIN_TEXTURE_ID_FLAT_NORMAL].resource_name = builtin_texture_name_flat_normal;
+    registry_->entries[BUILTIN_TEXTURE_ID_FLAT_NORMAL].reference_count = 1;
+
+    tmp_texture_builtin_red = NULL;
+    tmp_texture_builtin_green = NULL;
+    tmp_texture_builtin_blue = NULL;
+    tmp_texture_builtin_white = NULL;
+    tmp_texture_builtin_flat_normal = NULL;
+
+    builtin_texture_name_red = NULL;
+    builtin_texture_name_green = NULL;
+    builtin_texture_name_blue = NULL;
+    builtin_texture_name_white = NULL;
+    builtin_texture_name_flat_normal = NULL;
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    if(RESOURCE_REGISTRY_DATA_CORRUPTED == ret || RESOURCE_REGISTRY_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != tmp_texture_builtin_red) {
+        texture_resource_destroy(&tmp_texture_builtin_red);
+    }
+    if(NULL != tmp_texture_builtin_green) {
+        texture_resource_destroy(&tmp_texture_builtin_green);
+    }
+    if(NULL != tmp_texture_builtin_blue) {
+        texture_resource_destroy(&tmp_texture_builtin_blue);
+    }
+    if(NULL != tmp_texture_builtin_white) {
+        texture_resource_destroy(&tmp_texture_builtin_white);
+    }
+    if(NULL != tmp_texture_builtin_flat_normal) {
+        texture_resource_destroy(&tmp_texture_builtin_flat_normal);
+    }
+
+    if(NULL != builtin_texture_name_red) {
+        choco_string_destroy(&builtin_texture_name_red);
+    }
+    if(NULL != builtin_texture_name_green) {
+        choco_string_destroy(&builtin_texture_name_green);
+    }
+    if(NULL != builtin_texture_name_blue) {
+        choco_string_destroy(&builtin_texture_name_blue);
+    }
+    if(NULL != builtin_texture_name_white) {
+        choco_string_destroy(&builtin_texture_name_white);
+    }
+    if(NULL != builtin_texture_name_flat_normal) {
+        choco_string_destroy(&builtin_texture_name_flat_normal);
+    }
+
+    return ret;
 }
 
 // ============================================================
 // State Queries
 // ============================================================
-/*
- * Texture IDがRegistryのEntry配列の範囲内にあることを判定する。
+/**
+ * @brief Texture IDがEntry配列の範囲内にあるか判定する。
  *
- * - registry_がNULLの場合はfalseを返す。
- * - texture_id_がmax_texture_count未満であることを確認する。
- * - 対象Entryの登録状態やcanonical validityは検査しない。
- * - Texture ID = 0も有効なindexとして扱う。
- * - RegistryおよびEntryの状態を変更しない。
+ * @param[in] registry_ 対象のRegistry
+ * @param[in] texture_id_ 判定対象のTexture ID
+ *
+ * @retval true 範囲内
+ * @retval false 範囲外、またはregistry_がNULL
  */
 static bool texture_id_is_in_range(const texture_registry_t* registry_, uint16_t texture_id_) {
     if(NULL == registry_) {
@@ -847,21 +766,13 @@ static bool texture_id_is_in_range(const texture_registry_t* registry_, uint16_t
     return true;
 }
 
-/*
- * EntryがEmpty Stateの構造的条件を満たすことを判定する。
+/**
+ * @brief EntryがEmpty Stateの構造的条件を満たすか判定する。
  *
- * Empty State:
- * - Resource Name、CPU Texture、GPU Textureの
- *   すべての所有ポインタがNULLである。
- * - Reference Countが0である。
+ * @param[in] entry_ 判定対象のEntry
  *
- * - NULL EntryはEmpty Stateとして扱わない。
- * - いずれかの条件が成立しない場合はfalseを返す。
- * - Owned Resourceのcanonical validityは検査しない。
- * - 本Predicateは新規登録可能なEntryの探索にも使用する。
- *
- * - !registry_entry_is_registered()と同義ではない。
- *   Corrupted Entryは両Predicateでfalseとなる場合がある。
+ * @retval true Empty State
+ * @retval false Empty Stateではない、またはentry_がNULL
  */
 static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL == entry_) {
@@ -870,10 +781,7 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     if(NULL != entry_->resource_name) {
         return false;
     }
-    if(NULL != entry_->cpu_resource) {
-        return false;
-    }
-    if(NULL != entry_->gpu_resource) {
+    if(NULL != entry_->texture_resource) {
         return false;
     }
     if(0 != entry_->reference_count) {
@@ -882,22 +790,13 @@ static bool registry_entry_is_empty(const registry_entry_t* entry_) {
     return true;
 }
 
-/*
- * EntryがRegistered Stateの構造的条件を満たすことを判定する。
+/**
+ * @brief EntryがRegistered Stateの構造的条件を満たすか判定する。
  *
- * Registered State:
- * - Resource Name、CPU Texture、GPU Textureの
- *   すべての所有ポインタがNULLではない。
- * - Reference Countが1以上である。
+ * @param[in] entry_ 判定対象のEntry
  *
- * - NULL EntryはRegistered Stateとして扱わない。
- * - いずれかの条件が成立しない場合はfalseを返す。
- * - Owned Resourceのcanonical validityは検査しない。
- * - Registered Stateの完全な整合性は
- *   registry_entry_is_valid()が検証する。
- *
- * - !registry_entry_is_empty()と同義ではない。
- *   Corrupted Entryは両Predicateでfalseとなる場合がある。
+ * @retval true Registered State
+ * @retval false Registered Stateではない、またはentry_がNULL
  */
 static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_) {
@@ -906,10 +805,7 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     if(NULL == entry_->resource_name) {
         return false;
     }
-    if(NULL == entry_->cpu_resource) {
-        return false;
-    }
-    if(NULL == entry_->gpu_resource) {
+    if(NULL == entry_->texture_resource) {
         return false;
     }
     if(0 == entry_->reference_count) {
@@ -918,41 +814,20 @@ static bool registry_entry_is_registered(const registry_entry_t* entry_) {
     return true;
 }
 
+static bool texture_id_is_builtin(uint16_t texture_id_) {
+    return texture_id_ < MAX_BUILTIN_TEXTURE_COUNT;
+}
+
 // ============================================================
 // Validation
 // ============================================================
-/*
- * Entryのcanonical validityを判定する。
+/**
+ * @brief EntryのCanonical Validityを検証する。
  *
- * Validation Scope:
- * - NULL Entryはinvalidとする。
- * - Empty Stateの構造的条件を満たすEntryはvalidとする。
- * - Empty StateでないEntryはRegistered Stateの
- *   構造的条件を満たす必要がある。
- * - Registered Stateでは、Resource Name、CPU Texture、
- *   GPU TextureがGeneral Allocator管理下の
- *   current live allocationであることを確認する。
- * - Resource NameがvalidなChoco Stringであり、
- *   空文字列ではないことを確認する。
- * - CPU / GPU Textureのcanonical validityを検証する。
+ * @param[in] entry_ 検証対象のEntry
  *
- * Validation Responsibility:
- * - Resource Nameの内部整合性は
- *   Choco Stringのcanonical validatorに委譲する。
- * - CPU Textureの内部整合性は
- *   texture_cpu_resource_is_valid()に委譲する。
- * - GPU Textureの内部整合性は
- *   texture_gpu_resource_is_valid()に委譲する。
- * - Owned Pointerのallocation-level validityは、
- *   Child Validatorの呼び出しより前に確認する。
- *
- * Validation Limitations:
- * - 他EntryとのResource Nameの一意性は検証しない。
- * - CPU / GPU Texture間の画像情報の一致は検証しない。
- * - Registry本体とEntry配列の整合性は検証しない。
- *
- * - Reference CountとResourceの登録状態の矛盾を検出する。
- * - Entryの状態を変更しない。
+ * @retval true Empty State、または所有ResourceとResource Nameが有効なRegistered State
+ * @retval false Entryが無効
  */
 static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(NULL == entry_) {
@@ -969,12 +844,6 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(!general_allocator_ptr_is_allocated(entry_->resource_name)) {
         return false;
     }
-    if(!general_allocator_ptr_is_allocated(entry_->cpu_resource)) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(entry_->gpu_resource)) {
-        return false;
-    }
 
     // 登録済みentryの検査
     if(!choco_string_is_valid(entry_->resource_name)) {
@@ -983,10 +852,7 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
     if(0 == choco_string_length(entry_->resource_name)) {
         return false;
     }
-    if(!texture_cpu_resource_is_valid(entry_->cpu_resource)) {
-        return false;
-    }
-    if(!texture_gpu_resource_is_valid(entry_->gpu_resource)) {
+    if(!texture_resource_is_valid(entry_->texture_resource)) {
         return false;
     }
     return true;
@@ -995,24 +861,21 @@ static bool registry_entry_is_valid(const registry_entry_t* entry_) {
 // ============================================================
 // Lookup
 // ============================================================
-/*
- * Resource Nameに対応するRegistered Entryを検索する。
+/**
+ * @brief 指定名に対応するRegistered Entryを検索する。
  *
- * - Entry配列を先頭から走査する。
- * - Registered Stateの構造的条件を満たすEntryだけを検索する。
- * - Resource Nameの比較はChoco Stringへ委譲する。
- * - 発見した場合は対応するEntry indexをout_index_へ出力する。
- * - 未発見の場合はfalseを返し、out_index_を変更しない。
- * - NULL引数の場合もfalseを返す。
+ * @param[in] registry_ 検索対象のRegistry
+ * @param[in] name_ 検索するResource Name
+ * @param[out] out_index_ Entry Indexの格納先
  *
- * Validation:
- * - 本HelperはRegistry全体やEntryのcanonical validationを行わない。
- * - Registryと登録済みResourceの内部整合性については、
- *   callerが成立済みのinternal contractを保証する。
- * - 登録状態の構造的判定以外に、Entryのcorruptionを
- *   診断することは本Helperの責務ではない。
+ * @pre registry_は有効なRegistryであること。
+ * @pre name_はNUL終端文字列であること。
  *
- * - Registryの登録状態およびReference Countを変更しない。
+ * @post 発見時、Entry Indexを*out_index_に格納する。
+ * @post 未発見時、出力先は変更されない。
+ *
+ * @retval true 発見
+ * @retval false 未発見、またはNULL引数
  */
 static bool find_by_name(const texture_registry_t* registry_, const char* name_, size_t* out_index_) {
     size_t tmp_slot = 0;

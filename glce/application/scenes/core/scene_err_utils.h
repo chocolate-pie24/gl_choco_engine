@@ -17,6 +17,7 @@ extern "C" {
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/meshes/core/mesh_types.h"
+#include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
 #include "engine/systems/renderer/render_packet/core/render_packet_types.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
@@ -44,6 +45,8 @@ scene_result_t scene_result_convert_camera(camera_result_t result_);
 scene_result_t scene_result_convert_light(light_result_t result_);
 
 scene_result_t scene_result_convert_choco_string(choco_string_result_t result_);
+
+scene_result_t scene_result_convert_resource_pipeline(resource_pipeline_result_t result_);
 
 #ifdef __cplusplus
 }

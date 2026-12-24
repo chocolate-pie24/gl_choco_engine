@@ -54,12 +54,16 @@
 extern "C" {
 #endif
 
+#include "engine/base/linmath.h"
+#include "engine/core/geometry_primitive/vertex.h"
+
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 
-typedef struct untextured_mesh_geometry untextured_mesh_geometry_t;
 typedef struct aabb_3d aabb_3d_t;
 
-geometry_result_t geometry_conversion_untextured_mesh_geometry_to_aabb_3d(const untextured_mesh_geometry_t* src_geometry_, aabb_3d_t* dst_geometry_);
+#define AABB_LINE_VERTEX_COUNT 24
+
+geometry_result_t geometry_conversion_aabb_3d_to_line_vertices(const aabb_3d_t* src_aabb_, vec4u8_t color_, line_vertex_t dst_vertices_[AABB_LINE_VERTEX_COUNT]);
 
 #ifdef __cplusplus
 }
