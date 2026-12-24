@@ -606,9 +606,9 @@ Mesh Resource OperationはStatelessであり、Geometry / Textureの名前を使
 
 Textured Geometryの基本実装（2026-12-23）では、専用Resource ManagerがRegistry / VBO / EBO Managerを所有する。Registry EntryはResource Name / Reference Count / Geometryを所有し、GeometryはVBO / EBOのAllocation DescriptorとDraw Rangeおよび要求時のOptional Local AABBを保持する。Geometry ObjectとOptional AABBはGeneral Allocatorから取得し、Vertex / U32 Local Index配列をborrowしてUploadする。CPU配列を永続所有しない。最終ReleaseではGeometryが両RangeをManagerに返し、Registry終了後に両GPU Buffer Managerを破棄する。Manager / RegistryのSubsystem Allocatorによる管理と、独立したGPU Buffer Manager等の正常破棄・Rollbackを区別する。
 
-Textured Geometry Import ConfigはNameをコピー所有し、CallerのVertex / Index配列をborrowしてAABB生成要求を伝える。現時点はVertex入力のみ。ConfigはCallerが破棄し、Mesh / Registryに永続保持しない。Textured Mesh ValueはGeometry ID / Phong Material ID / Diffuse・Specular・Normal Texture IDを保持する。基本描画実装で取得 / ReleaseするRightはGeometry / Phong Materialのみであり、3 Texture IDのゼロ初期化値はPlaceholderであってBuiltin TextureのRightを取得したことを意味しない。Texture Registryは既存Frontend直接所有・他Meshとの共用を維持し、各Map導入時に通常 / Builtin Right、BindingとRollbackを接続する。Mesh自身のRegistryは設けない。
+Textured Geometry Import ConfigはNameをコピー所有し、CallerのVertex / Index配列をborrowしてAABB生成要求を伝える。現時点はVertex入力のみ。ConfigはCallerが破棄し、Mesh / Registryに永続保持しない。Textured Mesh ValueはGeometry ID / Phong Material ID / Diffuse・Specular・Normal Texture IDを保持する。2026-12-24時点では5 IDすべてに対応するResource RightをMesh Resource Operationで取得する。Geometry / Phong Material / Diffuse / Specular / Normalの取得が完了してからMesh Valueを出力し、回復可能な途中失敗では取得済みRightを返す。Releaseは各IDの存在確認後に対応Ownerを通じて各Rightを返す。通常Textureは同一IDを複数Mapで取得した場合も取得ごとにReleaseし、Builtinは固定Reference Countを維持する。Texture Registryは既存Frontend直接所有・他Meshとの共用を維持し、Mesh自身のRegistryは設けない。3 MapそれぞれのConfig / Resource Nameが必要であり、明示的なBuiltin指定は可能だが、省略を自動でDefaultへ解決するAPIは未実装。DATA_CORRUPTED確定後は通常Cleanupを続けない。
 
-Render PacketのTextured Mesh追加は既存Frame Allocator所有・Reset契約に従う。Mesh ValueをPacketのStorageへコピーするが、新たなResource Rightは発生しない。CallerはDraw完了までGeometry / Material等の利用権を維持する。Packet ResetはCPU側Storageの論理Lifetimeを終えるが、Mesh ReleaseやGPU Buffer Rangeの解放ではない。種別別のPacket Storage / APIの共通化は後続TODO-084で検討し、現行所有契約を変更しない。
+Render PacketのTextured Mesh追加は既存Frame Allocator所有・Reset契約に従う。Mesh ValueをPacketのStorageへコピーするが、新たなResource Rightは発生しない。CallerはDraw完了までGeometry / Phong Material / 3 Textureの利用権を維持する。Packet ResetはCPU側Storageの論理Lifetimeを終えるが、Mesh ReleaseやGPU Buffer Rangeの解放ではない。種別別のPacket Storage / APIの共通化は後続TODO-084で検討し、現行所有契約を変更しない。
 
 上記は現行の正常経路とRollbackの設計を示す。全Failure Pathの検証完了やValidation Policyへの全面適合を意味しない。
 
@@ -639,10 +639,10 @@ Application向け`renderer_frontend_config_t`は`renderer_registry_config_t`と`
 
 2026-12-10以降の既存9 GPU Buffer ManagerのInstance構成とStatic / Dynamicの区分を維持し、2026-12-23にTextured専用VBO / EBO Managerを2 Instance追加した（計11）。TexturedはGeometry数、Vertex数、Index数、最大Allocation数を独立指定し、VBOはVertex容量×sizeof(textured_vertex_t)、EBOはIndex容量×sizeof(uint32_t)をChecked Arithmeticで算出し、各要素サイズをAlignmentに使用する。B-08.A / B / C / Dで5 Managerの直接OwnerをGeometry Resource Managerへ移管した（Line / Point Normal / Static PointそれぞれVBO 1、UI VBO / EBO 2）。Dynamic Point VBO ManagerはFrontend直接Field、従来9 Instanceのうち残る3 ManagerはUI Textの集約構造で所有する。Resource Registries集約構造はFont Registryのみ。既存UI TextのShared EBO以外の共有化は行わない。GPU Buffer Status取得APIとApplication表示は2026-12-11に実装したが、移行済みLine / Static Point / Untextured / Dynamic Point / UIの表示用Snapshot再接続は保留。UI VBO / EBO Status Getterは実装済み。正常ObjectのStatus取得と表示用への変換を分離する案をB-08.Eに残す。Accountingの意味は§8を参照。新Config / Byte容量指定・Render Resource廃止の全面移行は延期し、現実装のConfig契約を維持する。
 
-### 12.4 Texture / Font ResourceのCPU・GPU Lifetime（2026-12-22更新）
+### 12.4 Texture / Font ResourceのCPU・GPU Lifetime（2026-12-24更新）
 
 ```text
-UI Mesh Resource Operation: texture_import_or_acquire (通常Resource取得中のみ)
+UI / Textured Mesh Resource Operations: texture_import_or_acquire (通常Resource取得中のみ)
     ├─ Temporary CPU Pixel Data (General Allocator)
     └─ Unregistered Texture Resource (登録成功まで)
 
@@ -671,7 +671,7 @@ Font Registry
               └─ Backend Context (borrow)
 ```
 
-Texture RegistryはRenderer Frontendが直接所有し、Texture Pipeline / 専用Texture Resource Managerは設けない。通常TextureのUI Mesh Resource Operationのprivate helperは既存名をAcquireし、未登録の場合のみBMP Loader / Solid Color生成 → Texture Resource Create → Registry Registerを行う。CPU Pixel DataをCreateにborrowし、Upload後にBMP Loader固有のPixel DestroyまたはGeneral Allocator Free（TEXTURE Tag）で解放する。RegistryはCPU Pixel Dataを保存せず、登録成功時にTexture ResourceのOwnershipを取得する。通常ResourceのみAcquireでReference Count増加、最終Releaseで破棄する。回復可能な失敗では一時Data・未登録Resourceを取得側が解放し、DATA_CORRUPTED確定後は通常Cleanupを行わない。
+Texture RegistryはRenderer Frontendが直接所有し、Texture Pipeline / 専用Texture Resource Managerは設けない。UI / Textured Mesh Resource Operationの各private helperは既存名をAcquireし、未登録の場合のみBMP Loader（UIは任意Solid Color生成にも対応）→ Texture Resource Create → Registry Registerを行う。Textured MeshはFILE / BUILTINを使用し、Builtinは固定IDの既登録Resourceを利用する。CPU Pixel DataをCreateにborrowし、Upload後にBMP Loader固有のPixel DestroyまたはGeneral Allocator Free（TEXTURE Tag）で解放する。RegistryはCPU Pixel Dataを保存せず、登録成功時にTexture ResourceのOwnershipを取得する。通常ResourceのみAcquireでReference Count増加、最終Releaseで破棄する。回復可能な失敗では一時Data・未登録Resourceを取得側が解放し、DATA_CORRUPTED確定後は通常Cleanupを行わない。
 
 BuiltinはStatic constのRGB8 Pixel Data（5 Asset）を `texture_registry_create()` 内からborrowしてUploadする。Asset Data自体をAllocatorで確保・Copy・Move・Freeしない。Registryのprivate helperがGPU Texture Resource・Nameを一時所有し5種生成完了後に固定SlotへCommitする。回復可能な構築失敗時は未Commit Resource・Nameを解放し、RegistryのSubsystem AllocatorをRollbackする。登録後のName / Texture ResourceのOwnerはRegistry。通常容量に5 Slot加算、Entry型は共通。Builtin Reference Countは固定1とし、Acquire / Releaseでは増減・破棄しない。Registry Deinitialize時に通常Entryと共に所有Resourceを解放し、Backend ContextはResourceの終了まで生存させる。固定ID・Nameの詳細は2026-12-22のDesign Decisionを参照。Solid Color生成経路は任意色用途として維持する。
 
@@ -679,7 +679,7 @@ Texture ResourceはGeneral Allocatorから取得する独立Objectであり、Ba
 
 Font RegistryはTexture Registryと独立し、Font Atlas AssetのPointer IdentityとReference Countに基づきTexture Resourceを所有する。Atlas / Glyph DataはFont用途の静的Assetであり、通常Texture取得経路の一時Pixel Dataと異なり解放しない。AtlasのLifetimeはCaller Contractに従う。
 
-Upload時のUnit 0は一時的な操作値であり、Texture ResourceのLifetime・Identity・Ownershipに含まれない。Draw時のUnitはRenderer Frontendが用途に応じて指定する。同じBuiltin White IDはDiffuse / Specular用途に共用可能。Builtin Textureの静的Asset / 常駐Registry Entryは実装済み。
+Upload時のUnit 0は一時的な操作値であり、Texture ResourceのLifetime・Identity・Ownershipに含まれない。Draw時のUnitはRenderer Frontendが用途に応じて指定する。Textured MeshはDiffuse = 0 / Normal = 1 / Specular = 2を設定・Bindし、Sampler Uniformとの対応を維持する。Unit自体はResource Rightではない。同じBuiltin White IDはDiffuse / Specular用途に共用可能。Builtin Textureの静的Asset / 常駐Registry Entryは実装済み。
 
 本節はB-01 / B-02、B-08.DおよびB-03〜B-06の実装結果を示す。Line / Point Normal / Static Point / UIは§12.2のOwnershipへ移行済み。Dynamic PointもFrontend直接VBO所有・CPU一時Geometryへ移行済み。残るUI Text / Fontの管理責務・Font Pipelineの存廃は今後個別設計する。Frontend DomainのStateless Moduleは移行済みSliceで実装済みだが、Render Packet拡張 / Frame Lifecycle（B-08.F）は未実装。現行Scene側Reset契約を維持する。
 
@@ -689,4 +689,6 @@ Upload時のUnit 0は一時的な操作値であり、Texture ResourceのLifetim
 
 2026-12-21の更新: 最新照合Sourceは `glce_source_context(20261220-235812).txt`。開発者からUI Meshを含む描画成功報告がある。関連Sourceの静的照合に基づく更新であり、今回の文書更新では追加Build / GPU実行・Failure Injection・Commit / Mergeを行っていない。全Build ModeのClean Build / Link、全Scene回帰、Range / Reference Countの詳細検証、終了時解放および最終Commit結果は未確認。
 
-2026-12-22の§12.4更新は `glce_source_context(20261222-040124).txt` のBuiltin Asset / Texture Registry Create / Acquire / Release / UI取得経路の静的照合と開発者による基本描画成功報告に基づく。全Failure Path・Lifecycleの実測確認は未実施。2026-12-23のTextured Mesh基本実装は§12.2 / §12.3に反映した。Texture Right取得・Bindingは未実装、実GPUでのCube描画・全Scene回帰・終了時包括検証は未確認。最終5 ID構成のTexture契約は§12.4の通常 / Builtin Lifetimeを適用する方針。
+2026-12-22の§12.4更新は `glce_source_context(20261222-040124).txt` のBuiltin Asset / Texture Registry Create / Acquire / Release / UI取得経路の静的照合と開発者による基本描画成功報告に基づく。全Failure Path・Lifecycleの実測確認は未実施。2026-12-23のTextured Mesh基本実装は§12.2 / §12.3に反映した。当時はTexture Right取得・BindingとCube実描画が未完了だった。最終5 ID構成には§12.4の通常 / Builtin Lifetimeを適用する方針とした。
+
+2026-12-24の更新: `glce_source_context(20261223-222002).txt` のTextured Mesh Resource Operation / Renderer / Shader / test_sceneを照合し、5 IDの取得・Release・Rollback、共有Texture Registry、3 Sampler Bindingを§12.2 / §12.4に反映した。開発者によるBuild・回転Cube描画・各Mapの視覚効果確認報告がある。今回の文書更新自体では追加Build / GPU実行・全Failure Path / Reference Count / 終了時包括検証・実際のCommit / Merge結果確認を行っていない。残検証はTODO-014、Map省略Interface・横断ArchitectureはTODO-084へ引き継ぐ。
