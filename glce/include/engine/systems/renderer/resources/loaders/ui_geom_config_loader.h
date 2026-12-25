@@ -28,39 +28,9 @@
  *
  * @section ui_geom_config_format UI Geometry Configuration Format
  *
- * Line Format:
- * - fileはlogical line単位で解析する。
- * - blank lineは無視する。
- * - comment lineは、任意のleading space / horizontal tabの後に
- *   '#'を置くことで記述する。
- * - blank / comment以外のlineはkey/value lineでなければならない。
- * - key/value lineは`key = value`形式で記述する。
- * - key/value lineには'='がちょうど1つ存在しなければならない。
- * - key、value、および'='の周囲にはspace / horizontal tabを記述できる。
- * - keyまたはvalue token内部にspace / horizontal tabを含めることはできない。
- * - inline commentはサポートしない。
- *
- * Supported Keys:
- * - supported keyはcase-sensitiveである。
- * - `icon_width`
- * - `icon_height`
- * - unsupported keyを含むfileは受理しない。
- * - `icon_width`と`icon_height`はそれぞれ必須である。
- * - 各keyはfile内にちょうど1回だけ記述しなければならない。
- * - keyの記述順序は問わない。
- *
- * Value Representation:
- * - `icon_width`および`icon_height`はdecimal integer textとして記述する。
- * - valueはASCII digit ('0'..'9')のみで構成する。
- * - '+'および'-' signはサポートしない。
- * - value tokenは1文字以上10文字以下とする。
- * - numeric valueは1以上INT32_MAX以下でなければならない。
- * - leading zeroは現在のformatでは許可する。
- *
- * File Validity:
- * - 上記syntaxおよびsupported keyの条件をすべて満たし、
- *   `icon_width`と`icon_height`の両方からvalidなui_geom_config_tを
- *   構築できるfileのみをsupported `.ui_geom` fileとして扱う。
+ * File Formatの仕様は以下のドキュメントに従う。
+ * - docs/asset_formats/ui_geometry_ja.md
+ * - docs/asset_formats/ui_geometry_en.md
  *
  * @par AI支援:
  * - 本セクションはChatGPTを用いて草案を作成し、
@@ -83,17 +53,18 @@ extern "C" {
  * @brief UI geometry configurationを保持するvalue type
  *
  * @details
- * `.ui_geom` fileから読み込まれたUI geometryのconfiguration valueを保持する。
+ * `.ui_geom` fileから読み込まれたUI geometryのconfiguration valueと、
+ * config file formatのversionを保持する。
  *
  * Valid Representation:
  * - icon_width > 0
  * - icon_height > 0
- *
- * `ui_geom_config_is_valid()`が本typeのcanonical validityを定義する。
+ * - config_file_versionは1である。
  */
 typedef struct ui_geom_config {
     int32_t icon_width;    /**< UI geometryの幅 */
     int32_t icon_height;   /**< UI geometryの高さ */
+    uint16_t config_file_version;   /**< Configuration File FormatのVersion */
 } ui_geom_config_t;
 
 /**
@@ -153,6 +124,7 @@ loader_result_t ui_geom_config_loader_load(const char* config_fullpath_, ui_geom
  * - config_はNULLではない。
  * - icon_width > 0
  * - icon_height > 0
+ * - config_file_versionは1である。
  *
  * 本validatorはconfiguration fileのtext representation、
  * supported key、required field、duplicate key等のfile-level validityは扱わない。

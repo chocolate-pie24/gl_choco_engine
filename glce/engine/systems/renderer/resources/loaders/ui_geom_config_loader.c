@@ -46,6 +46,7 @@
  * empty stringは、そのconfiguration keyがまだ収集されていないstateを表す。
  */
 typedef struct ui_geom_config_state {
+    char version[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char icon_width[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char icon_height[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
 } ui_geom_config_state_t;
@@ -55,6 +56,7 @@ typedef struct ui_geom_config_state {
 // ============================================================
 static const char* const s_key_str_icon_width = "icon_width";       /**< 設定値(矩形領域形状指定(幅): key文字列) */
 static const char* const s_key_str_icon_height = "icon_height";     /**< 設定値(矩形領域形状指定(高さ): key文字列) */
+static const char* const s_key_str_version = "version";             /**< 設定値(バージョン: key文字列) */
 static const char* const s_int64_scan_format = "%" SCNd64 " %c";
 
 // ============================================================
@@ -72,53 +74,7 @@ static loader_result_t config_state_parse(const ui_geom_config_state_t* state_, 
 // ============================================================
 // Public API
 // ============================================================
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - config_fullpath_およびout_config_がNULLではないことをchecked preconditionとして検査する。
- * - config_fullpath_[0]がNULではないことを確認し、
- *   empty pathをLOADER_INVALID_ARGUMENTとしてrejectする。
- * - config_fullpath_が読み取り可能なNUL terminated stringを参照すること、および
- *   out_config_が書き込み可能なstorageを参照することは
- *   C pointerから検査できないため、caller側のtrusted / hard preconditionとして扱う。
- *
- * External representation validation:
- * - 本APIは`.ui_geom` fileに対するExternal Trust Boundaryを所有するため、
- *   external file contentのvalidationはRELEASE_BUILDを含む通常実行経路で行う。
- * - config_state_collect()によってline syntax、supported key、
- *   duplicate key等のfile-level representationを検査しながら
- *   temporary configuration stateを構築する。
- * - config_state_parse()によってrequired field、numeric representation、
- *   int32_tへの変換可能性を検査しながらtemporary ui_geom_config_tを構築する。
- * - external file由来のunsupported representationは
- *   established internal stateのcorruptionとは扱わず、
- *   LOADER_UNSUPPORTED_FILEとしてrejectする。
- *
- * Result validation:
- * - constructed temporary configはcaller-visible outputへcopyする前に
- *   ui_geom_config_is_valid()によってcanonical validationする。
- * - このvalidationは、external representationから構築されたcandidateを
- *   GLCE内部のtrusted ui_geom_config_tとしてadmissionする
- *   trust promotionの最終判定として行う。
- * - External Trust Boundaryで必要なsemantic validationであるため、
- *   BUILD_MODEによって省略しない。
- * - validation failureはuntrusted external inputのunsupported semanticとして扱い、
- *   LOADER_UNSUPPORTED_FILEを返す。
- *
- * Postcondition validation:
- * - out_config_へのcopy後にautomatic Postcondition validationは行わない。
- * - canonical validation済みのtemporary configをvalue copyするだけであり、
- *   copyによってsemantic validityは変化しないため、
- *   同一validationをcopy後に再実行しない。
- * - failure pathではOutputへ到達しないため、
- *   out_config_の既存内容は変更しない。
- *
- * DATA_CORRUPTED handling:
- * - subordinate moduleからLOADER_DATA_CORRUPTEDが伝播した場合は、
- *   normal cleanupによってcorrupted stateへ追加accessすることを避けるため、
- *   cleanup resourceのdestroy処理を実行しない。
- */
+
 loader_result_t ui_geom_config_loader_load(const char* config_fullpath_, ui_geom_config_t* out_config_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
@@ -192,25 +148,14 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * - 本API自身がui_geom_config_tのexplicit canonical validatorであるため、
- *   別のcanonical validationは実行しない。
- * - config_ == NULLはinvalid representationとしてfalseを返す。
- * - icon_width > 0およびicon_height > 0を
- *   ui_geom_config_tのcanonical semantic validityとして検査する。
- * - explicit validatorであるため、BUILD_MODEによってvalidation scopeを変更しない。
- * - 本validatorはtypedなui_geom_config_tだけを対象とし、
- *   source `.ui_geom` fileのsyntax、required key、duplicate key等は検査しない。
- * - validation中に対象stateを変更しないため、
- *   Result validationおよびPostcondition validationは必要としない。
- */
 bool ui_geom_config_is_valid(const ui_geom_config_t* config_) {
     if(NULL == config_) {
         return false;
     }
     if(0 >= config_->icon_height || 0 >= config_->icon_width) {
+        return false;
+    }
+    if(0 == config_->config_file_version || 1 < config_->config_file_version) {
         return false;
     }
     return true;
@@ -241,11 +186,6 @@ bool ui_geom_config_is_valid(const ui_geom_config_t* config_) {
  *   collected valueのnumeric / semantic validityを保証しない。
  * - failure時、out_state_は途中まで更新されている場合がある。
  *
- * Validation:
- * - line_countのincrementがsize_t overflowしないことを確認する。
- *   diagnostic用line countをboundedに更新するために必要である。
- * - fs_stream_text_file_line_read()のfailureはLoader resultへ変換して返す。
- * - line contentのformat validationはline_collect()以下へ委譲する。
  */
 static loader_result_t config_state_collect(fs_stream_t* fs_stream_,  choco_string_t* line_string_, ui_geom_config_state_t* out_state_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -313,12 +253,6 @@ cleanup:
  *   対応するfieldがstate_へ反映される。
  * - invalid lineはLOADER_UNSUPPORTED_FILEとしてrejectする。
  *
- * Validation:
- * - glce_config_utility_line_type_get()によってlogical line representationを分類する。
- * - UI Geometry Configuration Formatで許可されないline typeを
- *   external file format violationとしてrejectするために行う。
- * - key/value syntaxおよびformat-specific key validationは
- *   key_value_collect()へ委譲する。
  */
 static loader_result_t line_collect(ui_geom_config_state_t* state_, const choco_string_t* line_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -372,14 +306,6 @@ cleanup:
  * - unsupported key、duplicate key、またはunsupported key/value representationは
  *   trusted configuration stateとして受理しない。
  *
- * Validation:
- * - glce_config_utility_key_value_parse()によって
- *   common key/value lexical / syntactic representationを検査する。
- * - parsed keyが`icon_width`または`icon_height`のいずれかであることを確認する。
- *   `.ui_geom` formatで定義されていないkeyをrejectするために必要である。
- * - duplicate keyおよびdestination capacityのvalidationはvalue_store()へ委譲する。
- * - numeric valueのparseおよびsemantic range validationは
- *   config_state_parse()へ委譲する。
  */
 static loader_result_t key_value_collect(ui_geom_config_state_t* state_, const char* line_, size_t line_length_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -415,6 +341,12 @@ static loader_result_t key_value_collect(ui_geom_config_state_t* state_, const c
             ERROR_MESSAGE("key_value_collect(%s) - value_store failed. key = %s, value = %s.", loader_result_to_str(ret), key_value.key, key_value.value);
             goto cleanup;
         }
+    } else if(choco_string_is_equal(s_key_str_version, key_value.key)) {
+        ret = value_store(state_->version, GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE, key_value.value);
+        if(LOADER_SUCCESS != ret) {
+            ERROR_MESSAGE("key_value_collect(%s) - value_store failed. key = %s, value = %s.", loader_result_to_str(ret), key_value.key, key_value.value);
+            goto cleanup;
+        }
     } else {
         ret = LOADER_UNSUPPORTED_FILE;
         ERROR_MESSAGE("key_value_collect(%s) - Undefined key. key = %s", loader_result_to_str(ret), key_value.key);
@@ -445,12 +377,6 @@ cleanup:
  *   NUL terminated stringを保持する。
  * - failure時、dst_の内容は変更しない。
  *
- * Validation:
- * - dst_[0]がNULであることを確認する。
- *   non-empty destinationは同一keyが既に収集済みであることを表すため、
- *   duplicate keyとしてLOADER_UNSUPPORTED_FILEを返す。
- * - value lengthと終端NULがdst_buffer_size_内に収まることを確認する。
- *   fixed-size destinationへのbounded copyを保証するために必要である。
  */
 static loader_result_t value_store(char* dst_, size_t dst_buffer_size_, const char* value_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -496,34 +422,18 @@ cleanup:
  * - out_config_は書き込み可能なui_geom_config_tを参照する。
  *
  * Responsibility:
- * - state_に収集されたicon_width / icon_heightのtext representationを
- *   integer valueへparseする。
+ * - required fieldであるdiffuseおよびversionをparseする。
  * - parse済みvalueからui_geom_config_t candidateを構築する。
  *
  * Postconditions:
- * - LOADER_SUCCESSの場合、
- *   out_config_->icon_widthおよびout_config_->icon_heightへ
- *   parse済みのint32_t valueを出力する。
+ * - LOADER_SUCCESSの場合、指定値のparseまたは
+ *   デフォルト値の補完によってすべてのfieldが確定し、
+ *   out_config_へ格納されている。
  * - LOADER_SUCCESSはui_geom_config_tのcanonical semantic validityを保証しない。
  *   icon_width > 0およびicon_height > 0の最終validationは
  *   ui_geom_config_is_valid()へ委譲する。
  * - failure時、out_config_の既存内容は変更しない。
  *
- * Validation:
- * - icon_width / icon_heightの先頭characterがASCII digit ('0'..'9')であることを確認する。
- *   required keyが未収集のempty state、および'+' / '-' signを含む
- *   unsupported value representationをrejectするために行う。
- * - 各value textが10文字以下であることを確認する。
- *   `.ui_geom` formatで許可するint32_t decimal representationの
- *   最大桁数を超えるvalueをparse前にrejectするために行う。
- * - sscanf()によってvalue全体がdecimal integerとしてparse可能であり、
- *   integer以外の追加characterを含まないことを確認する。
- * - parse resultがINT32_MAX以下であることを確認する。
- *   ui_geom_config_tのint32_t fieldへ安全に変換できる範囲へ制限するために行う。
- *
- * - numeric valueが0より大きいことは本helperでは検査しない。
- *   これはui_geom_config_tのsemantic validityであり、
- *   public canonical validatorであるui_geom_config_is_valid()が所有する。
  */
 static loader_result_t config_state_parse(const ui_geom_config_state_t* state_, ui_geom_config_t* out_config_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -532,6 +442,7 @@ static loader_result_t config_state_parse(const ui_geom_config_state_t* state_, 
     int parse_result = 0;
     int64_t tmp_height = 0;
     int64_t tmp_width = 0;
+    int64_t tmp_version = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(state_, ret, LOADER_INVALID_ARGUMENT);
@@ -544,7 +455,7 @@ static loader_result_t config_state_parse(const ui_geom_config_state_t* state_, 
         ret = LOADER_UNSUPPORTED_FILE;
         goto cleanup;
     }
-    if(10 < strlen(state_->icon_height) || 10 < strlen(state_->icon_width)) {  // int32_tの最大桁数チェック
+    if(10 < strlen(state_->icon_height) || 10 < strlen(state_->icon_width) || 5 < strlen(state_->version)) {  // int32_t, uint16_tの最大桁数チェック
         ret = LOADER_UNSUPPORTED_FILE;
         goto cleanup;
     }
@@ -564,8 +475,15 @@ static loader_result_t config_state_parse(const ui_geom_config_state_t* state_, 
         goto cleanup;
     }
 
+    parse_result = sscanf(state_->version, s_int64_scan_format, &tmp_version, &extra);
+    if(1 != parse_result) {
+        ret = LOADER_UNSUPPORTED_FILE;
+        ERROR_MESSAGE("config_state_parse(%s) - parse failed.", loader_result_to_str(ret));
+        goto cleanup;
+    }
+
     // Result validation.
-    if(INT32_MAX < tmp_height || INT32_MAX < tmp_width) {
+    if(INT32_MAX < tmp_height || INT32_MAX < tmp_width || 0 >= tmp_version || UINT16_MAX < tmp_version) {
         ret = LOADER_UNSUPPORTED_FILE;
         ERROR_MESSAGE("config_state_parse(%s) - parse failed.", loader_result_to_str(ret));
         goto cleanup;
@@ -574,6 +492,7 @@ static loader_result_t config_state_parse(const ui_geom_config_state_t* state_, 
     // Output.
     out_config_->icon_height = (int32_t)tmp_height;
     out_config_->icon_width = (int32_t)tmp_width;
+    out_config_->config_file_version = (uint16_t)tmp_version;
 
     ret = LOADER_SUCCESS;
 

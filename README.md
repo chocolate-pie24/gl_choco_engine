@@ -8,6 +8,7 @@
   - [Contributing](#contributing)
   - [Directory Layout](#directory-layout)
   - [Documentation](#documentation)
+    - [Asset File Formats](#asset-file-formats)
     - [AI Context Generation](#ai-context-generation)
     - [Planned project-wide policies](#planned-project-wide-policies)
   - [Setup](#setup)
@@ -150,6 +151,15 @@ The design documents are currently written primarily in Japanese. Because they a
 
 - [Coding Style](docs/design/coding_style.md)
   Project-wide naming, API semantics, module structure, and coding conventions.
+
+### Asset File Formats
+
+GLCE defines native asset file formats for geometry, materials, and meshes.
+
+For file format specifications and asset reference rules, see:
+
+- [Asset File Formats (Japanese)](docs/asset_formats/README_ja.md)
+- [Asset File Formats (English)](docs/asset_formats/README_en.md)
 
 ### AI Context Generation
 

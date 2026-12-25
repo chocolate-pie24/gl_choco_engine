@@ -8,6 +8,7 @@
 #include <stdio.h>  // for sscanf
 #include <string.h>
 #include <math.h>   // for isfinite
+#include <inttypes.h>
 
 #include "engine/base/choco_macros.h"
 #include "engine/base/choco_message.h"
@@ -44,6 +45,7 @@
  * - 一度収集したfieldは再設定しない。
  */
 typedef struct phong_material_config_state {
+    char version[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char ambient[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char diffuse[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char specular[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
@@ -57,9 +59,11 @@ static const char* const s_key_str_ambient = "ambient";
 static const char* const s_key_str_diffuse = "diffuse";
 static const char* const s_key_str_specular = "specular";
 static const char* const s_key_str_shininess = "shininess";
+static const char* const s_key_str_version = "version";
 
 static const char* const s_vec3f_scan_format = " [ %f , %f , %f ] %n";
 static const char* const s_float_scan_format = "%f%n";
+static const char* const s_int64_scan_format = "%" SCNd64 " %n";
 
 // ============================================================
 // Private Function Declarations
@@ -82,57 +86,7 @@ static bool shininess_is_valid(float value_);
 // ============================================================
 // Public API
 // ============================================================
-/*
- * API-specific Validation Policy
- *
- * Preconditions:
- * - config_fullpath_およびout_config_がNULLではないことを
- *   checked preconditionとして検査する。
- * - config_fullpath_[0]がNULではないことを確認し、
- *   empty pathをLOADER_INVALID_ARGUMENTとしてrejectする。
- * - config_fullpath_が読み取り可能なNUL terminated stringを参照すること、
- *   out_config_が書き込み可能なstorageを参照することは、
- *   C pointerから検査できないためcaller側のtrusted / hard preconditionとする。
- *
- * External representation validation:
- * - 本APIはExternal Trust Boundary ownerであるため、
- *   external file contentのrequired validationを全Buildで実行する。
- * - config_state_collect()によってline syntax、supported key、
- *   duplicate key等を検査しながらtemporary stateを構築する。
- * - config_state_parse()によってdiffuseの必須指定と、
- *   指定されたfieldのnumeric syntaxを検査する。
- * - 省略されたOptional Fieldには規定のデフォルト値を適用し、
- *   temporary material configurationを構築する。
- * - 現行のsscanf()によるfloat変換では、表現範囲外入力の事前検証を行わない。
- *   この制約はheaderのTemporary Numeric Input Contractに従う。
- * - external file由来のunsupported representationは
- *   established internal stateのcorruptionとして扱わず、
- *   LOADER_UNSUPPORTED_FILEとしてrejectする。
- *
- * Result validation:
- * - temporary configurationをcaller-visible outputへ公開する前に、
- *   phong_material_config_is_valid()でcanonical validationする。
- * - このvalidationは、numeric syntaxが成立したcandidateについて
- *   Material固有のsemantic validityを確認し、
- *   trusted representationとして受理するために行う。
- * - External Trust Boundaryでのtrust promotionに必要なため、
- *   BUILD_MODEによって省略しない。
- * - validation failureはunsupported external representationとして扱い、
- *   LOADER_UNSUPPORTED_FILEを返す。
- *
- * Postcondition validation:
- * - out_config_へのcopy後にautomatic Postcondition validationは行わない。
- * - validation済みtemporary configurationをvalue copyするだけであり、
- *   copyによってsemantic validityは変化しないため、
- *   同一validationを再実行しない。
- * - failure pathではOutputへ到達しないため、
- *   out_config_の既存内容は変更しない。
- *
- * DATA_CORRUPTED handling:
- * - subordinate moduleからLOADER_DATA_CORRUPTEDが伝播した場合、
- *   corrupted stateへ追加accessすることを避けるため、
- *   temporary resourceの通常destroy処理を実行しない。
- */
+
 loader_result_t phong_material_config_loader_load(const char* config_fullpath_, phong_material_config_t* out_config_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
@@ -206,26 +160,14 @@ cleanup:
     return ret;
 }
 
-/*
- * API-specific Validation Policy
- *
- * - 本API自身がphong_material_config_tのexplicit canonical validatorであるため、
- *   別のcanonical validationは実行しない。
- * - config_ == NULLはinvalid representationとしてfalseを返す。
- * - 各Material propertyのprivate validatorを使用し、
- *   finite性およびMaterial固有のnumeric rangeを検査する。
- * - explicit validatorであるため、
- *   BUILD_MODEによってvalidation scopeを変更しない。
- * - 本validatorはtypedなphong_material_config_tを対象とし、
- *   external fileのsyntax、required key、duplicate key等は検査しない。
- * - 対象stateのmutationやresult candidateの構築を行わないため、
- *   Result validationおよびPostcondition validationは必要としない。
- */
 bool phong_material_config_is_valid(const phong_material_config_t* config_) {
     if(NULL == config_) {
         return false;
     }
     if(!diffuse_is_valid(config_->diffuse) || !ambient_is_valid(config_->ambient) || !specular_is_valid(config_->specular) || !shininess_is_valid(config_->shininess)) {
+        return false;
+    }
+    if(0 == config_->config_file_version || 1 < config_->config_file_version) {
         return false;
     }
     return true;
@@ -256,10 +198,6 @@ bool phong_material_config_is_valid(const phong_material_config_t* config_) {
  * - この段階ではrequired fieldの充足やnumeric / semantic validityを保証しない。
  * - failure時、out_state_は途中まで更新されている場合がある。
  *
- * Validation:
- * - line_countがsize_t overflowしないことを確認する。
- * - file読み取りのfailureをLoader resultへ変換して返す。
- * - line contentのformat validationはline_collect()以下へ委譲する。
  */
 static loader_result_t config_state_collect(fs_stream_t* fs_stream_,  choco_string_t* line_string_, phong_material_config_state_t* out_state_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -327,11 +265,6 @@ cleanup:
  *   対応するfieldがstate_へ反映される。
  * - invalid lineはLOADER_UNSUPPORTED_FILEとしてrejectする。
  *
- * Validation:
- * - logical lineのclassificationにより、
- *   supportedなline categoryであることを確認する。
- * - key/value syntaxおよびMaterial固有のkey validationは
- *   key_value_collect()へ委譲する。
  */
 static loader_result_t line_collect(phong_material_config_state_t* state_, const choco_string_t* line_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -386,15 +319,6 @@ cleanup:
  * - unsupported key、duplicate key、unsupported representationを
  *   validなconfiguration entryとして受理しない。
  *
- * Validation:
- * - common key/value lexical / syntactic representationの検査は
- *   glce_config_utility_key_value_parse()へ委譲する。
- * - parsed keyがambient、diffuse、specular、shininessの
- *   いずれかであることを確認する。
- * - duplicate keyおよびdestination capacityの検査は
- *   value_store()へ委譲する。
- * - numeric parsingはconfig_state_parse()へ、
- *   Material固有のsemantic validationはPublic Validatorへ委譲する。
  */
 static loader_result_t key_value_collect(phong_material_config_state_t* state_, const char* line_, size_t line_length_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -442,6 +366,12 @@ static loader_result_t key_value_collect(phong_material_config_state_t* state_, 
             ERROR_MESSAGE("key_value_collect(%s) - value_store failed. key = %s, value = %s.", loader_result_to_str(ret), key_value.key, key_value.value);
             goto cleanup;
         }
+    } else if(choco_string_is_equal(s_key_str_version, key_value.key)) {
+        ret = value_store(state_->version, GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE, key_value.value);
+        if(LOADER_SUCCESS != ret) {
+            ERROR_MESSAGE("key_value_collect(%s) - value_store failed. key = %s, value = %s.", loader_result_to_str(ret), key_value.key, key_value.value);
+            goto cleanup;
+        }
     } else {
         ret = LOADER_UNSUPPORTED_FILE;
         ERROR_MESSAGE("key_value_collect(%s) - Undefined key. key = %s", loader_result_to_str(ret), key_value.key);
@@ -476,11 +406,6 @@ cleanup:
  *   NUL terminated stringを保持する。
  * - failure時、dst_の内容は変更しない。
  *
- * Validation:
- * - dst_[0]がNULであることを確認し、
- *   既に収集済みのfieldへの再設定をLOADER_UNSUPPORTED_FILEとしてrejectする。
- * - value lengthと終端NULがdestination capacity内に収まることを確認し、
- *   fixed-size bufferへのcopyを安全に実行できることを保証する。
  */
 static loader_result_t value_store(char* dst_, size_t dst_buffer_size_, const char* value_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -531,29 +456,16 @@ cleanup:
  * Responsibility:
  * - temporary stateに収集されたvalue tokenを解析し、
  *   phong_material_config_tのcandidateを構築する。
- * - required fieldであるdiffuseをparseする。
+ * - required fieldをparseする。
  * - Optional Fieldは指定されていればparseし、
  *   未指定の場合は規定のデフォルト値を適用する。
- * - required fieldの欠落やunsupported numeric syntaxをrejectする。
- * - Material固有のsemantic validityの判定は行わない。
  *
  * Postconditions:
- * - LOADER_SUCCESSの場合、指定値のparseまたは
- *   デフォルト値の補完によって4つのfieldがすべて確定し、
+ * - LOADER_SUCCESSの場合、すべてのfieldが確定し、
  *   out_config_へ格納されている。
- * - この段階ではfinite性やMaterial固有のnumeric rangeを保証しない。
+ * - LOADER_SUCCESSはphong_material_config_tのcanonical validityを保証しない。
  * - failure時、out_config_の既存内容は変更しない。
  *
- * Validation:
- * - sscanf()の変換個数によってrequired numeric componentの存在と
- *   numeric syntaxの成立を確認する。
- * - %nで取得したconsumed lengthをvalue tokenのlengthと比較し、
- *   余分な文字が残っていないことを確認する。
- * - malformed numeric representationはLOADER_UNSUPPORTED_FILEとしてrejectする。
- * - 現行のsscanf("%f")はfloatの表現範囲外入力を安全にrejectしない。
- *   その制約はheaderのTemporary Numeric Input Contractに従う。
- * - 構築されたcandidateのsemantic validationは、
- *   上位のphong_material_config_loader_load()が所有する。
  */
 static loader_result_t config_state_parse(const phong_material_config_state_t* state_, phong_material_config_t* out_config_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
@@ -564,6 +476,7 @@ static loader_result_t config_state_parse(const phong_material_config_state_t* s
     vec3f_t tmp_ambient = { 0 };
     vec3f_t tmp_specular = { 0 };
     float tmp_shininess = 0.0f;
+    int64_t tmp_version = 0;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(state_, ret, LOADER_INVALID_ARGUMENT);
@@ -618,11 +531,37 @@ static loader_result_t config_state_parse(const phong_material_config_state_t* s
         tmp_shininess = 32.0f;
     }
 
+    // Version
+    if('\0' != state_->version[0]) {    // 設定値あり
+        if(5 < strlen(state_->version)) {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("config_state_parse(%s) - parse failed.", loader_result_to_str(ret));
+            goto cleanup;
+        }
+        consumed = -1;
+        parse_result = sscanf(state_->version, s_int64_scan_format, &tmp_version, &consumed);
+        if(1 != parse_result || 0 > consumed || (size_t)consumed != strlen(state_->version)) {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("config_state_parse(%s) - parse failed.", loader_result_to_str(ret));
+            goto cleanup;
+        }
+        if(0 >= tmp_version || UINT16_MAX < tmp_version) {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("config_state_parse(%s) - parse failed(invalid version value).", loader_result_to_str(ret));
+            goto cleanup;
+        }
+    } else {
+        ret = LOADER_UNSUPPORTED_FILE;
+        ERROR_MESSAGE("config_state_parse(%s) - version is not specified.", loader_result_to_str(ret));
+        goto cleanup;
+    }
+
     // Output.
     out_config_->ambient = tmp_ambient;
     out_config_->diffuse = tmp_diffuse;
     out_config_->shininess = tmp_shininess;
     out_config_->specular = tmp_specular;
+    out_config_->config_file_version = (uint16_t)tmp_version;
 
     ret = LOADER_SUCCESS;
 
@@ -640,10 +579,6 @@ cleanup:
  * - diffuse反射係数が、Phong Materialの
  *   canonical semantic validityを満たすことを確認する。
  *
- * Validation Scope:
- * - vec3f_tの3成分すべてがfiniteである。
- * - 各成分が0.0f以上1.0f以下である。
- * - 他のMaterial propertyとのrelationは検査しない。
  */
 static bool diffuse_is_valid(vec3f_t value_) {
     if(!vec3f_is_finite(value_)) {
@@ -665,10 +600,6 @@ static bool diffuse_is_valid(vec3f_t value_) {
  * - ambient反射係数が、Phong Materialの
  *   canonical semantic validityを満たすことを確認する。
  *
- * Validation Scope:
- * - vec3f_tの3成分すべてがfiniteである。
- * - 各成分が0.0f以上1.0f以下である。
- * - 他のMaterial propertyとのrelationは検査しない。
  */
 static bool ambient_is_valid(vec3f_t value_) {
     if(!vec3f_is_finite(value_)) {
@@ -690,10 +621,6 @@ static bool ambient_is_valid(vec3f_t value_) {
  * - specular反射係数が、Phong Materialの
  *   canonical semantic validityを満たすことを確認する。
  *
- * Validation Scope:
- * - vec3f_tの3成分すべてがfiniteである。
- * - 各成分が0.0f以上1.0f以下である。
- * - 他のMaterial propertyとのrelationは検査しない。
  */
 static bool specular_is_valid(vec3f_t value_) {
     if(!vec3f_is_finite(value_)) {
@@ -714,11 +641,6 @@ static bool specular_is_valid(vec3f_t value_) {
  * Purpose:
  * - shininessが、Phong Materialのcanonical semantic validityを満たすことを確認する。
  *
- * Validation Scope:
- * - value_がfiniteである。
- * - value_が0.0f以上である。
- * - floatの表現範囲とは別の固定上限は設けない。
- * - 他のMaterial propertyとのrelationは検査しない。
  */
 static bool shininess_is_valid(float value_) {
     if(!isfinite(value_)) {

@@ -88,10 +88,10 @@ typedef struct stl_viewer {
 
 // Scene Configuration (Rendering Model).
 static const untextured_mesh_config_t s_model_mesh_config = {
-    .geometry_subdirectory = "stl/demo_stl_viewer",
+    .geometry_subdirectory = "stl_viewer_scene/geometries",
     .geometry_resource_name = "utah_teapot_ascii",
     .geometry_extension = "stl",
-    .material_subdirectory = "materials/demo_stl_viewer",
+    .material_subdirectory = "stl_viewer_scene/materials",
     .material_resource_name = "utah_teapot",
     .material_extension = "phong_mat",
 };

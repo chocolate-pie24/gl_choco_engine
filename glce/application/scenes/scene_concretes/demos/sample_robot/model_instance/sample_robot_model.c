@@ -342,10 +342,10 @@ scene_result_t sample_robot_model_dummy_config_loader(untextured_model_assembly_
 
     for(size_t i = 0; i != untextured_mesh_count; ++i) {
         coordinate_ids[i] = untextured_mesh_definitions[i].coordinate_id;
-        untextured_mesh_configs[i].geometry_subdirectory = "stl/robot_sample";
+        untextured_mesh_configs[i].geometry_subdirectory = "sample_robot_scene/geometries";
         untextured_mesh_configs[i].geometry_resource_name = untextured_mesh_definitions[i].geometry_name;
         untextured_mesh_configs[i].geometry_extension = "stl";
-        untextured_mesh_configs[i].material_subdirectory = "materials/robot_sample";
+        untextured_mesh_configs[i].material_subdirectory = "sample_robot_scene/materials";
         untextured_mesh_configs[i].material_resource_name = untextured_mesh_definitions[i].material_name;
         untextured_mesh_configs[i].material_extension = "phong_mat";
     }

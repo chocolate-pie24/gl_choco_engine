@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-12
+最終更新: 2026-12-25
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -11699,3 +11699,88 @@ Render PacketはMesh種別ごとに同一パターンのAPIが重複している
 ### Implementation / Verification
 
 最新照合Sourceは `glce_source_context(20261223-001136).txt`。対象9 CファイルのDEBUG / TEST / RELEASE構文確認（警告なし）、実際のCPU Allocator / Registry / Manager / Resource Operation / Render Packet / Mesh RendererとGPU Backend・Shader呼出しのMockを組み合わせた局所Testを3 Modeで実施。名前による取得・共有 / Release、Material取得失敗時のRollback、不在IDのRelease Preflight、Local AABB、Packet容量 / Reset / Read、非ゼロVBO / EBO RangeからのU32 Indexed Drawの引数、対象経路のCPU Allocation残留なしを確認した。Shaderは別途Mesa llvmpipeのOpenGL 4.5 Core上でGLSL 330のCompile / Linkおよび12 Uniform Locationを確認した。これらは全体のClean Build / Linkや開発者環境での実描画結果ではない。Sample RobotのPacket初期化ではUntextured Mesh容量がTextured Mesh位置に渡される不整合を確認（修正した引数で局所Test成功、最終Sourceへの反映は未確認）。 基本Vertical SliceのEngine側実装は完了したが、test_sceneのCube組み込み・Camera / Light更新・単色実描画、3種MappingとTexture Right、全Scene回帰・最終Commit / Mergeは未確認または未実装。詳細な進捗・検証は `glce_textured_mesh_workplan.md`、後続設計は `glce_todo.md` / `design_notes.md` を参照する。
+
+---
+
+## Decision: GLCE Native Assetを導入し、外部Formatの変換をOffline Toolへ分離する
+
+**Status:** Accepted / Implementation Pending
+**Date:** 2026-12-25
+**Scope:** TODO-084 / TODO-086 / Asset / Loader / Application Interface
+
+### Decision
+
+- RuntimeがOBJ / MTL / STL等の外部Formatを直接受理する構造を主経路とせず、Python Asset ConverterがGLCE Native Assetへ事前変換し、GLCE LoaderがNative Assetを読み込む構造を採用する。既存STL LoaderはUntextured GeometryのNative File Importと既存Assetの変換・描画回帰が成立後に廃止する。
+- Geometry File FormatはMesh種別に対応した専用形式とし、今回新規定義するのはTextured GeometryとUntextured Geometry。現行Vertex LayoutとIndexed / Non-indexedの差を維持する。Binaryのみを採用し、version、Little Endian、IEEE 754 binary32等の詳細は別途Asset File Format仕様書を正本とする。UIの既存 `.ui_geom` は維持し、新規Binary Formatの追加を先行しない。ASCII Geometry Loaderは保留し、必要性が生じた時点でLoader内の実装事項として再検討する。
+- Phong Materialは既存のASCII Key-Value形式 `.phong_mat` と現行の反射特性・省略時規約を維持し、必須versionを追加する。新VersionのLoader対応および従来Material Fileへのversion追記は今後の実装事項。Texture Assetは既存BMPを用いる。
+- Mesh AssetはGeometry / Phong Material / Textureを参照するASCII Key-Value形式とし、RuntimeのRegistry IDを永続化しない。Textured / Untextured Meshの個別Formatを採用する。Asset RootはApplicationが生成してAPIへ渡す。Resource NameとAsset Root基準のSubdirectoryを分離し、既存のResource NameによるRegistry Identity契約を維持する。同一Registry内で異なるResourceへ同名を割り当てない。Composite Keyの再検討（TODO-063）は後続とする。
+- Texture ResourceそのものはPhong Materialへ従属させず、Mesh Assetが用途別のTexture参照を保持する。Phong MaterialはTextured / Untextured Meshで共用し、Texture RegistryはUI等からも共用可能とする。
+- Textured MeshのMap指定は任意とし、Engine側で個別に省略を解決する。Diffuse / SpecularはBuiltin White、NormalはBuiltin Flat Normalを用いる。明示指定されたAssetの読み込み失敗を省略扱いにしない。選択はMesh組立て側の責務とし、Python ToolにEngineのBuiltin IDを永続化させない。
+
+### Rationale
+
+Runtimeが外部Asset Formatごとの複雑な解析と変換を負わず、現在のGLCEが必要とする描画Dataを直接受理できるようにする。GeometryとMaterialの用途・Data量の違いを尊重し、全Assetに共通Container / ASCII / Binaryを強制しない。Tangent / Handedness生成・量子化・外部Format変換をOffline側で実施し、RuntimeのLoaderは受理するFormatと必要なBoundaryの検証を担当する。Python Toolの詳細仕様と検証方法は着手時に決める。
+
+---
+
+## Decision: ApplicationにMesh単位のImport / Releaseを公開し、Resourceの取得・組立てをEngine内部へ閉じる
+
+**Status:** Accepted / Implementation Pending
+**Date:** 2026-12-25
+**Scope:** TODO-084 / Renderer Frontend / Mesh Resource Operations
+
+### Decision
+
+- Staticな名前付きMeshのApplication向け取得操作は `xxx_mesh_import` とし、Frontendの公開APIでは既存の命名体系に従う（例: `renderer_frontend_textured_mesh_import`）。既存Resourceを暗黙にAcquireする意味は契約として保持するが、Applicationは個別Geometry / Material / Textureの登録有無や取得手段を意識しない。Mesh単位のReleaseで取得した利用権を返却する。
+- Mesh LoaderはMesh Fileを解析し、Mesh Descriptor / Configとして参照情報を返す。Loader自体は参照先のGPU Resourceの生成・Register / Acquire / Releaseを行わない。Mesh Resource OperationがDescriptorに従って各Resourceを取得し、Mesh Valueを組み立てる。
+- Resourceの登録済み判定は既存Registryの契約を利用する。既存ResourceならAcquire、未登録ならLoad / Create / Registerし、一時Dataは利用完了後に解放する。回復可能な途中失敗では今回取得した利用権のみをRollbackし、DATA_CORRUPTED確定後は既存のfail-stop方針に従う。Mesh Valueは全取得が成功した後に公開する。
+- Mesh専用Registryを追加せず、Textured Meshの5 ID構成と独立したGeometry / Phong Material / TextureのIdentity / Reference Rightを維持する。Mesh Valueの単なるコピーによって利用権を増やさない。Runtime生成・Dynamic等の固有取得方法や全Meshの具体的Signatureは実装時に該当契約を検討する。
+
+### Rationale / Supersession
+
+2026-12-21の公開取得APIを `import_or_acquire` とする命名判断を、意味的契約を維持したまま置き換える。利用側が必要とするのはMeshの利用開始であり、Resource登録状態による内部処理の分岐ではない。外部公開Interfaceを先に決め、内部構成をそれに合わせる2026-12-21の設計順序を継続する。
+
+---
+
+## Decision: Geometry Resource Managerを廃止し、Resource DomainとMesh Resource Operationsの内部処理を分離する
+
+**Status:** Accepted / Implementation Pending
+**Date:** 2026-12-25
+**Scope:** TODO-004 / TODO-005 / TODO-084 / TODO-089 / Resource Ownership
+
+### Decision
+
+- 現行Stateful Geometry Resource Managerを廃止する方向を採用し、RegistryおよびGPU Buffer ManagerのRuntime OwnerをRenderer Frontendに戻す。既存のPhong Material / Texture RegistryのFrontend直接Ownershipも維持する。Frontendを経由してResourceをMesh種別から独立して共用できる構成を目指すが、異なるGeometry型を単一Registryへ統合することやGPU Bufferの物理的共用を一律には要求しない。
+- 対応するRegistryとVBO / EBO Managerの組の固定・Lifetime整合はFrontendが担う。Geometry Registryの終了・Range解放はBacking Buffer Managerの終了前に実施する。Managerを単に削除して組の保証を失わせない。既存GeometryのRange Ownership、RegistryのResource Name / Reference Right、Temp CPU DataとGPU ResourceのLifetime分離は維持する。
+- 各Resource Domainの基本配置をResource本体・Loader・Registryとする。Geometry種別ごとに `geometries/xxx_geometry/` を設け、`geometry.h/.c` と `loader/`・`registry/` を同一Domain配下に配置する方向を採用する。Material / Textureも同様のDomain分離とし、Mesh LoaderはMesh側に配置する。存在しない責務（例: Frame単位のDynamic Resourceに不要なRegistry）を構造の対称性だけのために新設しない。Resource DomainのSystemsからの物理的独立化の残Scope（TODO-004）は必要なDependencyを確認して扱う。
+- Resource DomainにPipelineを設けない。ResourceのLookup / Acquire / Load / Create / Register / 一時Data解放等の連携は上位のMesh Resource Operationsが担当する。局所処理はPrivate Helperとし、肥大化や合理的な共用要求が生じたときは同Domain内限定のInternal Moduleへ分離する（例: `renderer_frontend/mesh_resource_operations/internal/`）。Internal Moduleは非公開Header / Sourceを持つStatelessな実装分割で、独立した永続State、RegistryまたはBufferのOwnershipを持たない。
+- 独立した汎用Resource Management Layerは今回新設しない。型固有のResource Module、Registry、FrontendのOwner責務、Mesh Resource Operationの組立て責務を利用する。適度な重複を許容し、Layer新設・共通化そのものを目的としない。既存Font / UI Textの固有Pipelineや未移行箇所は別途移行範囲を確認して扱い、不要なPipelineを新設しない。
+
+### Rationale / Supersession
+
+2026-12-13のStateful Geometry Resource ManagerはRegistryとBacking Buffer Managerの対応関係を固定するため採用した。この動機は維持するが、今回のMesh単位公開APIとFrontend直接Ownershipでその関係を保証し、Statefulな中間Ownerを減らす。Resource DomainをResource単位で整理し、Mesh処理のVertical SliceからResource共有を分離する。下位に一部だけPipelineが存在する非対称な構成を避けつつ、上位の実装規模に合わせた内部コード分割を許容する。2026-12-21時点で未確定だったResource Management Layerの比較について、今回の採用範囲では新設しないと決める。UI Text / Font固有仕様、Packet / Frame Lifecycle、Buffer実共有、Configの細部は必要な後続設計を残す。
+
+---
+
+## Decision: ModelはMeshと座標階層を組み合わせる上位Domainとし、Rendererへ逆依存させない
+
+**Status:** Accepted / Deferred Implementation
+**Date:** 2026-12-25
+**Scope:** TODO-015 / TODO-052 / Model Framework
+
+### Decision
+
+- Model Asset（既存 `.glce_model`）はMesh Assetへの参照、Mesh Bindingの名前とCoordinate ID、Local TransformとParent関係を保持する。個別Geometry / Material / TextureのFile FormatをModel Loaderへ持ち込まない。
+- 汎用Model Framework / Model Loaderは将来的にApplicationからEngine内の独立したModel Domainへ移設する。Model FrameworkはRendererの公開Mesh Import / Release APIを利用し、RendererはModel Frameworkに依存しない。Model Registryは新設しない。
+- 現行Model Resource Mapが保持する共有Mesh Bindingと初期Transform Tree、Model個体が保持する独立したTransform Treeという分離を維持する。Model Resource MapはMesh利用権のRelease責務を担い、個体より後に破棄する。Robot固有の姿勢制御、入力、表示方針等はApplicationに残す。
+- 今回のMesh Asset Refactoringでは既存Model Frameworkの新Mesh APIへの追従だけを扱う。Model Framework移設・本格Model Loaderの仕様 / 実装、Debug Meshの責務やTextured Model Assembly等の具体設計は後続Workで検討する。
+
+### Rationale
+
+Geometry / Material / Textureの組立てをMeshに閉じ、ModelはMeshとCoordinateを組み合わせる責務に限定することで、Model LoaderとRendererの内部Resource表現を分離する。Common Motor等の同一Mesh Assetを別Coordinateに関連付け、構成Resourceを共有しながら独立したModel Instanceの姿勢を維持できる。
+
+---
+
+## 2026-12-25 Decision群の実装・検証状態
+
+上記は設計合意であって実装完了ではない。予定する最初のBranchは `refactor/mesh-asset-pipeline`。Asset仕様書・専用Workplanは別途作成し、Python Toolの具体仕様を検討してから実装する。小規模OBJのNative Asset変換、Native Loader / 新Mesh API経由の描画、既存Asset・Sceneの追従と回帰を今回の区切りとする。Model Framework移設 / Model Loader、Sponzaの本格対応は後続。着手順・残Scopeは `glce_todo.md` を正本とする。今回の設計・文書更新では `glce_source_context(20261224-003837).txt` の関連Moduleを静的照合したのみで、Source変更、Build / GPU実行、Failure Injection、Git Branch作成・Commit / Merge結果確認は行っていない。

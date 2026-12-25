@@ -769,7 +769,7 @@ static scene_result_t ui_mesh_initialize_from_file(
         ui_geometry_import_config_create_for_file_import(
             geometry_resource_name_,
             asset_root_path_,
-            "geometries",
+            "test_scene/geometries",
             geometry_resource_name_,
             "ui_geom",
             &tmp_geometry_config);
@@ -789,7 +789,7 @@ static scene_result_t ui_mesh_initialize_from_file(
         texture_import_config_create_for_file_import(
             texture_resource_name_,
             asset_root_path_,
-            "textures",
+            "test_scene/textures",
             texture_resource_name_,
             "bmp",
             &tmp_texture_config);
@@ -873,7 +873,7 @@ static scene_result_t ui_mesh_initialize_from_solid_color(
         ui_geometry_import_config_create_for_file_import(
             geometry_resource_name_,
             asset_root_path_,
-            "geometries",
+            "test_scene/geometries",
             geometry_resource_name_,
             "ui_geom",
             &tmp_geometry_config);
@@ -973,7 +973,7 @@ static scene_result_t ui_mesh_initialize_from_builtin(
         ui_geometry_import_config_create_for_file_import(
             geometry_resource_name_,
             asset_root_path_,
-            "geometries",
+            "test_scene/geometries",
             geometry_resource_name_,
             "ui_geom",
             &tmp_geometry_config);
@@ -1382,7 +1382,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     ret_resource_pipeline = texture_import_config_create_for_file_import(
         "test_panel_diffuse",
         asset_root_path_,
-        "textures",
+        "test_scene/textures",
         "test_panel_diffuse",
         "bmp",
         &tmp_diffuse_texture_config);
@@ -1395,7 +1395,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     ret_resource_pipeline = texture_import_config_create_for_file_import(
         "test_panel_specular",
         asset_root_path_,
-        "textures",
+        "test_scene/textures",
         "test_panel_specular",
         "bmp",
         &tmp_specular_texture_config);
@@ -1408,7 +1408,7 @@ static scene_result_t cube_mesh_initialize(renderer_frontend_t* renderer_fronten
     ret_resource_pipeline = texture_import_config_create_for_file_import(
         "test_panel_normal",
         asset_root_path_,
-        "textures",
+        "test_scene/textures",
         "test_panel_normal",
         "bmp",
         &tmp_normal_texture_config);

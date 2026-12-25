@@ -31,74 +31,9 @@
  *
  * @section phong_material_config_format Phong Material Configuration Format
  *
- * Line Format:
- * - fileはlogical line単位で解析する。
- * - blank lineは無視する。
- * - comment lineは、任意のleading space / horizontal tabの後に
- *   '#'を置くことで記述する。
- * - blank / comment以外のlineはkey/value lineでなければならない。
- * - key/value lineは`key = value`形式で記述する。
- * - key/value lineには'='がちょうど1つ存在しなければならない。
- * - key、valueおよび'='の周囲にはspace / horizontal tabを記述できる。
- * - key token内部にspace / horizontal tabを含めることはできない。
- * - value token内部のspaceは許可するが、horizontal tabは許可しない。
- * - key/value tokenは、それぞれ1文字以上31文字以下とする。
- * - inline commentはサポートしない。
- *
- * Supported Keys:
- * - supported keyはcase-sensitiveである。
- * - `diffuse`はRequiredであり、file内にちょうど1回指定する。
- * - `ambient`、`specular`、`shininess`はOptionalであり、file内にそれぞれ0回または1回指定できる。
- * - keyの記述順序は問わない。
- * - duplicate keyおよびunsupported keyを含むfileは受理しない。
- *
- * Value Representation:
- * - `ambient`、`diffuse`、`specular`は3成分のfloat vectorとする。
- * - vectorは`[r, g, b]`形式で記述し、各成分をcommaで区切る。
- * - vector内部では、数値、comma、角括弧の間にspaceを記述できる。
- * - commaおよび開始・終了の角括弧は省略できない。
- * - `shininess`は単一のfloat値として記述する。
- * - 数値文字列の構文は、Cのsscanf()による`%f`変換に従う。
- * - vectorの閉じ括弧またはscalar値の後に余分な文字を記述できない。
- *
- * Numeric Range:
- * - `ambient`、`diffuse`、`specular`の各成分はfiniteであり、
- *   0.0f以上1.0f以下でなければならない。
- * - `shininess`はfiniteかつ0.0f以上でなければならない。
- * - `shininess`に、floatの表現範囲とは別の固定上限は設けない。
- * - NaNおよびInfinityはvalidなMaterial値として受理しない。
- *
- * Default Values:
- * - `diffuse`はRequiredであり、デフォルト値を持たない。
- * - `ambient`省略時: `diffuse * 0.1f`（RGB各成分に適用）。
- * - `specular`省略時: `(0.0f, 0.0f, 0.0f)`。
- * - `shininess`省略時: `32.0f`。
- * - デフォルト値はkeyが省略された場合にのみ適用する。
- *   明示的なゼロ値はvalidな指定として扱い、デフォルト値で上書きしない。
- * - `specular`と`shininess`は独立して指定・省略できる。
- * - デフォルト値の補完は本Loaderが担い、成功時には4 fieldすべてが確定する。
- *   phong_material_config_t自体に未設定状態を導入しない。
- *
- * Default Value Rationale:
- * - AmbientをDiffuseの10%とするのは、基本色との関係を維持した
- *   Ambient反射係数を生成し、暗部の視認性を補助するためである。
- *   固定RGB値を採用すると、Materialの基本色と無関係な
- *   Ambient反射係数になり得る。
- *   0.1fは省略時のMaterial値を導出するための係数であり、
- *   Ambient Lightの色・強度やShader内のambient strengthを
- *   定義するものではない。
- *
- * - Specularをゼロとするのは、省略時には光沢のないマットな表示をデフォルトとし、必要に応じてSpecularを明示的に指定できるようにするためである。
- *
- * - Shininessを32.0fとするのは、Specularだけを指定した場合にも、
- *   Shininessの追加指定なしで光沢表現を利用できるようにするためである。
- *   32.0fは表示用途に合わせた既定の光沢指数であり、
- *   物理的に導出された値ではない。
- *   Specularがゼロの場合、Shininessは描画結果へ寄与しない。
- *
- * - これらはConfiguration Fileの省略時動作であり、
- *   callerが直接構築するMaterial valueに
- *   暗黙のデフォルト適用を要求するものではない。
+ * File Formatの仕様は以下のドキュメントに従う。
+ * - docs/asset_formats/phong_material_ja.md
+ * - docs/asset_formats/phong_material_en.md
  *
  * Temporary Numeric Input Contract:
  * - 現行実装は`sscanf()`の`%f`変換を使用する。
@@ -107,29 +42,6 @@
  * - この条件は変換前にautomatic validationされない。
  *   違反した場合の動作は保証されず、未定義動作が生じ得る。
  * - この制約は、将来のSafe Floating-Point Text Parsing導入までの暫定条件である。
- *
- * Example (Diffuse only / defaults applied):
- * @code
- * # phong material
- * diffuse = [0.8, 0.5, 0.3]
- * @endcode
- *
- * この場合、以下のデフォルト値が適用される。
- * - ambient = [0.08, 0.05, 0.03]
- * - specular = [0.0, 0.0, 0.0]
- * - shininess = 32.0
- *
- * Example (Explicit optional values):
- * @code
- * diffuse = [0.8, 0.5, 0.3]
- * ambient = [0.0, 0.0, 0.0]
- * specular = [1.0, 1.0, 1.0]
- * shininess = 64.0
- * @endcode
- *
- * File Validity:
- * - 上記syntax、supported keyおよびrequired fieldの条件を満たし、
- *   validなphong_material_config_tを構築できるfileのみを受理する。
  *
  * @par AI支援:
  * - 本DocumentationはChatGPTによる草案である。
@@ -143,6 +55,7 @@ extern "C" {
 #endif
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "engine/base/linmath.h"
 
@@ -152,11 +65,12 @@ extern "C" {
  * @brief Phong Material configurationを保持するvalue type
  *
  * @details
- * ambient、diffuse、specularの反射係数と、shininessを保持する。
+ * ambient、diffuse、specularの反射係数と、shininess、config file formatのversionを保持する。
  *
  * Valid Representation:
  * - ambient、diffuse、specularのすべての成分はfiniteかつ[0.0f, 1.0f]内である。
  * - shininessはfiniteかつ0.0f以上である。
+ * - config_file_versionは1である。
  *
  * `phong_material_config_is_valid()`が本typeのcanonical validityを定義する。
  */
@@ -165,6 +79,7 @@ typedef struct phong_material_config {
     vec3f_t diffuse;    /**< Diffuse反射係数 */
     vec3f_t specular;   /**< Specular反射係数 */
     float shininess;    /**< 鏡面反射の光沢指数 */
+    uint16_t config_file_version;   /**< config file formatのversion */
 } phong_material_config_t;
 
 /**
@@ -221,6 +136,7 @@ loader_result_t phong_material_config_loader_load(const char* config_fullpath_, 
  * - config_はNULLではない。
  * - ambient、diffuse、specularの各成分はfiniteかつ[0.0f, 1.0f]内である。
  * - shininessはfiniteかつ0.0f以上である。
+ * - config_file_versionは1である。
  *
  * Validation Scope:
  * - configuration fileのsyntax、supported key、required field、duplicate key等の
