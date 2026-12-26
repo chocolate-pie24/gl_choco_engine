@@ -1,0 +1,10 @@
+newmtl Material.001
+
+Ka 0.0 0.0 0.0
+Kd 0.8 0.8 0.8
+Ks 0.2 0.2 0.2
+Ns 25.0
+
+map_Kd stone_low_Material_Diffuse.png
+map_Ks stone_low_Material_Specular.png
+norm stone_low_Material_Normal.png

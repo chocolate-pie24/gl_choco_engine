@@ -1,0 +1,11 @@
+version = 1
+geometry_subdirectory = brokenstoneslab_scene/geometries
+geometry_resource_name = stone
+material_subdirectory = brokenstoneslab_scene/materials
+material_resource_name = stone
+diffuse_subdirectory = brokenstoneslab_scene/textures
+diffuse_resource_name = stone_diffuse
+specular_subdirectory = brokenstoneslab_scene/textures
+specular_resource_name = stone_specular
+normal_subdirectory = brokenstoneslab_scene/textures
+normal_resource_name = stone_normal

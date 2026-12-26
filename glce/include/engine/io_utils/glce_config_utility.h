@@ -8,7 +8,7 @@
  *
  * @details
  * GLCE Config Utility moduleは、GLCE configuration textに共通する
- * lexical / syntactic representationを扱うEngine内部utilityである。
+ * lexical / syntactic representationを扱うutilityである。
  *
  * logical lineの種別判定およびkey/value representationの解析を提供し、
  * configuration format固有のsupported key、required field、value range、
