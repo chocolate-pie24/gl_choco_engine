@@ -22,6 +22,7 @@ typedef enum {
     SCENE_SAMPLE_ROBOT,
     SCENE_STL_VIEWER,
     SCENE_TEST,
+    SCENE_BROKENSTONESLAB,
 } scene_list_t;
 
 scene_result_t scene_context_create(scene_context_t** out_scene_);
