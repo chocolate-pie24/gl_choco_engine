@@ -22,6 +22,8 @@ extern "C" {
 
 #include <stdint.h>
 
+int8_t buffer_utils_le_int8_t_get(const char* buffer_);
+
 /**
  * @brief バッファからint16_tデータを取り出す
  *
@@ -58,6 +60,8 @@ int32_t buffer_utils_le_int32_t_get(const char* buffer_);
  */
 int64_t buffer_utils_le_int64_t_get(const char* buffer_);
 
+uint8_t buffer_utils_le_uint8_t_get(const char* buffer_);
+
 /**
  * @brief バッファからuint16_tデータを取り出す
  *
@@ -93,6 +97,8 @@ uint32_t buffer_utils_le_uint32_t_get(const char* buffer_);
  * @return 取り出したデータ
  */
 uint64_t buffer_utils_le_uint64_t_get(const char* buffer_);
+
+float buffer_utils_le_float_get(const char* buffer_);
 
 #ifdef __cplusplus
 }

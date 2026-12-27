@@ -5,6 +5,8 @@
 
 #include "engine/base/choco_macros.h"
 
+#include "engine/core/filesystem/filesystem.h"
+
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 
 const char* loader_result_to_str(loader_result_t result_) {
@@ -127,6 +129,33 @@ loader_result_t loader_result_convert_glce_config_utility(glce_config_utility_re
         return LOADER_UNDEFINED_ERROR;
     case GLCE_CONFIG_UTILITY_UNSUPPORTED_FORMAT:
         return LOADER_UNSUPPORTED_FILE;
+    default:
+        return LOADER_UNDEFINED_ERROR;
+    }
+}
+
+loader_result_t loader_result_convert_filesystem(filesystem_result_t result_) {
+    switch(result_) {
+    case FILESYSTEM_SUCCESS:
+        return LOADER_SUCCESS;
+    case FILESYSTEM_INVALID_ARGUMENT:
+        return LOADER_INVALID_ARGUMENT;
+    case FILESYSTEM_RUNTIME_ERROR:
+        return LOADER_RUNTIME_ERROR;
+    case FILESYSTEM_NO_MEMORY:
+        return LOADER_NO_MEMORY;
+    case FILESYSTEM_FILE_OPEN_ERROR:
+        return LOADER_FILE_OPEN_ERROR;
+    case FILESYSTEM_UNDEFINED_ERROR:
+        return LOADER_UNDEFINED_ERROR;
+    case FILESYSTEM_LIMIT_EXCEEDED:
+        return LOADER_LIMIT_EXCEEDED;
+    case FILESYSTEM_BAD_OPERATION:
+        return LOADER_BAD_OPERATION;
+    case FILESYSTEM_DATA_CORRUPTED:
+        return LOADER_DATA_CORRUPTED;
+    case FILESYSTEM_EOF:
+        return LOADER_RUNTIME_ERROR;    // これはそのまま伝播ではなく、個別にエラーチェックをする必要がある
     default:
         return LOADER_UNDEFINED_ERROR;
     }

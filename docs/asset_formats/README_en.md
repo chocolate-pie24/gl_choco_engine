@@ -3,7 +3,7 @@
 
 # GLCE Asset File Formats
 
-Last updated: 2026-12-25
+Last updated: 2026-12-27
 
 ## 1. Purpose and Scope
 
@@ -22,10 +22,11 @@ This directory defines the external specifications for the asset file formats ac
 ## 2. Common Binary Representation
 
 - 1 byte = 8 bits. Multibyte integers and floating-point values are little-endian.
-- `uint16` is a 2-byte unsigned integer, `uint32` is a 4-byte unsigned integer, `int8` is a 1-byte signed two's-complement integer, and `float32` is IEEE 754 binary32.
+- `uint16` is a 2-byte unsigned integer, `uint32` is a 4-byte unsigned integer, `uint8` is a 1-byte unsigned integer, `int8` is a 1-byte signed two's-complement integer, and `float32` is IEEE 754 binary32.
 - Offsets are zero-based and expressed in bytes. Implicit padding, C ABI-dependent struct layouts, pointers, and GPU IDs are not stored.
 - Native binary geometry files begin with `uint16 version` and use Version 1. They do not contain a magic number. The file extension identifies the format.
-- Unsupported versions, truncated files, and inconsistencies between counts and data sizes are not accepted. Runtime capacity limits are separate from the representable ranges of the file format.
+- Native binary geometry files (.tgeo and .ugeo) have a fixed 64-byte header. Data begins at file offset 64. The header includes a reserved byte region for future extensions. Asset generation tools must fill all reserved bytes with zero. Assigning new fields to the reserved region requires a new format version.
+- Unsupported versions, truncated files, trailing data, and inconsistencies between counts and data sizes are not accepted. Runtime capacity limits are separate from the representable ranges of the file format.
 
 BMP files follow their individual specification.
 

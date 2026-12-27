@@ -3,7 +3,7 @@
 
 # GLCE Asset File Formats
 
-最終更新: 2026-12-25
+最終更新: 2026-12-27
 
 ## 1. 目的と対象
 
@@ -22,10 +22,11 @@
 ## 2. 共通Binary表現
 
 - 1 Byte = 8 bit。多Byte整数と浮動小数点値はLittle Endian。
-- `uint16` は2 Byteの符号なし整数、`uint32` は4 Byteの符号なし整数、`int8` は1 Byteの2の補数符号付き整数、`float32` はIEEE 754 binary32。
+- `uint16` は2 Byteの符号なし整数、`uint32` は4 Byteの符号なし整数、`uint8` は1 Byteの符号なし整数、`int8` は1 Byteの2の補数符号付き整数、`float32` はIEEE 754 binary32。
 - OffsetはByte単位で0始まり。暗黙のPadding、C ABI依存のStruct Layout、Pointer、GPU IDを格納しない。
 - Native Binary Geometryの先頭は `uint16 version` とし、Version 1を使用する。Magic Numberは持たない。拡張子でFormatを識別する。
-- 未対応Version、切り詰め、CountとData Sizeの不整合は受理しない。実行環境の容量上限はFile Format上の表現範囲とは別である。
+- Native Binary Geometry（.tgeo / .ugeo）のHeaderは64 Byte固定とし、File Offset 64からDataを格納する。Headerには将来の拡張用のReserved領域を設ける。Asset生成ToolはReserved領域の全Byteを0で埋める。Reserved領域に新しいFieldを割り当てる際はFormat Versionを更新する。
+- 未対応Version、切り詰め、余剰Data、CountとData Sizeの不整合は受理しない。実行環境の容量上限はFile Format上の表現範囲とは別である。
 
 BMPについては個別仕様に従う。
 

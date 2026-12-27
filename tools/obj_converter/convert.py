@@ -23,7 +23,7 @@ import sys
 
 
 VERSION = 1
-HEADER_FORMAT = "<HII"
+HEADER_FORMAT = "<HII54x"  # 64-byte header, zero-filled reserved region.
 VERTEX_FORMAT = "<3f4b2f4b"
 INDEX_FORMAT = "<I"
 

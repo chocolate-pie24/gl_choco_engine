@@ -9,13 +9,14 @@ Version: 1
 
 This format stores an indexed triangle list with positions, normals, UV coordinates, and tangents. See the [README](README_en.md) for the common binary representation.
 
-## 2. Header (10 Byte)
+## 2. Header (64 Byte)
 
 | Offset | Type | Field | Description |
 |---:|---|---|---|
 | 0 | uint16 | version | 1 |
 | 2 | uint32 | vertex_count | Positive number of vertices |
 | 6 | uint32 | index_count | Number of indices; a positive multiple of 3 |
+| 10 | uint8 × 54 | reserved | Reserved for future extensions; all bytes must be zero when written |
 
 ## 3. Vertex Layout (28 Byte / Vertex)
 
@@ -28,7 +29,7 @@ This format stores an indexed triangle list with positions, normals, UV coordina
 | 24 | int8 × 3 | tangent | tx, ty, tz |
 | 27 | int8 | tangent handedness | +127 or -127 |
 
-The vertex array is stored contiguously starting at file offset 10.
+The vertex array is stored contiguously starting at file offset 64.
 
 position, normal, and tangent are expressed in model-local coordinates. The coordinate system is right-handed, and vertices are ordered counterclockwise when viewed from the front of the triangle.
 
@@ -44,6 +45,10 @@ Here, N, T, and B represent the normal, tangent, and bitangent, respectively. Th
 
 ## 4. Index Array
 
-The starting offset is `10 + 28 × vertex_count`.
+The starting offset is `64 + 28 × vertex_count`.
 
 Each index is a geometry-local, zero-based uint32. Every index must satisfy `index < vertex_count`. Every 3 indices form one triangle.
+
+## 5. File Size
+
+The file size in bytes must be exactly `64 + 28 × vertex_count + 4 × index_count`. No trailing data is allowed.
