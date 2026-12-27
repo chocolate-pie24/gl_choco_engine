@@ -3,7 +3,7 @@
 
 # GLCE Asset File Formats
 
-Last updated: 2026-12-27
+Last updated: 2026-12-28
 
 ## 1. Purpose and Scope
 
@@ -38,6 +38,7 @@ This syntax applies to Version 1 of GLCE's native ASCII formats (UI Geometry, Ph
 - Each key/value line contains exactly one `=`. Spaces and tabs around keys and values are allowed. Whitespace within keys, tabs within values, and inline comments are not allowed. Whether spaces within values are allowed depends on the field.
 - Keys are case-sensitive and may appear in any order. Unknown keys, duplicate keys, missing required keys, and empty values are rejected.
 - `version = 1` is required. Unsupported versions are not accepted.
+- The maximum key and value lengths accepted by GLCE are implementation limits, separate from the file format specification.
 
 ## 4. Asset Layout and References
 

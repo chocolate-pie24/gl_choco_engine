@@ -96,6 +96,7 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
     render_packet_result_t ret_render_packet = RENDER_PACKET_INVALID_ARGUMENT;
     light_result_t ret_light = LIGHT_INVALID_ARGUMENT;
+    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     const brokenstoneslab_config_t* scene_config = NULL;
     brokenstoneslab_t* tmp_brokenstoneslab = NULL;
@@ -153,6 +154,14 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
         goto cleanup;
     }
 
+    // BrokenStoneSlab Mesh.
+    ret_renderer_frontend = renderer_frontend_textured_mesh_import(renderer_frontend_, asset_root_path_, "brokenstoneslab_scene/meshes", "stone", false, &tmp_brokenstoneslab->mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("brokenstoneslab_create(%s) - renderer_frontend_textured_mesh_import failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
     tmp_brokenstoneslab->flight_camera = tmp_flight_camera;
     tmp_brokenstoneslab->camera_speed = 10.0f;
     tmp_brokenstoneslab->render_packet = tmp_render_packet;
@@ -160,6 +169,7 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
     tmp_brokenstoneslab->delta_time = 0.0f;
 
     mat4f_identity(&tmp_brokenstoneslab->model_matrix);
+    mat4f_translation(vec3f_initialize(0.0f, 0.0f, -3.0f), &tmp_brokenstoneslab->model_matrix);
     tmp_brokenstoneslab->mesh_rotation_angle = 0.0f;
 
     // Result validation.
@@ -197,6 +207,10 @@ cleanup:
 }
 
 static void brokenstoneslab_destroy(renderer_frontend_t* renderer_frontend_, void** scene_concrete_) {
+    scene_result_t ret = SCENE_INVALID_ARGUMENT;
+
+    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
     if(NULL == scene_concrete_ || NULL == *scene_concrete_ || NULL == renderer_frontend_) {
         return;
     }
@@ -206,7 +220,15 @@ static void brokenstoneslab_destroy(renderer_frontend_t* renderer_frontend_, voi
         return;
     }
 #endif
+
     brokenstoneslab_t* brokenstoneslab = (brokenstoneslab_t*)(*scene_concrete_);
+
+    ret_renderer_frontend = renderer_frontend_textured_mesh_release(renderer_frontend_, &brokenstoneslab->mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = SCENE_DATA_CORRUPTED;
+        ERROR_MESSAGE("brokenstoneslab_destroy(%s) - renderer_frontend_textured_mesh_release failed.", scene_result_to_str(ret));
+        return;
+    }
 
     render_packet_destroy(&brokenstoneslab->render_packet);
     flight_camera_destroy(&brokenstoneslab->flight_camera);
@@ -417,12 +439,12 @@ static scene_result_t render_packet_build(const brokenstoneslab_t* brokenstonesl
         goto cleanup;
     }
 
-    // ret_render_packet = render_packet_textured_mesh_push(&brokenstoneslab_->mesh, &brokenstoneslab_->model_matrix, packet_);
-    // if(RENDER_PACKET_SUCCESS != ret_render_packet) {
-    //     ret = scene_result_convert_render_packet(ret_render_packet);
-    //     ERROR_MESSAGE("render_packet_build(%s) - render_packet_textured_mesh_push failed.", scene_result_to_str(ret));
-    //     goto cleanup;
-    // }
+    ret_render_packet = render_packet_textured_mesh_push(&brokenstoneslab_->mesh, &brokenstoneslab_->model_matrix, packet_);
+    if(RENDER_PACKET_SUCCESS != ret_render_packet) {
+        ret = scene_result_convert_render_packet(ret_render_packet);
+        ERROR_MESSAGE("render_packet_build(%s) - render_packet_textured_mesh_push failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
 
     ret = SCENE_SUCCESS;
 

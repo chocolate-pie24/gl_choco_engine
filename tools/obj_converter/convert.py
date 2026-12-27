@@ -336,15 +336,8 @@ def material_rgb_text(rgb, where):
         raise ValueError(f"{where}: RGB components must be in [0, 1]")
 
     fields = [float32_text(x) for x in rgb]
-    text = "[" + ", ".join(fields) + "]"
 
-    if len(text) > 31:
-        # The native format limits each value to 31 characters.
-        text = "[" + ",".join(fields) + "]"
-    if len(text) > 31:
-        raise ValueError(f"{where}: cannot represent RGB within 31 characters")
-
-    return text
+    return "[" + ", ".join(fields) + "]"
 
 
 def build_phong_material(material, material_name):

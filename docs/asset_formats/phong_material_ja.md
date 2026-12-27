@@ -19,7 +19,7 @@ Phong反射係数を格納する。Texture Map参照はMesh Descriptorが保持�
 | specular | No | RGB各成分 finite、0〜1 | [0, 0, 0] |
 | shininess | No | finite float、0以上 | 32 |
 
-RGBは `[r, g, b]` 形式。角括弧とCommaは必須。各数値の表現はCの `%f` 変換に従う。NaN / Infinityおよび数値の後の余分な文字は不可。Key / Valueは各1〜31文字。
+RGBは `[r, g, b]` 形式。角括弧とCommaは必須。各数値の表現はCの `%f` 変換に従う。NaN / Infinityおよび数値の後の余分な文字は不可。
 
 明示的なゼロは有効値であり、省略時の値で上書きしない。Shininessにはfloatの表現範囲以外の固定上限を設けない。
 

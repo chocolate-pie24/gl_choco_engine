@@ -3,7 +3,7 @@
 
 # GLCE Asset File Formats
 
-最終更新: 2026-12-27
+最終更新: 2026-12-28
 
 ## 1. 目的と対象
 
@@ -38,6 +38,7 @@ Version 1のGLCE独自ASCII Format（UI Geometry / Phong Material / Mesh）に�
 - `=` は1行に1つ。Key / Value周囲のSpace / Tabは許容する。Key内部の空白、Value内部のTab、Inline Commentは不可。Value内部のSpaceの可否は各Fieldに従う。
 - KeyはCase-sensitive。順序は任意。未知Key、重複Key、必須Key欠落、空Valueを拒否する。
 - `version = 1` を必須とする。未対応Versionは受理しない。
+- GLCEが受理するKey / Valueの長さの上限は実装上の制限であり、File Formatの仕様とは別である。
 
 ## 4. Asset配置と参照
 

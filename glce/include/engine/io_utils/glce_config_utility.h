@@ -74,7 +74,7 @@ extern "C" {
  *
  * 終端NULはこの文字数に含まない。
  */
-#define GLCE_CONFIG_UTILITY_TOKEN_MAX_LENGTH 31
+#define GLCE_CONFIG_UTILITY_TOKEN_MAX_LENGTH 255
 
 /**
  * @brief configuration tokenをNUL terminated stringとして保持するためのbuffer size

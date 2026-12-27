@@ -116,9 +116,6 @@ Missing optional fields are omitted so that the GLCE loader applies its
 documented defaults. Explicit zero values are preserved. RGB components must
 be finite and within [0, 1]; shininess must be a finite non-negative float.
 Values are serialized as decimal representations that round-trip to binary32.
-If a color cannot be represented within the native 31-character value limit
-without further precision loss, conversion fails instead of silently rounding
-it again.
 
 Texture references are not stored in the material file. They are stored
 in the mesh descriptor.

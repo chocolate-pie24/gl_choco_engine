@@ -19,7 +19,7 @@ This format stores Phong reflection coefficients. Texture map references are sto
 | specular | No | Each RGB component is finite, from 0 to 1 | [0, 0, 0] |
 | shininess | No | Finite float, greater than or equal to 0 | 32 |
 
-RGB values use the `[r, g, b]` form. Square brackets and commas are required. Each numeric value follows the representation accepted by C's `%f` conversion. NaN, infinity, and extraneous characters following numeric values are not allowed. Keys and values must each contain 1 to 31 characters.
+RGB values use the `[r, g, b]` form. Square brackets and commas are required. Each numeric value follows the representation accepted by C's `%f` conversion. NaN, infinity, and extraneous characters following numeric values are not allowed.
 
 An explicitly specified zero is a valid value and is not overwritten by the default for an omitted field. No fixed upper limit is imposed on shininess beyond the representable range of float.
 
