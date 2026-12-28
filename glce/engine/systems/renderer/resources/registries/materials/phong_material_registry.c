@@ -392,6 +392,31 @@ const phong_material_t* phong_material_registry_material_get(const phong_materia
     return &registry_->entries[material_id_].material;
 }
 
+resource_registry_result_t phong_material_registry_resource_name_get(const phong_material_registry_t* registry_, uint16_t material_id_, const char** out_resource_name_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_resource_name_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_resource_name_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
+    if(!phong_material_id_is_in_range(registry_, material_id_)) {
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("phong_material_registry_resource_name_get(%s) - provided material_id_ is not valid.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!registry_entry_is_registered(&registry_->entries[material_id_])) {
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("phong_material_registry_resource_name_get(%s) - Provided material_id_ is not registered.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_resource_name_ = choco_string_c_str(registry_->entries[material_id_].resource_name);
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 /*
  * API-specific Validation Policy
  *

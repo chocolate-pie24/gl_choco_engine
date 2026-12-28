@@ -93,6 +93,8 @@ resource_registry_result_t texture_registry_exists_by_id(const texture_registry_
  */
 const texture_resource_t* texture_registry_resource_get(const texture_registry_t* registry_, uint16_t texture_id_);
 
+resource_registry_result_t texture_registry_resource_name_get(const texture_registry_t* registry_, uint16_t texture_id_, const char** out_resource_name_);
+
 /**
  * @brief 登録済みTexture Resourceの利用権を取得する。
  *

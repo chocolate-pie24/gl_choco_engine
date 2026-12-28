@@ -11784,3 +11784,68 @@ Geometry / Material / Textureの組立てをMeshに閉じ、ModelはMeshとCoord
 ## 2026-12-25 Decision群の実装・検証状態
 
 上記は設計合意であって実装完了ではない。予定する最初のBranchは `refactor/mesh-asset-pipeline`。Asset仕様書・専用Workplanは別途作成し、Python Toolの具体仕様を検討してから実装する。小規模OBJのNative Asset変換、Native Loader / 新Mesh API経由の描画、既存Asset・Sceneの追従と回帰を今回の区切りとする。Model Framework移設 / Model Loader、Sponzaの本格対応は後続。着手順・残Scopeは `glce_todo.md` を正本とする。今回の設計・文書更新では `glce_source_context(20261224-003837).txt` の関連Moduleを静的照合したのみで、Source変更、Build / GPU実行、Failure Injection、Git Branch作成・Commit / Merge結果確認は行っていない。
+
+---
+
+## Decision: Resource Ownership再設計前に主要な上位利用形態とInterfaceを確立する
+
+**Status:** Accepted / Implementation Pending (Phase 2 onwards)
+**Date:** 2026-12-28
+**Scope:** TODO-084 / 005 / 015 / 052 / 076〜078 / 089
+
+### Decision
+
+- Native Assetの既存Sceneへの移行を先に進め、次にTextured Model Framework / Model LoaderとUI / Text Rendering Architectureを具体的な利用例で成立させる。その後にResource Ownershipの全面再設計を行い、残存ModuleのDirectory Layout / Result Code Domainを整理する。
+- 上位の利用要求・公開Interface・利用権 / Lifetime・共有要求を先に明確にする。必要な局所的Owner変更は先行実装中に許容する。2026-12-25のGeometry Resource Manager廃止・Frontend直接Ownership・独立汎用Resource Management Layerなしの採用方向を撤回しない。詳細は上位要求に基づき評価する。
+- 通常Texture AtlasはUIの利用要求から設計する。既存Font AtlasのPacked Glyph Data / Texture Samplingと通常画像Atlasを無条件に共通化しない。Atlasの具体採否・方式や汎用GUI構造は今後決定する。
+
+### Rationale / Supersession
+
+単一Mesh経路だけではModel単位の複数Mesh共有と長寿命Resource、複数UI要素、Static / Dynamic Text、Font利用権、Texture領域共有・GPU StorageのLifetime等の全主要要求が揃っていない。実需要のない構造先行の変更を避け、2026-12-21の公開Interface起点の原則を維持する。2026-12-25 / 26の着手順のみ更新し、既存実装のOwner・Lifetimeを先行して変更したとは扱わない。
+
+---
+
+## Decision: 既存Demo Sceneの機能拡張をEngine Architectureの実利用対象とする
+
+**Status:** Accepted / Implementation Pending
+**Date:** 2026-12-28
+**Scope:** TODO-015 / 052 / 076〜078 / 084 / 090〜092 / Scene
+
+### Decision
+
+- Sample RobotとSTL ViewerのNative Asset移行後、Sample RobotへオリジナルWorkcellを追加して複数Textured MeshのModelを利用する。姿勢・状態表示Operation Panelを追加し、STL ViewerのModel / Geometry情報・Diagnostics等のPanelでUI / Text Interfaceの再利用性を確認する。
+- Workcellの設備Assetはオリジナルに生成し、必要なMesh / Material / Texture・生成手順を整備する。Alpha Testing / Blending、両面Lighting、Mipmap等は具体的な設備で段階的に検証する。具体資産・機能・寸法・Panel Layoutは着手時に決定する。
+- test_sceneは引き続き局所機能検証に用い、代表Demo拡張の主題にはしない。従来のアイテム選択専用UI Text Sceneは要求例として履歴に残し、別Sceneの作成を必須としない。Broken Stone SlabはNative Textured Meshの基本描画・Mapping検証に用いる。
+- Sponza / Bistroは本格Sceneの後続候補、Emerald Squareは大規模性能評価候補とする。大規模最適化は実需要から設計する。
+- Asset Pipeline Refactoring専用Workplanは設けず、TODO-084に進行順と完了条件を集約する。設計背景はDesign Notes、Text固有のCheckpointは既存Text Workplanに保持する。PhaseごとのBranch分割は必要に応じ判断する。
+
+### Rationale
+
+利用するSceneの機能を積み上げる過程でEngineの実需要・Interface・Resource Lifetimeが明確になる。現存Demoの価値を高め、独立した機能試験だけでは確認しにくい再利用性を評価する。重複Documentationを避ける。
+
+---
+
+## Decision: 複数Textured Meshの組立ては上位Model Frameworkが担う
+
+**Status:** Accepted / Implementation Pending
+**Date:** 2026-12-28
+**Scope:** TODO-015 / 052 / 084 / 086 / 092
+
+### Decision
+
+- Textured Meshは現行のGeometry / Phong Material / 3 Texture IDを持つ値型を維持し、複数MeshのModel構成を表すために複数Geometry / Materialの集合型へ変更しない。
+- 2026-12-25のModel上位Domain・Renderer逆依存なし・Model Registryなしの方針に従い、既存Untextured ModelのResource Map / Coordinate / Transform Treeを参考にTextured Modelを実装する。Model AssetはMesh参照とCoordinate Bindingを保持する。既存Modelとの具体的な共通化・Mixed Assembly・Loader仕様は今後決定する。
+- 各Textured GeometryのLocal AABBを既存Debug Line Mesh経路で可視化する。Model側は対応Coordinate・利用権を管理し、RendererへModel固有の表示方針を逆流させない。
+- OBJ Converterの複数Material分割とModel Assetの生成対応を具体化する。Material / Textureの共有と空間的まとまり・将来のCulling粒度の双方を考慮し、全GeometryをMaterial単位で一律結合するとは決めない。
+
+### Rationale
+
+Resource管理単位と複数Meshの組立て単位を分離し、Mesh単位公開Import / Releaseと既存Resource共有の意味を維持する。Sample Robot WorkcellでModelとGeometry / Textureの関係を実利用してから、下位Owner構造を再評価できる。
+
+---
+
+## 2026-12-28 Native Asset Decision群の実装・検証状態
+
+2026-12-25に合意したOffline Native Asset変換、Textured Mesh単位Import、Asset Root基準参照、Map省略時のBuiltin解決という方針に基づき、単一Material OBJの変換とNative Asset経路の初回Scene描画が成立した。Geometry Header予約領域、Config Utility Token最大長拡大・Converterの31文字制限廃止と関連文書の整合を反映する。従来Import経路は併存し、Untextured移行・Model / UI拡張・Geometry Resource Manager廃止は未実施。具体File FormatのByte LayoutはAsset仕様書、現行API ContractはSourceを正本とする。
+
+2026-12-27のSource ContextおよびTextured Mesh Resource Operationの途中Snapshotのレビューと、開発者の最終修正・Broken Stone Slab描画成功・制限見直しの報告に基づく。最終Sourceとの差分、全Build Mode / 全Scene回帰、Map全8構成、Failure Injection、全Resourceの終了時解放、Commit / Merge結果は未確認。本更新では追加Source変更・Build / GPU実行を行っていない。

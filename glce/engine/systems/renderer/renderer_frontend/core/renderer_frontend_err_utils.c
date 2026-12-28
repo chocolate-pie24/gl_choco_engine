@@ -355,3 +355,28 @@ renderer_frontend_result_t renderer_frontend_result_convert_loader(loader_result
         return RENDERER_FRONTEND_UNDEFINED_ERROR;
     }
 }
+
+renderer_frontend_result_t renderer_frontend_result_convert_choco_string(choco_string_result_t result_) {
+    switch(result_) {
+    case CHOCO_STRING_SUCCESS:
+        return RENDERER_FRONTEND_SUCCESS;
+    case CHOCO_STRING_DATA_CORRUPTED:
+        return RENDERER_FRONTEND_DATA_CORRUPTED;
+    case CHOCO_STRING_BAD_OPERATION:
+        return RENDERER_FRONTEND_BAD_OPERATION;
+    case CHOCO_STRING_NO_MEMORY:
+        return RENDERER_FRONTEND_NO_MEMORY;
+    case CHOCO_STRING_INVALID_ARGUMENT:
+        return RENDERER_FRONTEND_INVALID_ARGUMENT;
+    case CHOCO_STRING_RUNTIME_ERROR:
+        return RENDERER_FRONTEND_RUNTIME_ERROR;
+    case CHOCO_STRING_UNDEFINED_ERROR:
+        return RENDERER_FRONTEND_UNDEFINED_ERROR;
+    case CHOCO_STRING_OVERFLOW:
+        return RENDERER_FRONTEND_OVERFLOW;
+    case CHOCO_STRING_LIMIT_EXCEEDED:
+        return RENDERER_FRONTEND_LIMIT_EXCEEDED;
+    default:
+        return RENDERER_FRONTEND_UNDEFINED_ERROR;
+    }
+}

@@ -418,6 +418,32 @@ cleanup:
     return ret;
 }
 
+resource_pipeline_result_t line_geometry_resource_manager_resource_name_get(line_geometry_resource_manager_t* resource_manager_, uint16_t geometry_id_, const char** out_resource_name_) {
+    resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    const char* tmp_resource_name = NULL;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_resource_name_, ret, RESOURCE_PIPELINE_INVALID_ARGUMENT);
+    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_resource_name_, ret, RESOURCE_PIPELINE_BAD_OPERATION);
+
+    ret_resource_registry = line_geometry_registry_resource_name_get(resource_manager_->registry, geometry_id_, &tmp_resource_name);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = resource_pipeline_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("line_geometry_resource_manager_resource_name_get(%s) - line_geometry_registry_resource_name_get failed.", resource_pipeline_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_resource_name_ = tmp_resource_name;
+
+    ret = RESOURCE_PIPELINE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 resource_pipeline_result_t line_geometry_resource_manager_vbo_bind(line_geometry_resource_manager_t* resource_manager_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 

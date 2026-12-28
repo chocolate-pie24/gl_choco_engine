@@ -206,6 +206,8 @@ resource_registry_result_t phong_material_registry_exists_by_id(const phong_mate
  */
 const phong_material_t* phong_material_registry_material_get(const phong_material_registry_t* registry_, uint16_t material_id_);
 
+resource_registry_result_t phong_material_registry_resource_name_get(const phong_material_registry_t* registry_, uint16_t material_id_, const char** out_resource_name_);
+
 /**
  * @brief 登録済みPhong Materialの利用権を取得する。
  *

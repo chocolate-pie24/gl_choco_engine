@@ -308,6 +308,31 @@ const texture_resource_t* texture_registry_resource_get(const texture_registry_t
     return registry_->entries[texture_id_].texture_resource;
 }
 
+resource_registry_result_t texture_registry_resource_name_get(const texture_registry_t* registry_, uint16_t texture_id_, const char** out_resource_name_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_resource_name_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_resource_name_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
+    if(!texture_id_is_in_range(registry_, texture_id_)) {
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("texture_registry_resource_name_get(%s) - provided texture_id_ is not valid.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!registry_entry_is_registered(&registry_->entries[texture_id_])) {
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("texture_registry_resource_name_get(%s) - Provided texture_id_ is not registered.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_resource_name_ = choco_string_c_str(registry_->entries[texture_id_].resource_name);
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 resource_registry_result_t texture_registry_acquire(texture_registry_t* registry_, const char* resource_name_, uint16_t* out_texture_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 

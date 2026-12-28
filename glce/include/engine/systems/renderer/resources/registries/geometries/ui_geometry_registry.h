@@ -102,6 +102,7 @@ resource_registry_result_t ui_geometry_registry_deinitialize(ui_geometry_registr
 resource_registry_result_t ui_geometry_registry_exists(const ui_geometry_registry_t* registry_, const char* resource_name_, bool* out_exists_);
 resource_registry_result_t ui_geometry_registry_exists_by_id(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, bool* out_exists_);
 resource_registry_result_t ui_geometry_registry_draw_range_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, draw_range_t* out_vertex_range_, draw_range_t* out_index_range_);
+resource_registry_result_t ui_geometry_registry_resource_name_get(const ui_geometry_registry_t* registry_, uint16_t geometry_id_, const char** out_resource_name_);
 resource_registry_result_t ui_geometry_registry_acquire(ui_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 resource_registry_result_t ui_geometry_registry_register(ui_geometry_registry_t* registry_, const char* resource_name_, ui_geometry_t** geometry_, uint16_t* out_geometry_id_);
 resource_registry_result_t ui_geometry_registry_release(ui_geometry_registry_t* registry_, gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, uint16_t geometry_id_);

@@ -343,6 +343,31 @@ cleanup:
     return ret;
 }
 
+resource_registry_result_t line_geometry_registry_resource_name_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, const char** out_resource_name_) {
+    resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+
+    IF_ARG_NULL_GOTO_CLEANUP(registry_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_resource_name_, ret, RESOURCE_REGISTRY_INVALID_ARGUMENT);
+    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_resource_name_, ret, RESOURCE_REGISTRY_BAD_OPERATION);
+    if(!geometry_id_is_in_range(registry_, geometry_id_)) {
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("line_geometry_registry_resource_name_get(%s) - provided geometry_id_ is not valid.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+    if(!registry_entry_is_registered(&registry_->entries[geometry_id_])) {
+        ret = RESOURCE_REGISTRY_BAD_OPERATION;
+        ERROR_MESSAGE("line_geometry_registry_resource_name_get(%s) - Provided geometry_id_ is not registered.", resource_registry_result_to_str(ret));
+        goto cleanup;
+    }
+
+    *out_resource_name_ = choco_string_c_str(registry_->entries[geometry_id_].resource_name);
+
+    ret = RESOURCE_REGISTRY_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
 resource_registry_result_t line_geometry_registry_acquire(line_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_) {
     resource_registry_result_t ret = RESOURCE_REGISTRY_INVALID_ARGUMENT;
 

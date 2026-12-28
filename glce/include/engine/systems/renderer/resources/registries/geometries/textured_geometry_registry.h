@@ -34,6 +34,8 @@ resource_registry_result_t textured_geometry_registry_draw_range_get(const textu
 
 resource_registry_result_t textured_geometry_registry_local_aabb_get(const textured_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);
 
+resource_registry_result_t textured_geometry_registry_resource_name_get(const textured_geometry_registry_t* registry_, uint16_t geometry_id_, const char** out_resource_name_);
+
 resource_registry_result_t textured_geometry_registry_acquire(textured_geometry_registry_t* registry_, const char* resource_name_, uint16_t* out_geometry_id_);
 
 resource_registry_result_t textured_geometry_registry_register(textured_geometry_registry_t* registry_, const char* resource_name_, textured_geometry_t** geometry_, uint16_t* out_geometry_id_);

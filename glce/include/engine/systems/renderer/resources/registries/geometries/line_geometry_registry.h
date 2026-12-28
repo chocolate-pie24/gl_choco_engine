@@ -227,6 +227,8 @@ resource_registry_result_t line_geometry_registry_draw_range_get(const line_geom
 
 resource_registry_result_t line_geometry_registry_local_aabb_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, aabb_3d_t* out_aabb_3d_);
 
+resource_registry_result_t line_geometry_registry_resource_name_get(const line_geometry_registry_t* registry_, uint16_t geometry_id_, const char** out_resource_name_);
+
 /**
  * @brief 登録済みLine Geometryの利用権を取得する。
  *

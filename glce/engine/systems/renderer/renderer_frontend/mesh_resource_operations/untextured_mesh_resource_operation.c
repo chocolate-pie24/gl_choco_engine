@@ -14,8 +14,11 @@
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
+
 #include "engine/systems/renderer/resources/materials/material_types.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
+#include "engine/systems/renderer/resources/meshes/line_mesh.h"
 
 #include "engine/systems/renderer/resources/registries/core/resource_registry_types.h"
 
@@ -31,6 +34,7 @@
 #include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
 #include "engine/systems/renderer/resources/pipelines/geometries/point_normal_geometry_resource_manager.h"
+#include "engine/systems/renderer/resources/pipelines/geometries/line_geometry_resource_manager.h"
 
 #include "engine/systems/renderer/renderer_frontend/internal/renderer_frontend_internal.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
@@ -206,6 +210,78 @@ renderer_frontend_result_t renderer_frontend_untextured_mesh_local_aabb_get(cons
     ret = RENDERER_FRONTEND_SUCCESS;
 
 cleanup:
+    return ret;
+}
+
+renderer_frontend_result_t renderer_frontend_untextured_mesh_aabb_mesh_create(renderer_frontend_t* renderer_frontend_, const untextured_mesh_t* src_mesh_, vec4u8_t color_, line_mesh_t* out_mesh_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
+    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
+
+    aabb_3d_t local_aabb = { 0 };
+    choco_string_t* aabb_resource_name = NULL;
+    const char* geometry_resource_name = NULL;
+    line_vertex_t aabb_vertices[AABB_LINE_VERTEX_COUNT] = { 0 };
+    line_mesh_t debug_aabb_mesh = { 0 };
+
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(src_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    // Debug AABB Resource Name.
+    ret_resource_pipeline = point_normal_geometry_resource_manager_resource_name_get(renderer_frontend_->point_normal_geometry_resource_manager, src_mesh_->geometry_id, &geometry_resource_name);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_aabb_mesh_create(%s) - point_normal_geometry_resource_manager_resource_name_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_create_from_c_string(geometry_resource_name, &aabb_resource_name);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = renderer_frontend_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_aabb_mesh_create(%s) - choco_string_create_from_c_string failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_choco_string = choco_string_concat_from_c_string("_untextured_debug_aabb", aabb_resource_name);
+    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
+        ret = renderer_frontend_result_convert_choco_string(ret_choco_string);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_aabb_mesh_create(%s) - choco_string_concat_from_c_string failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Local AABB.
+    ret_resource_pipeline = point_normal_geometry_resource_manager_local_aabb_get(renderer_frontend_->point_normal_geometry_resource_manager, src_mesh_->geometry_id, &local_aabb);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_aabb_mesh_create(%s) - point_normal_geometry_resource_manager_local_aabb_get failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(&local_aabb, color_, aabb_vertices);
+    if(GEOMETRY_SUCCESS != ret_geometry) {
+        ret = renderer_frontend_result_convert_geometry(ret_geometry);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_aabb_mesh_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &debug_aabb_mesh.geometry_id);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    choco_string_destroy(&aabb_resource_name);
+
+    *out_mesh_ = debug_aabb_mesh;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
+        return ret;
+    }
+    choco_string_destroy(&aabb_resource_name);
+
     return ret;
 }
 

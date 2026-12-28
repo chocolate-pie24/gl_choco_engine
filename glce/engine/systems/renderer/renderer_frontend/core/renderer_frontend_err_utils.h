@@ -15,6 +15,8 @@ extern "C" {
 
 #include "engine/io_utils/fs_path.h"
 
+#include "engine/containers/choco_string.h"
+
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
@@ -41,6 +43,7 @@ renderer_frontend_result_t renderer_frontend_result_convert_geometry(geometry_re
 renderer_frontend_result_t renderer_frontend_result_convert_render_packet(render_packet_result_t result_);
 renderer_frontend_result_t renderer_frontend_result_convert_texture(texture_result_t result_);
 renderer_frontend_result_t renderer_frontend_result_convert_loader(loader_result_t result_);
+renderer_frontend_result_t renderer_frontend_result_convert_choco_string(choco_string_result_t result_);
 
 #ifdef __cplusplus
 }
