@@ -3,43 +3,29 @@
 
 # GLCE Memory Model
 
-## このドキュメントの使い方
-
-このドキュメントは、GLCEの設計方針・設計判断・内部モデルを、人間とAIの双方が参照できる形で保存することを目的としています。
-
-内容は、設計意図を後から復元できることを重視しているため、一般的なプロジェクトドキュメントより詳細かつ冗長に記述されている場合があります。最初から最後まで通読することを必須とはしていません。
-
-GLCEの設計について知りたい場合は、このドキュメントをAIへ読み込ませた上で、知りたい内容を質問したり、必要な範囲を要約させたりする利用方法を推奨します。
-
-このドキュメント自体の作成・更新にもAIを積極的に利用しています。GLCEでは、設計についてAIと議論し、設計判断が追加・変更された際には、その内容を説明するセクションや記述をAIによって生成し、既存ドキュメントへ追記・挿入する運用を行っています。
-
-そのため、異なる時期に追加された複数のセクションが同じ背景や設計原則を別の観点から説明し、内容が部分的に重複する場合があります。この冗長性は、設計変更の経緯や判断理由を失わず、AIが後から設計意図を復元しやすくするため、ある程度意図的に許容しています。
-
-一方で、同じ方針について複数の異なる正本が生まれることや、古い設計と新しい設計が矛盾したまま残ることは避けます。そのため、AIによる横断的なレビューも利用しながら、文書間および文書内の重複、矛盾、古くなった前提、不要になった記述を定期的に見直し、必要に応じて統合・整理します。
-
-このドキュメントはGLCEの現在の設計方針を表しますが、プロジェクトの発展に伴って更新されることがあります。実装経験からより適切なモデルや方針が得られた場合、既存の設計、実装、および文書そのものを大きく変更することがあります。
-
-GLCEではAIを、単なる文章生成手段ではなく、設計議論、設計レビュー、矛盾の探索、既存方針との照合、ドキュメント生成・更新などに広く利用しています。ただし、AIによる提案や生成内容がそのままGLCEの方針になるわけではありません。最終的に採用された内容は、GLCEの目的、制約、実装経験、および設計思想に基づくプロジェクト上の判断です。
-
-このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
-
-最終更新: 2026-12-16
+最終更新: 2026-12-28
 
 ## 1. Purpose
 
-本書は、GLCEにおけるCPU-side memory managementとGPU-side logical range managementの全体構造、各Allocatorの責務、ownership、およびvalidation上のtrust boundaryを説明する。
+本書は、GLCEのMemory domainにおける現在の設計モデルを説明する。
 
-GPU Memoryについては、GLCEが管理する論理Byte RangeとGPU Buffer Resourceとの関係を対象とする。Graphics API / Driver内部の実Memory管理そのものは本書の対象としない。
+対象は以下とする。
 
-個別APIの詳細なcontractは各header / sourceを、validationの一般規則は`validation_policy.md`を参照する。設計判断の経緯は`design_decisions.md`に記録する。
+- CPU-side memory managementとGPU-side logical range managementの全体構造
+- Backing Storageの取得元、ownership、lifetime
+- Memory Configurationの意味と設定方針
+- 各Allocatorの責務、allocation mechanism、GLCE内での用途
+- Memory Accounting、Alignment、Allocation-level Validation Authority
+
+GPU Memoryについては、GLCEが管理する論理Byte RangeとGPU Buffer Resourceとの関係を対象とする。Graphics API / Driver内部の実Memory管理は対象としない。
+
+Memory domainに関する現在の設計方針を本書で管理する。個別APIの仕様・実装は各header / sourceを、共通のValidation Policyは[validation_policy.md](validation_policy.md)、Boundary Modelは[boundary_model.md](boundary_model.md)、設計判断の経緯は[design_decisions.md](design_decisions.md)を参照する。
 
 ---
 
 ## 2. Architecture Overview
 
-GLCEのMemory基盤は、単一のMemory Systemではなく、用途とlifetimeの異なるAllocatorを独立したmoduleとして構成する。
-
-現在のdirectory構成は以下とする。
+GLCEのMemory基盤は、用途とlifetimeの異なるAllocatorを独立したmoduleとして構成する。
 
 ```text
 engine/memory/
@@ -55,640 +41,450 @@ engine/memory/
     └── linear_allocator/
 ```
 
-`cpu_allocators/`の各Allocatorは、memory lifetime、ownership、accounting等の上位semanticを持つ。`low_level_allocators/`のFree List AllocatorとLinear Allocatorは、callerから渡された実CPU memory poolを管理するallocation mechanismであり、ApplicationやSubsystem等の上位semanticを持たない。
+| Allocator分類 | 責務 |
+|---|---|
+| CPU Allocators | CPU-side allocationのlifetime、ownership、accounting等の上位semanticを管理する |
+| Low-level Allocators | Callerから渡されたCPU memory pool上のallocation mechanismを提供する |
+| GPU Allocators | GPU Buffer等に対応する論理Byte Rangeのallocation stateを管理する |
 
-`gpu_allocators/`の各Allocatorは、GPU Buffer等の論理Byte Rangeを管理する。GPU Allocator自身はCPU上で動作し、管理対象のGPU Bufferやその保存内容を所有しない。自身の管理情報を格納するCPU storageはGeneral Allocatorから取得する。
+Memory domainはPlatform、Renderer等から利用される基盤であり、特定のSubsystemに属さない。
 
-### Allocation mechanismと利用moduleの関係
+CPU Pointerと実Memory Poolを扱うAllocatorと、論理Byte Offsetを扱うAllocatorではcontractが異なるため、これらを共通Allocator interfaceやvtableによって統一しない。
 
-```text
-CPU-side
-    General Allocator   ──> Free List Allocator
-    Subsystem Allocator ──> Linear Allocator
-    Frame Allocator     ──> Linear Allocator
+### 2.1 CPU Allocatorの役割と選択理由
 
-GPU-side
-    GPU Buffer Manager        ──> Range Allocator
-    Linear GPU Buffer Manager ──> Linear Range Allocator
-```
+CPU-side Memoryに対しては、General Allocator、Subsystem Allocator、Frame Allocatorの3種類のHigh-level Allocatorを設ける。
 
-| Module | 管理対象 | Allocation semantics |
+General Allocatorだけでも、個々のAllocationを管理して必要な時点でFreeすることで、GLCEのCPU-side Storageを確保することは可能である。しかし、すべてのAllocationを個別に管理する必要があるわけではない。共通のLifetimeを持つAllocationについては、個別の解放管理やPer-allocation Metadataを省き、一括して管理できる方が、Lifetimeに関する実装を単純に保てる。
+
+| High-level Allocator | Allocation Mechanismと特徴 | 専用Allocatorを設ける理由 | GLCE内での主な用途 |
+|---|---|---|---|
+| General Allocator | Free List Allocatorによる個別Allocation / Free | 異なるLifetimeを持つStorageを任意の時点で個別に生成・解放するため | Lifetimeが独立したResourceのStorage |
+| Subsystem Allocator | Linear Allocatorによる長寿命StorageのAllocation / Reset / Rollback | Subsystemと共通のLifetimeを持つStorageを個別Freeする必要がなく、初期化時の複数Allocationをまとめて管理できるため | Subsystem-lifetime Storage |
+| Frame Allocator | Linear Allocatorによる短寿命StorageのAllocation / Reset | 毎Frame生成する一時Storageについて、個別のFreeとPer-allocation Metadataの管理を不要にして、共通のLifetime Boundaryで再利用するため | Render Packet等のFrame-local Storage |
+
+Subsystem AllocatorとFrame Allocatorは同じLow-level Allocation Mechanismを使用するが、想定するLifetime、Reset Timing、Accounting等の上位Semanticが異なるため、独立したHigh-level Allocatorとして構成する。
+
+Allocatorは利用対象の名前ではなく、そのAllocationに要求されるLifetimeと解放単位に基づいて選択する。各Allocatorの詳細は第4〜7章を参照する。
+
+#### Memory Tag
+
+General Allocator、Subsystem Allocator、Frame Allocatorは、それぞれ自身の用途に応じたMemory Tag Domainを持つ。
+
+Memory Tagは、個々のAllocationを用途別に分類し、現在生存するAllocationが要求したMemoryの総量を把握するために使用する。Callerが要求したAllocation SizeをLogical AccountingとしてTag別に集計することで、Memory消費量の観測や容量設定の見直しに利用できる。TagはMemory Poolを分割するものではなく、AllocationのOwnershipやLifetimeを決定するものでもない。
+
+### 2.2 CPU Memory Architecture
+
+![CPU Memory Architecture](images/cpu_memory_architecture.png)
+
+General Allocatorが所有するGeneral Memory Poolを、GLCEのCPU-side allocation基盤とする。
+
+このPoolの取得方式はBuild Configurationによって決定する。
+
+- Desktopでは、Process Startup時にOS / libcの動的StorageからPool全体を取得し、Process Shutdown時に解放する。
+- Embeddedでは、Compile-time固定容量のStatic StorageをPoolとして使用する。
+
+Subsystem AllocatorおよびFrame Allocatorは、自身のAllocator ObjectとBacking Memory PoolをGeneral Allocatorから取得する。これらのPoolは別のOS Heapや独立したStatic Storageから取得するものではない。
+
+High-level AllocatorはBacking Memory Poolのownerであり、Low-level AllocatorはHigh-level Allocatorから渡されたPoolを管理するmechanismである。Low-level Allocator自身はPoolの取得・解放を担当しない。
+
+General AllocatorはProcess-wideなStorage Providerであり、そこから取得された各ObjectのDomain-specific Lifetimeまで管理するものではない。各Objectを利用するmoduleが、そのObjectの生成・破棄等の責務を持つ。
+
+従って、Subsystem AllocatorやFrame AllocatorのLifetime中、それらのStorage ProviderであるGeneral Allocatorは利用可能でなければならない。
+
+### 2.3 GPU Memoryの管理方針
+
+GLCEではGeometryごとに個別のVBOを生成する方式ではなく、ShaderやVertex Layout、AllocationのLifetimeに応じた描画経路を単位として、複数のGeometryが利用する固定容量のVBOを構築する。Indexed Drawingで使用するEBOにも同様のRange管理を適用する。
+
+これは、個々のGeometryに対してGPU Buffer Objectを生成・破棄する管理方式ではなく、予め設定したGPU Storage Budgetの中で複数のGeometryが利用する領域を管理する方式である。同一のShader Programを使用する場合でも、Static / Dynamic等のAllocation Lifetimeが異なれば、独立したVBOを使用する。
+
+固定容量を採用する目的は、Buffer生成時に確保するStorageの容量を確定させ、実行中のBufferの動的拡張を必要としないMemory Architectureとすることである。各Bufferの最大容量と全体のBuffer Storage Budgetを事前に計画できるため、利用可能なMemory容量に制約のあるEmbedded環境に適している。CPU-sideのGeneral Memory Poolを固定容量とする設計と同じ思想に基づくが、General Memory Poolの容量はBuild-time、各GPU Bufferの容量はManager生成時に確定する。
+
+VBOの容量が固定され、複数のGeometryが同じBufferを利用するため、Buffer内のどのByte Rangeが使用中であるか、次にどのRangeを割り当てられるかを管理する必要がある。特に個別のLifetimeを持つGeometryについては、他のGeometryの領域と干渉せずに対応するRangeを確保・返却できなければならない。
+
+この論理Byte Rangeを管理するためにGPU Allocatorを設ける。GPU Allocator自体はGPU Buffer Objectの生成・破棄やData転送を行わず、論理領域のAllocation Stateを管理する。
+
+GPU Buffer ManagerとLinear GPU Buffer ManagerはRenderer Resource Domainに属する上位管理moduleであり、GPU Allocatorを利用して、論理Rangeの管理と実際のGPU Buffer ResourceのLifetime・Storage操作を対応付ける。
+
+| 上位管理module | GPU Allocation Mechanism | Lifetimeと主な用途 |
 |---|---|---|
-| General Allocator | CPU汎用memory | individual allocation / free |
-| Subsystem Allocator | CPU subsystem-lifetime memory | linear allocation / reset / rollback |
-| Frame Allocator | CPU frame-local memory | linear allocation / reset |
-| Free List Allocator | caller-owned CPU memory pool | first-fit / split / coalesce |
-| Linear Allocator | caller-owned CPU memory pool | bump allocation / reset / rollback |
-| Range Allocator | GPU論理Byte Range | first-fit / individual free |
-| Linear Range Allocator | GPU論理Byte Range | bump allocation / reset / rollback |
+| GPU Buffer Manager | Range Allocator（First-fit / Split / Coalesce） | Geometryごとに異なるLifetimeを持つStatic GeometryやStatic Text等のRangeを個別に確保・解放する |
+| Linear GPU Buffer Manager | Linear Range Allocator（Bump Allocation） | Dynamic Point / Dynamic Text等の共通Lifetimeを持つRangeをまとめて無効化する。また、個別解放を必要としない不変Bufferの初期化にも使用する |
 
-CPU側とGPU側ではallocation strategyに共通性があるが、実Memory PoolとPointerを扱う契約と、論理Offsetを扱う契約は異なる。現在は共通Allocator interfaceやvtableを設けず、それぞれ独立したmoduleとして維持する。
+個別Freeが必要な場合にはRange Allocatorを使用する。一方、すべてのRangeを共通のLifetime Boundaryで無効化できる場合には、個別のAllocation DescriptorやRange List / Node Poolを管理する必要がないため、Linear Range Allocatorを使用する。
 
-Memory domainはRendererやPlatform等のruntime systemから利用される基盤であり、`engine/systems/`には属さない。GPU AllocatorもRenderer / Graphics APIには依存しない。GPU Buffer ManagerはGPU Bufferのlifecycleと転送を扱うため、Renderer Resource Domainに置く。
+GPU Allocatorの詳細は第8章を参照する。
 
----
+### 2.4 GPU Memory Architecture
 
-## 3. General Allocator
+![GPU Memory Architecture](images/gpu_memory_architecture.png)
 
-General Allocatorは、GLCE process全体で共有するgeneral lifetime向けAllocatorである。
+GPU AllocatorはCPU上で動作し、General Allocatorから自身のObjectおよび必要な管理情報用Storageを取得する。
 
-process-wide singletonとして存在し、backing memory poolを所有する。
+GPU Allocatorが管理する論理領域は実MemoryへのPointerを必要としない。GPU Bufferの生成・破棄・データ転送はGPU Allocatorの責務ではない。
 
-```text
-Raw backing storage
-        │
-        ▼
-General Allocator
-        │
-        ▼
-Free List Allocator
-        │
-        ▼
-general lifetime allocations
-```
+GPU Buffer Managerが、対応するGPU AllocatorとRenderer Backend GPU Bufferを所有して、同じByte Capacityの論理領域とBuffer Storageを対応付ける。
 
-backing storageの取得方式とcapacityはBuild Configurationによって決定する。
+GPU Buffer自体のStorageはGraphics API / Driverによって管理される。GPU AllocatorのCPU-side Storageと、GPU BufferのCapacityはそれぞれ独立したMemory Budgetである。
 
-- Desktopではprocess startup時に`malloc()`でpool全体を取得し、process shutdown時に解放する。
-- Embeddedではcompile-time固定容量のstatic storageを使用し、General Allocator自身は`malloc()` / `free()`を使用しない。
-
-General Allocator内部ではFree List Allocatorを使用し、individual allocationのallocate / freeを提供する。
-
-また、callerが要求したlogical allocation sizeをmemory tag別にaccountingする。
+GPU AllocatorはRendererやGraphics APIに依存しない。一方、GPU Buffer ManagerはGPU ResourceのLifetimeと転送を扱うためRenderer Resource Domainに属する。
 
 ---
 
-## 4. Subsystem Allocator
+## 3. Memory Configuration
 
-Subsystem Allocatorは、ApplicationやEngine subsystem等の長寿命resourceをまとめて管理するためのAllocatorである。
+### 3.1 設定の分類
 
-現在の実装では、Subsystem Allocator object自身とそのbacking memory poolをGeneral Allocatorから取得する。
+Memoryに関する設定は、Binary全体で固定されるBuild Configurationと、実行時に生成する各Allocator / ResourceのMemory Budgetを指定するConfigurationに区別する。
+
+| 設定対象 | 設定するタイミング | 意味 |
+|---|---|---|
+| General AllocatorのMemory Policy | Build-time | General Memory Poolの取得方式 |
+| General Memory Pool Size | Build-time | GLCEのGeneral Allocatorが管理するCPU Memoryの総容量 |
+| Subsystem Memory Pool Size | Subsystem Allocator生成時 | Subsystem-lifetime allocation用のByte Capacity |
+| Frame Memory Pool Size | Frame Allocator生成時 | Frame-local allocation用のByte Capacity |
+| GPU Buffer Capacity | GPU Allocator / Buffer Manager生成時 | 論理Byte RangeおよびGPU Bufferの総容量 |
+| 最大同時Allocation数 | Range Allocator / GPU Buffer Manager生成時 | 同時に管理する個別RangeとCPU-side Node Poolの規模 |
+| GPU Range Alignment | Allocator生成時またはAllocation時 | 各論理Rangeの配置境界 |
+
+固定値の選択そのものと、その設定値が表すSemanticを区別する。現在設定されている具体的な容量・個数は各ConfigurationのSourceを正本とし、本書には重複して保持しない。
+
+### 3.2 Build-time Memory Configuration
+
+GLCE全体のBuild Configurationは、`glce/config/build_config.h`を唯一の設定元とする。
+
+Memory domainに関係する項目は以下である。
+
+| 設定 | 意味 |
+|---|---|
+| `GLCE_BUILD_MEMORY_POLICY_DESKTOP` | General Memory Pool全体をProcess Startup時に`malloc()`で取得し、Shutdown時に`free()`で解放する |
+| `GLCE_BUILD_MEMORY_POLICY_EMBEDDED` | Compile-time固定容量のStatic StorageをGeneral Memory Poolとして使用する。General Allocator自身は`malloc()` / `free()`を使用しない |
+| `GLCE_BUILD_MEMORY_POOL_SIZE` | General Memory Poolの総Byte Capacity。正の値を指定する |
+
+Memory Policyはどちらか一方のみを選択する。未選択、複数選択、不正なPool SizeはCompile-time Errorとして扱う。
+
+Desktop / EmbeddedはGLCE全体のBuild Profileを意味するものではなく、General Memory PoolのBacking Storage Policyを表す。
+
+各CPU Allocatorおよびその利用moduleは、General Allocatorより下位のStorage Policyに依存せず、同じAllocatorのcontractに基づいて動作できる。
+
+General Memory Pool SizeをBuild-timeに固定する目的は、GLCEが自前のAllocator群を通じて管理するCPU-side allocation領域の上限を明確にし、Embeddedでも容量が確定したStorage上に同じMemory Architectureを構築できるようにすることである。DesktopでもGeneral Memory Poolの容量は固定され、必要に応じてOS HeapからPoolを拡張するmodelは採用しない。
+
+Build ConfigurationはBinary全体で固定されるcontractであり、Command-line overrideやRuntime selectionを行う設定値ではない。現在の少数の設定項目のために外部Configuration FileやGeneratorを持つよりも、C Headerで直接定義し、Compile-timeに検査できる構造を優先する。
+
+### 3.3 CPU-side Pool Size
+
+Subsystem AllocatorとFrame Allocatorは、生成時に正のMemory Pool SizeをByte単位で受け取る。
+
+これらの容量は用途ごとに必要なMemory Budgetが異なり得るため、General Memory PoolのようなBinary全体の固定設定とは区別する。生成時に容量を確定し、AllocatorのLifetime中にPoolを拡張する仕組みは設けない。
+
+Subsystem AllocatorのBudgetは、Subsystemの構築・利用中にReset / Rollbackで解放されていないAllocationを対象とする。Frame AllocatorのBudgetは、次のResetまでに確保するAllocationの累積量を対象とする。
+
+Memory Tag別に集計するLogical Allocation Sizeは、Callerが要求したPayload Sizeの総量である。一方、実際のPool内の消費量にはAllocation Mechanismに応じてBlock MetadataやAlignment Paddingが含まれ得る。Pool Sizeを決定する際は、要求Payloadの総量だけでなく、これらのMemory管理上の消費量を考慮する。
+
+Subsystem AllocatorとFrame AllocatorのBacking PoolはGeneral Memory Pool内から取得する。従ってGeneral Memory Poolには、これらのPool、Allocator Object、GPU AllocatorのCPU-side Metadata、およびその他のGeneral Allocationsが収まる必要がある。
+
+General AllocatorではChild AllocatorのBacking Pool全体を1つのGeneral AllocationとしてAccountingし、Child AllocatorではそのPool内のAllocation Sizeを別にAccountingする。これらのLogical Accountingは異なる階層の観測値であり、単純に加算してMemory消費量を求めるものではない。
+
+### 3.4 GPU Buffer Capacity
+
+GPU AllocatorおよびGPU Buffer Managerには、管理対象となる論理Byte Capacityを生成時に指定する。
+
+GPU Buffer ManagerはこのCapacityをAllocatorとGPU Bufferの両方に使用する。Capacityは格納可能なByte数を制約するものであり、最大同時Allocation数とは異なる設定値である。
+
+Bufferの容量は生成後に固定される。GPU Storage Budgetを設定する際は、要求Payloadの総量だけでなく、RangeのAlignment調整によって消費される論理Byte数も考慮する。
+
+### 3.5 最大同時Allocation数とCPU-side Node Pool
+
+Range Allocatorの`max_allocation_count`は、同時に生存する個別Allocation数の上限を表す。
+
+同じByte Capacityを持つ論理Poolでも、少数の大きなRangeを管理する場合と、多数の小さなRangeを管理する場合では必要なAllocation Metadataの量が異なる。そのためPool Sizeだけでは、GLCEの用途に応じたCPU-side管理情報の必要量を決定できない。
+
+Pool Sizeと最小Allocation単位から理論上可能な最大Allocation数を導出することもできるが、その数を基準にNode Poolを確保すると、実際には必要のない多数のNodeを事前確保することになり得る。
+
+そこでGLCEでは、GPU側のByte Capacityと最大同時Allocation数を独立した設定値とする。これにより、GPU Storage BudgetとCPU-side Node PoolのBudgetを、想定する用途に合わせて個別に設定できる。
+
+この設定値から、Allocation状態を管理するNode Poolの必要数を決定できる。FREE RangeとALLOCATED Rangeを交互に配置し、両端にもFREE Rangeが存在する場合が、一定のAllocation数に対して最も多くNodeを必要とする配置である。
+
+従って、最大Allocation数をNとすると、Node Poolは最大N個のALLOCATED RangeとN + 1個のFREE Rangeを表現できるように確保する。
 
 ```text
-General Allocator
-        │
-        ├─ Subsystem Allocator object
-        │
-        └─ Subsystem backing memory pool
-                    │
-                    ▼
-             Subsystem Allocator
-                    │
-                    ▼
-              Linear Allocator
-                    │
-                    ▼
-             subsystem resources
+max_node_count = 2 * max_allocation_count + 1
 ```
 
-Subsystem Allocatorはbacking memory poolのownershipを持ち、そのpool上のphysical allocation mechanismをLinear Allocatorへ委譲する。
+Node Poolを生成時にGeneral Allocatorから一括確保するため、通常のAllocation / Freeで新しいCPU Memoryを確保する必要がない。特にFreeは既存のALLOCATED Nodeを使用して処理でき、Freeのために追加Nodeを確保する必要がない。
 
-individual allocationのfreeは提供しない。
+最大同時Allocation数は、個々のBuffer内で同時に生存させるRange数を基準に設定する。過去のAllocation回数の累計上限を意味するものではない。Byte Capacityに余裕があってもAllocation数上限に達すれば新規Allocationはできない。反対にAllocation数に余裕があっても必要な連続領域を確保できるとは限らない。
 
-allocation stateをまとめて破棄する場合は`reset`を使用し、過去のallocation stateまで戻す場合はrollback point / rollbackを使用する。
+Linear Range AllocatorはPer-allocation MetadataやNode Poolを必要としないため、最大同時Allocation数という設定を持たない。
 
-Subsystem Allocatorも、callerが要求したlogical allocation sizeをmemory tag別にaccountingする。
+### 3.6 Alignment Configuration
+
+CPU AllocatorのAlignmentはMemory基盤側の共通契約とし、一般のCallerに設定させない。
+
+GPU AllocatorはCPU PointerではなくByte Offsetを扱うため、用途に応じた正の整数Alignmentを使用する。例えば、VertexまたはIndexの要素境界に従ってMemoryを区切る場合、対応する要素のByte SizeがBuffer内部で必要となるAlignmentを決定する。
+
+Range Allocatorは生成時の固定Base Alignmentを使用し、Linear Range AllocatorはAllocationごとのAlignmentを受け取る。両GPU Buffer Managerは生成時に決めた固定Base Alignmentを全Writeに適用する。
+
+具体的なAlignment Contractは第9章を参照する。
 
 ---
 
-## 5. Frame Allocator
+## 4. General Allocator
 
-Frame Allocatorは、一つのframeの処理中に必要となり、共通のlifetime boundaryで一括破棄できるCPU-side temporary resourceを管理するAllocatorである。
+General Allocatorは、GLCE Process全体で共有する汎用CPU-side Allocatorである。
 
-Subsystem Allocatorと同様に、Allocator object自身とbacking memory poolをGeneral Allocatorから取得し、pool上のallocation mechanismをembedded Linear Allocatorへ委譲する。
+### 4.1 OwnershipとLifetime
 
-```text
-General Allocator
-    ├─ Frame Allocator object
-    └─ Frame backing memory pool
-            ↓
-       Frame Allocator
-            └─ Linear Allocator
-                   ↓
-              frame-local resources
-```
+Process-wide Singletonとして存在し、General Memory Poolを所有する。Backing Storageの取得方式およびCapacityはBuild Configurationに従う。
 
-Frame Allocatorはglobal singletonではない。これを利用するownerがobjectのlifetimeとreset timingを管理する。
+他のAllocatorやResourceがGeneral Allocatorから取得したStorageを使用している間、General Allocatorは利用可能でなければならない。利用終了後はGeneral Allocatorが自身のBacking Storageを終了する。
 
-現行実装ではRender PacketがFrame Allocatorを生成・所有し、Render Packetのreset処理でFrame Allocatorをresetする。Frame Allocatorは個別freeを提供せず、現在のpublic APIにはrollback point / rollbackも設けていない。Resetはallocation stateとlogical accountingを初期状態へ戻す操作であり、backing memory poolを解放するものではない。Reset前のallocationは以後利用しない。
+General Allocatorから取得するAllocationはProcess Lifetimeに限定しない。各Allocationを独立したLifetimeで管理し、必要な時点で個別にFreeできる。
 
-Frame Allocatorは自身のmemory tag domainを持ち、callerが要求したlogical allocation sizeを集計する。現行のallocate処理は要求されたpayloadをzero-clearする。従って、下位Linear Allocatorのbump allocation自体の計算量と、Frame Allocatorのallocate全体の計算量は区別する。
+### 4.2 Allocation Mechanism
 
-現行Static / Dynamic Text Renderingはともに一時Geometry ObjectとVertex ArrayをGeneral Allocatorから取得し、Upload完了後にDestroyする。Dynamic Pointも一時Opaque Geometryと要求時のOptional AABBをGeneral Allocatorから取得し、Mesh生成中に正常破棄する（Scene所有Vertex Arrayは借用）。CPU一時StorageのLifetimeはGPU RangeのLifetimeと異なる。2026-12-19の合意では将来Renderer FrontendがFrame Allocatorを明示的に所有し、Dynamic Geometry生成へborrowさせる方向とする。Global Singleton化はしない。Dynamic Textの導入はGeometry Generator / Storage Ownership / Validator再編と併せて後続Refactoringで再評価する。今回、現行Allocator契約・Render PacketのOwnerは変更しない。
+内部のAllocation MechanismにはFree List Allocatorを使用する。任意の順序で取得・解放されるAllocationを管理できるため、Lifetimeが独立したResourceのStorageに適している。
+
+個別のAllocation / FreeとMemory Tag別のLogical Accountingを提供する。Allocation成功時は要求PayloadをZero-clearする。正常なFreeに必要なAllocation情報を内部のFree List Allocatorで管理する。
+
+### 4.3 GLCE内での用途
+
+General Allocatorは、個別に生成・解放する必要があり、SubsystemやFrameなどの共通のLifetime Boundaryで一括管理できないCPU-side Storageに使用する。
 
 ---
 
-## 6. Low-level Allocators
+## 5. Subsystem Allocator
 
-### Free List Allocator
+Subsystem Allocatorは、ApplicationやEngine Subsystemの長寿命Storageをまとめて管理するためのAllocatorである。
 
-Free List Allocatorは、General Allocatorのphysical allocation mechanismとして使用する。
+### 5.1 OwnershipとLifetime
 
-各blockにmetadataを保持し、allocation / free / split / coalesceを管理する。
+Allocator ObjectとBacking Memory PoolをGeneral Allocatorから取得する。Subsystem AllocatorがBacking Memory Poolを所有し、内部のLinear AllocatorがそのPoolを借用・管理する。
 
-このため、現在allocation中のpayload先頭pointerであるか、allocation sizeはいくつか、といったallocation-level informationを判定できる。
+Subsystem AllocatorはGlobal Singletonではない。利用するownerが生成・破棄を担当する。現在のGLCEではApplicationがSubsystem Allocatorを生成・所有し、そのLifetime内で各Subsystemへ利用させる。
 
-### Linear Allocator
+Subsystem Allocatorが管理するStorage上に構築されたObjectを個別にDeinitializeすることと、そのBacking Storageを解放することは別のOperationである。
 
-Linear Allocatorは、Subsystem AllocatorおよびFrame Allocatorのphysical allocation mechanismとして使用するbump allocatorである。
+### 5.2 Allocation Mechanism
+
+個々のAllocationのLifetimeを共通のSubsystem Lifetimeにまとめられるため、Linear Allocatorを使用する。AllocationごとにMetadataを保持せず、個別Freeを提供しない。Allocation成功時は要求PayloadをZero-clearする。
+
+- 一括してAllocation Stateを初期化する場合はResetを使用する。
+- 過去のAllocation Stateへ戻る場合はRollback Point / Rollbackを使用する。
+- Logical AccountingはReset / Rollbackに対応して初期化・復元する。
+
+Rollback Pointは取得元Allocatorに対して有効な時点のSnapshotとしてCallerが管理する。Resetや先行Rollbackによって無効になったPointを再利用しない。
+
+Reset / RollbackはBacking Poolの解放ではなく、対象Allocationの論理Lifetimeを終える操作である。そのStorageを使用しているObjectや独立して取得したResourceが、自動的にDeinitialize / Destroyされることを意味しない。
+
+### 5.3 GLCE内での用途
+
+Subsystem Allocatorは、Subsystemと共通のLifetimeを持ち、個別のStorage解放を必要としないCPU-side Storageに使用する。
+
+---
+
+## 6. Frame Allocator
+
+Frame Allocatorは、あるFrameの処理で必要となり、共通のLifetime Boundaryで一括して無効化できるCPU-side Temporary Storageを管理するためのAllocatorである。
+
+### 6.1 OwnershipとLifetime
+
+Allocator ObjectとBacking Memory PoolをGeneral Allocatorから取得する。Frame AllocatorがPoolを所有し、内部のLinear Allocatorが借用・管理する。
+
+Frame AllocatorはGlobal Singletonではない。利用するownerがAllocator ObjectのLifetimeとReset Timingを決定する。
+
+Backing Pool自体は複数Frameにわたって再利用する。各Frame内のAllocationのLifetimeと、Frame Allocator / Backing PoolのLifetimeは区別する。
+
+### 6.2 Allocation Mechanism
+
+Linear Allocatorを使用し、個別Freeは提供しない。現在のFrame Allocatorの公開APIはAllocationとResetを提供し、Rollback Point / Rollbackは提供しない。
+
+ResetはAllocation StateおよびLogical Accountingを初期状態へ戻す操作であり、Backing Poolを解放するものではない。Reset前のAllocationは以後使用しない。
+
+Frame AllocatorのAllocation成功時には要求されたPayload領域をZero-clearする。下位のLinear AllocatorによるBump Allocation自体の計算量と、Zero-clearを含む上位Allocation全体の計算量は区別する。
+
+### 6.3 GLCE内での用途
+
+Frame Allocatorは、Frame単位のLifetime Boundaryで一括して無効化できるCPU-side Temporary Storageに使用する。現在のGLCEではRender Packetが主な利用対象である。
+
+---
+
+## 7. Low-level Allocators
+
+Low-level Allocatorは、Callerから提供される実CPU Memory Pool上でAllocation Mechanismを提供する。
+
+Pool自体を所有せず、Memory Tag、Application / Subsystem / Frame等の上位Lifetime Policyを持たない。Storageの取得・解放はPoolのownerが担当する。
+
+### 7.1 Free List Allocator
+
+Free List AllocatorはGeneral AllocatorのAllocation Mechanismとして使用する。
+
+BlockごとのMetadataを保持し、First-fitによるAllocation、BlockのSplit、Freeおよび隣接Free BlockのCoalesceを行う。
+
+このMechanismによって、各Allocationを独立したLifetimeで管理し、任意の順序でFreeできる。現在生存するAllocationのPayload先頭かどうかや、Allocation Size等の情報を判定できる。
+
+Block MetadataとAlignment Paddingのため、Pool内で消費するPhysical SizeとCallerが要求するPayload Sizeは一致するとは限らない。
+
+### 7.2 Linear Allocator
+
+Linear AllocatorはSubsystem AllocatorおよびFrame AllocatorのAllocation Mechanismとして使用するBump Allocatorである。
 
 ```text
-memory_pool
-    │
-    ├───────────────┬──────────────────
-    │   in use      │      unused
-    │               │
-    └───────────────┴──────────────────
-                    ^
-                 head_ptr
+memory_pool                         pool_end
+    │                                   │
+    ├─────────────────┬─────────────────┤
+    │ in-use range    │ unused range    │
+    └─────────────────┴─────────────────┘
+                      ^
+                   head_ptr
 ```
 
-Linear Allocatorはallocationごとのmetadata、boundary、requested size、identityを保持しない。
+Per-allocation Metadataを持たず、Pool内の現在の消費位置を管理する。個別Freeを必要としない用途では、AllocationごとのBlock管理やFree Range探索を持つ必要がない。
 
-そのため、pointerについて判定できるのは、
+ResetまたはRollbackで消費位置を戻すことにより、複数のAllocationをまとめて無効化できる。Reset / RollbackはBacking StorageのByte内容を消去する操作ではない。
+
+Pointerについて判定できるのは、現在のIn-use RangeへのMembershipである。
 
 ```text
 memory_pool <= ptr < head_ptr
 ```
 
-というcurrent in-use rangeへのmembershipまでである。
-
-allocation payloadの先頭、特定allocationへの所属、historical allocation identityは保証しない。
-
-両Low-level Allocatorはmemory tagや上位のlifetime policyを持たず、backing memory pool自体も所有しない。
+In-use RangeにはAlignment Paddingも含まれ得る。Allocation Payloadの先頭、Boundary、Requested Size、Allocation Identity、Historical Livenessは判定できない。
 
 ---
 
-## 7. GPU Allocators
+## 8. GPU Allocators
 
-### 7.1 Logical RangeとGPU Buffer Storage
+### 8.1 Logical Range Management
 
-GPU Allocatorは、capacityで表される論理領域`[0, capacity)`のByte Rangeを管理する。管理対象の実Memoryを指すPointerは保持する必要がなく、GPU Bufferを生成・破棄したり、データを転送したりする責務も持たない。
+GPU AllocatorはCapacityで表される論理領域`[0, capacity)`のByte Rangeを管理する。
 
-```text
-GPU Buffer Manager / Linear GPU Buffer Manager
-    ├─ owns GPU Allocator
-    │      └─ logical capacity / allocation state
-    │         CPU storage supplied by General Allocator
-    │
-    ├─ owns Renderer Backend GPU Buffer
-    │      └─ Graphics API / Driver-managed buffer storage
-    │
-    └─ borrows Renderer Backend Context
-```
+GPU AllocatorによるFree / Reset / Rollbackは論理Allocation Stateを変更する操作であり、GPU Buffer ObjectやBuffer Storageの解放を伴わない。論理RangeとGPU Buffer ResourceのLifetimeは独立して管理する。
 
-Managerは同一のcapacityを論理AllocatorとGPU Bufferの生成に使用し、論理RangeとBuffer Storageの関係を成立させる。GPU Allocatorを破棄してもGPU Bufferそのものは解放されず、GPU Bufferの破棄も論理Allocatorの破棄とは別のoperationである。
+### 8.2 Range Allocator
 
-GPU Allocatorのcapacityは論理領域の大きさであり、General Allocatorから取得するCPU metadataのstorage sizeとは独立している。
+Range Allocatorは、異なるLifetimeを持つ論理Rangeの個別Allocation / Freeを提供する。
 
-### 7.2 Range Allocator
+固定Base Alignmentを持ち、要求SizeをAlignmentの整数倍まで切り上げた上で、First-fitによって必要な連続Free Rangeを探索する。Split / CoalesceによってRangeを管理する。
 
-`range_allocator`は、異なるlifetimeを持つRangeのindividual allocation / freeを提供する。
+Allocator ObjectおよびNode PoolはGeneral Allocatorから取得する。Node Poolは生成時の最大同時Allocation数に基づき事前確保する（第3.5節）。
 
-任意の正整数の固定base alignmentを持ち、要求Sizeをalignmentの整数倍へ切り上げた上で、first-fit方式で連続したFREE Rangeを探索する。必要に応じてRangeをsplitし、free時には隣接するFREE Rangeをcoalesceする。
+Allocation成功時には、Owner、Node Index、Byte Offset、Allocated Sizeを含むAllocation Descriptorを返す。これを利用してFree対象を特定する。Allocation Identityを管理するが、解放後に同じDescriptor情報が別のAllocationへ再利用された場合のHistorical Identityまで保証するものではない。
 
-Allocator自身とnode poolのCPU storageをGeneral Allocatorから取得する。Node poolはcreate時に確保し、通常のallocate / freeで新たなCPU-side dynamic allocationを必要としない。個別Allocation数には生成時に設定する上限がある。
+**GLCE内での用途**
 
-成功時には`range_allocation_t`を返す。Descriptorはowner、node index、offset、allocated sizeを持ち、free時の対象Rangeの特定に使用する。Allocation identityを管理するが、解放後に同一のdescriptor情報が再利用された場合のhistorical identityまで保証するものではない。
+GPU Buffer ManagerのAllocation Mechanismとして使用する。個別のLifetimeを持つResourceのVBO / EBO上のRangeを管理する用途に適している。
 
-既存`gpu_buffer_manager`はこのAllocatorを使用する。長寿命Geometry等、個々のRangeが異なる時点で生成・解放される場合に適している。
+### 8.3 Linear Range Allocator
 
-### 7.3 Linear Range Allocator
+Linear Range Allocatorは、共通のLifetime Boundaryでまとめて無効化できる論理Rangeを管理するBump Allocatorである。
 
-`linear_range_allocator`は、共通のlifetime boundaryでまとめて破棄できる論理Rangeを管理するbump allocatorである。主要な内部stateは以下だけである。
+Allocator ObjectをGeneral Allocatorから取得する。Per-allocation MetadataやNode Poolを必要とせず、主に容量と現在の消費位置を管理する。
 
 ```text
-capacity     : 管理対象の論理領域の大きさ（生成後不変）
-head_offset  : 現在の消費Rangeの終端
-
-0                    head_offset              capacity
-├────────────────────────┼────────────────────────┤
-│ consumed range         │ unused range           │
+0                     head_offset             capacity
+├─────────────────────────┼─────────────────────────┤
+│ consumed range          │ unused range            │
 ```
 
-Allocationごとの`required_align`は任意の正整数とする。Allocation開始Offsetをalignment境界へ切り上げ、要求Sizeを加えた値がcapacity以内であることを確認してHeadを更新する。
+Allocation時は開始Offsetを指定Alignment境界へ調整し、そのOffsetから要求Byte数を確保する。開始位置の調整で生じるPaddingも消費Rangeに含む。
 
-```text
-aligned_offset = align_up(head_offset, required_align)
-new_offset     = aligned_offset + required_size
+要求SizeをAlignment単位に切り上げる方式ではない。従ってHead Offsetが次回Allocationの要求Alignment境界にあるとは限らない。
 
-成功時:
-    head_offset = new_offset
-    output      = aligned_offset
-```
+ResetはHead Offsetを0へ戻す。RollbackはCallerが取得したOffset SnapshotまでHeadを戻す。
 
-Alignment計算と加算のoverflowを検査する。要求Size自体をalignment単位へ切り上げることは要求せず、開始Offsetまでのpaddingも消費Rangeに含める。従ってHead自体は次回Allocationのalignment境界にあるとは限らない。
+Rollback Pointには取得元AllocatorやGenerationを保持しない。Callerは同じAllocatorから取得した変更されていないPointを使用し、Resetや先行Rollbackによって無効になったPointを再利用しない。
 
-Per-allocation metadata、Allocation Identity、個別Allocation数の上限、individual freeは持たない。ResetではHeadを0へ戻す。RollbackではCaller-ownedなOffset Snapshotを使用する。
+Per-allocation Identityおよび個別Freeは提供しない。通常のAllocation / Reset / RollbackのRange管理はAllocation数に依存しないO(1) Operationである。この性質は上位の転送、同期、追加Validationを含めた実行時間の保証ではない。
 
-```c
-typedef struct linear_range_allocator_rollback_point {
-    size_t offset;
-} linear_range_allocator_rollback_point_t;
-```
+**GLCE内での用途**
 
-Rollback Pointが現在のHead以下であることを検査し、Headだけを復元する。Capacityは変更しない。同一位置へのRollbackも許容する。
+Linear GPU Buffer ManagerのAllocation Mechanismとして使用する。共通のLifetime Boundaryで一括して無効化できるRangeや、個別Freeを必要としない不変Bufferの管理に適している。
 
-Rollback Pointの取得元AllocatorとGenerationは保持しない。Callerは同一Allocatorから取得した変更されていないPointを使用し、Resetや先行Rollbackによって無効になったPoint、およびRollbackで無効になったRangeを再利用しない。Offsetの大小関係だけでは出所やhistorical livenessを証明できない。
-
-通常のallocate / reset / rollbackにおけるRange管理mechanismはAllocation数に依存しないO(1) operationである。この性質はautomatic diagnostic validationや上位のGPU転送・同期を含めた実行時間の保証ではない。
-
-### 7.4 GPU Buffer ManagerとLinear GPU Buffer Manager
-
-両ManagerはRenderer Resource Domain内の独立moduleであり、既存の`gpu_buffer_manager`を`linear_gpu_buffer_manager`へ置き換えるものではない。Resourceのlifetimeに応じて選択する。
+### 8.4 GPU Buffer Managerとの関係
 
 | | GPU Buffer Manager | Linear GPU Buffer Manager |
 |---|---|---|
-| Allocation mechanism | Range Allocator | Linear Range Allocator |
-| Write成功時の出力 | Range Allocation Descriptor | Byte Offset |
-| Range解放 | individual free | reset |
-| 用途 | 異なるlifetimeのResource | 共通lifetimeのResource |
+| Allocation Mechanism | Range Allocator | Linear Range Allocator |
+| Allocation結果の表現 | Allocation Descriptor | Byte Offset |
+| Rangeの解放単位 | 個別Free | Reset |
+| 主な利用対象 | 個別Lifetimeを持つResource | 共通Lifetimeを持つResource |
 
-両GPU Buffer Managerは生成時のConfigとして`gpu_buffer_size`、`base_align`、`buffer_usage`を受け取る。全Writeに同じbase alignmentを適用し、Write Sizeはその整数倍とする。Vertex / Index LayoutとAlignmentの決定、Byte OffsetからDraw Rangeへの変換は上位moduleの責務である。通常Managerは個別Allocation数の上限もConfigで受け取る。
+GPU Buffer Managerは対応するAllocatorおよびGPU Buffer Resourceを所有する。GPU Allocatorは自身の管理情報を所有するが、GPU Buffer Storageは所有しない。
 
-Linear GPU Buffer Managerの`write()`はRollback Point取得、論理Range確保、TRANSFERへのBind、Data Subload、同じTargetからのUnbindを組み合わせる。成功時のみByte OffsetをOutputする。Allocation後のRecoverable Failureでは、Manager内部で論理Allocation状態をRollbackし、必要に応じてTRANSFER Bindingを解除する。以前のBindingを取得・復元するものではない。途中状態や後始末をCallerへ公開・委譲しない。復旧不能なinternal state failureは`DATA_CORRUPTED`として扱い、確定後は`validation_policy.md`のFail-stopに従う。
+VBOとEBOを利用する場合も、それぞれ独立したManager InstanceとしてCapacity、Alignment、Allocation State、Lifetimeを管理する。
 
-両ManagerはVBO / EBO共通のStorage管理を提供する。VBO / EBOは別InstanceとしてGPU Buffer・Allocator・Capacity・Alignment・Lifetimeを独立させる。現行UI MeshではVBO用およびEBO用にそれぞれGPU Buffer Manager / Range Allocatorを使用する。その他の既存Non-indexed描画経路は従来通りVBOのみを利用する。TextのStatic / Dynamic Indexed Drawingでは共通の不変EBOを再利用する（TODO-076の基本実装済み）。
-
-Storage操作ではGL33の`GL_COPY_WRITE_BUFFER`を用い、VAO Stateや描画用Bindingを変更しない。描画用TargetとBindingのタイミングはRenderer Frontendが決め、Managerの`bind()` / `unbind()`を通じて実行する。内部GPU Bufferを公開するGetterは設けない。
-
-UI MeshではRender Resource初期化時にVAOをBindした状態でEBOをINDEX TargetへBindし、VAOとの関連付けを確立する。この関連付けはGPU Range AllocationやStorage Transferとは別のoperationであり、VAOがEBOのAllocationやBuffer Objectのlifetime ownerになることを意味しない。関連付け済みのEBOをDrawごとにBindする必要はなく、通常のDraw終了時にEBOをUnbindしない。VAOがBindされた状態でのEBOのUnbindはそのVAOとの関連を解除する。
-
-Rollbackは論理Allocation状態の復元であり、転送済みGPU Dataの復元ではない。Resetも論理Rangeの一括解放であり、GPU Bufferの消去、再生成、実Storage解放、GPU Command完了を意味しない。
-
-Dynamic Point / Text RenderingではFrame単位、Static Point / Text Renderingでは個別ReleaseまでのGPU Range Allocationを採用する。VBO Object自身のlifetimeと、VBO内の各Rangeのlifetimeを区別する。CPU Frame AllocatorのresetはGPU Rangeのresetを自動的に伴わない。
-
-Static TextにはGPU Buffer Manager / Range Allocator、Dynamic TextにはLinear GPU Buffer Manager / Linear Range Allocatorを使用する。現行test_sceneではStatic TextをScene Create時にImportし、Scene Destroy時にReleaseする。各FrameのDynamic Text Import前にFrontend経由でDynamic VBOを一度Resetし、双方をIndexed Drawする。GPU CommandとRange再利用の同期方法・性能測定・包括的検証は後続Work。
-
-
-### 7.5 GPU Range AllocationとDraw Range
-
-通常のGPU Buffer Managerを利用するGeometry Registry等では、論理Allocation Descriptorと描画用の要素Rangeを対応付けて保持する。Renderer Coreの`draw_range_t`とRenderer Resource Domainの`gpu_buffer_range_t`はそれぞれ次の役割を持つ。
-
-```c
-typedef struct draw_range {
-    size_t first;
-    size_t count;
-} draw_range_t;
-
-typedef struct gpu_buffer_range {
-    draw_range_t draw_range;
-    range_allocation_t allocation_info;
-} gpu_buffer_range_t;
-```
-
-| Descriptor | 単位 / semantic | 用途 |
-|---|---|---|
-| `range_allocation_t` | 論理Byte RangeとAllocation Identity | Range Allocatorによる確保・解放 |
-| `draw_range_t` | VertexまたはIndexの要素数（first / count） | 描画対象の指定 |
-| `gpu_buffer_range_t` | 上記2つの対応 | GeometryのGPU Range管理 |
-
-GPU Buffer ManagerのAllocation / WriteはByte単位で行う。要素LayoutとAlignmentを知る上位のGeometry生成処理等が、成功時のAllocation Offsetを要素Sizeで除算して`draw_range.first`を求め、実際の要素数を`draw_range.count`に設定する。Allocationの解放には`allocation_info`を使用し、Draw RangeからAllocation Descriptorを復元しない。現行Static UI Text Meshは`gpu_buffer_range_t`を直接保持し、Dynamic UI Text Meshは`draw_range_t`だけを保持する。GPU Rangeの利用権は上位Ownerが管理する。両Meshは個別のEBO Allocationを保持しない。
-
-現行UI Mesh Geometry（固定Quad）では次の2つのRangeを独立したManagerから取得する。
-
-| | VBO | EBO |
-|---|---|---|
-| 要素型 | `ui_vertex_t` | `uint16_t` |
-| Write Size | `4 * sizeof(ui_vertex_t)` | `6 * sizeof(uint16_t)` |
-| Draw Rangeのfirst | VBO Allocation Offset / Vertex Size | EBO Allocation Offset / Index Size |
-| Draw Rangeのcount | 4 | 6 |
-
-EBOに格納するIndexはGeometry-local Indexであり、VBO上の配置に応じたIndex値の書き換えは行わない。GL33ではVertex RangeのfirstをBase Vertexとし、Index RangeのfirstをByte Offsetへ変換してIndexed Drawを行う。
-
-`draw_range_t`はAllocation Identity、Buffer Capacity、Limitを保持しない。Draw Range自体はStorageのownerではなく、個別free、reset、rollbackによって対応するAllocationの利用権が失われた後もDescriptorの値が残り得る。Callerは対象Rangeのlifetime契約に従い、無効化されたDraw Rangeを再利用しない。
-
----
-
-## 8. Logical Accounting and Physical Usage
-
-General / Subsystem / Frame Allocatorは、callerが要求したallocation sizeをlogical accountingとして保持する。
-
-一方、low-level allocatorが管理するphysical memory usageには、alignment paddingやblock metadata等が含まれる場合がある。
-
-したがって、
-
-```text
-logical allocated size
-    !=
-physical used size
-```
-
-となることを許容する。
-
-両者は異なるsemanticを持つため、同一値であることを要求しない。
-
-GPU側でも、要求されたpayload sizeと論理Rangeの消費量は一致するとは限らない。Range Allocatorのallocated sizeにはalignment paddingが含まれ、Linear Range Allocatorのhead_offsetにもAllocation開始位置までのpaddingが含まれ得る。
-
-GPU論理Rangeの消費量、GPU Bufferのcapacity、GPU Allocator自身が使用するCPU metadata size、Graphics API / Driver内部の実Memory使用量は別のsemanticである。これらを同一のaccounting値として扱わない。
-
-2026-12-11にRange / Linear Range Allocatorと対応するGPU Buffer ManagerのStatus取得を整備した。取得値は呼び出し時点の正常な論理管理状態のSnapshotとする。
-
-| Status項目 | Accounting上の意味 |
-|---|---|
-| Range Allocator allocated size | Alignment Paddingを含む生存ALLOCATED Rangeの合計Byte数 |
-| Linear Range Allocator used size | Head Offset。開始位置調整のPaddingを含む消費RangeのByte数 |
-| Free size | 論理Capacityから上記の占有量を引いたByte数 |
-| Range largest free block size | 最大の連続FREE RangeのByte数 |
-| Range max allocatable size | Largest free block sizeをbase alignmentの倍数へ切り下げた値。最大同時Allocation数による制約は考慮せず、Allocation成功の保証ではない |
-| Allocation count / max allocation count | Range方式の生存Allocation数 / 同時Allocation数上限。Linear方式にはこの個別Countを持たない |
-
-Range StatusはFREE Rangeの走査を伴うO(n)、Linear StatusはHead OffsetとCapacityから取得するO(1)の情報である。GPU Allocator / ManagerのStatus取得は正常なObjectを前提とし、Canonical Validatorを実行しない。
-
-Renderer FrontendはConfigで指定する描画要素のSemanticに合わせ、Buffer Capacityおよび占有Byte数を1要素当たりのByte数で割り、端数を切り捨ててElement Capacity / Usageを表示する。Lineは2 Vertex、Pointは1 Vertex、UI Geometry / GlyphのVBOは4 Vertex、対応するEBOは6 Index、Untexturedは1 Vertexを単位とする。Element UsageはPaddingを含む占有相当数であり、実際に格納された要素数や描画数、Resource数を保証しない。UI Text Shared EBOはStatic / Dynamic Glyph Capacityの大きい方に対応し、初期化時に共通Index Patternを全容量分生成するため、使用率100%は正常である。
-
-これらは論理Storage Budgetの観測値であり、GPU Driverの実Memory消費量を取得するものではない。表示責務・SnapshotのOwnershipはdesign_decisions.mdの2026-12-11 Decisionを参照する。
+Allocation後に上位の処理が回復可能な失敗となった場合、対応するAllocatorのFree / Rollbackを用いて論理Allocation Stateを復元できる。
 
 ---
 
 ## 9. Alignment
 
-Alignmentの計算および判定に関する共通整数演算は`engine/base/intmath.h`が提供する。CPU-side Allocatorが扱うAddressと、GPU-side Allocatorが扱う論理Offsetを区別し、それぞれの型およびAlignment契約に適したAPIを使用する。
+### 9.1 CPU-side Alignment
 
-### CPU-side alignment
+CPU-side Allocatorが返すAllocationは、原則として`alignof(max_align_t)`に整列する。
 
-CPU-side Allocatorが返すallocationは、原則として`alignof(max_align_t)`へalignmentする。
+各Callerが任意のAlignmentを指定するModelは採用せず、Memory基盤側で共通のAlignment Contractを持つ。
 
-個別のcallerが任意alignmentを指定するmodelは採用せず、Memory基盤側で共通のalignment contractを持つ。
+High-level Allocatorが使用するBacking Storageは、下位AllocatorのAlignment Requirementを満たさなければならない。Embedded用Static Storageもこの要件を満たすように確保する。
 
-### GPU-side alignment
+### 9.2 GPU-side Alignment
 
-Range Allocatorはcreate時に任意の正整数の固定base alignmentを指定し、各Allocationに同じalignmentを要求する。開始Offsetと実確保Sizeはその整数倍となる。
+GPU AllocatorのAlignmentは論理Byte Offsetに対する契約であり、CPU PointerのAlignmentとは異なる。
 
-Linear Range AllocatorはAllocationごとに任意の正整数alignmentを指定し、開始Offsetをalignmentする。要求Sizeをalignment単位に切り上げる方式ではない。
+Range Allocatorは任意の正整数の固定Base Alignmentを生成時に受け取る。Allocated Rangeの開始Offsetおよび実確保Sizeはその整数倍となる。管理する総Capacity自体がBase Alignmentの整数倍であることは要求しないため、末尾に使用できない端数が生じ得る。
 
-両GPU Buffer Managerでは内部Configの任意の正整数のbase alignmentを全Allocationに適用し、Write Sizeをその整数倍に制約する。Linear GPU Buffer Managerでは初期Headが0であるため、正規Writeの連続では追加のalignment paddingを必要としない。
+Linear Range AllocatorはAllocationごとに任意の正整数Alignmentを受け取る。開始OffsetをAlignment境界に調整し、要求Size自体は切り上げない。
 
-GPU Rangeのalignmentは論理Byte Offsetに対する契約であり、CPU Pointerのalignmentと同一ではない。Application向けVBO / EBO Configは`base_align`を持たず、Renderer FrontendがVertex型の`sizeof()`（Stride）またはIndex型の`sizeof()`を内部Manager Configに設定する。現行UI MeshではVBOに`sizeof(ui_vertex_t)`、EBOに`sizeof(uint16_t)`を設定する。各Managerの成功契約によりAllocation Offsetが対応する要素Sizeの整数倍であることを利用し、Pipelineでは同じAlignmentの再検査を行わない。
+両GPU Buffer Managerは、生成時に決定した固定Base Alignmentを各Writeに適用し、Write Sizeをその整数倍に制約する。対応するVertex / Index Layoutを知る上位moduleがBase Alignmentを決定する。
 
-GPU API固有の追加制約はRenderer Backend側で扱う。OpenGL API固有の制約とError Handlingの詳細はTODO-007 / TODO-079に、既存GPU Bufferの型変換境界の見直しはTODO-082に残す。
+Alignmentを固定することで、一つのBuffer内での要素の配置とByte Offsetの解釈を単純に保てる。CPU Pointer用Alignmentと異なり、Vertex Stride等の任意の正整数を必要とするため、GPU側に2の累乗という一律の制約を設けない。
 
 ---
 
 ## 10. Allocation-level Validation Authority
 
-`engine/memory`は、GLCE内部におけるallocation-level validationのauthorityである。
+`engine/memory`はGLCE内部におけるAllocation-level ValidationのAuthorityである。
 
-上位moduleのvalidatorは、対象pointerを管理するMemory moduleが提供するquery結果を信頼してよい。
+Allocatorが保持するMetadataおよびAllocation Semanticsに応じて、検証可能な情報の範囲が異なる。
 
-ただし、Allocatorごとに保持するmetadataとallocation semanticsが異なるため、提供できるvalidation能力も異なる。
+| Allocator | 判定可能な情報 | 判定できない情報 |
+|---|---|---|
+| General / Free List Allocator | 現在生存するAllocationのPayload先頭、Allocation-level情報 | 同一Addressが再利用された場合のHistorical Identity |
+| Subsystem / Frame / Linear Allocator | 管理するPoolの現在のIn-use RangeへのMembership（公開Queryの提供範囲は各API仕様に従う） | Payload先頭、個別Allocation Size、個別Allocation Identity、Historical Liveness |
+| Range Allocator | 自身が管理する論理Range、Allocation Metadata、現在のAllocation Descriptorの対応 | 解放後に同じDescriptor情報が再利用された場合のHistorical Identity |
+| Linear Range Allocator | Capacity、Head Offsetおよび現在の論理範囲の整合性 | Per-allocation Identity、個別Allocation Boundary、Historical Liveness |
 
-```text
-General / Free List based allocation
-    allocation-level metadataあり
-    → live allocationのpayload先頭を判定可能
+上位moduleのValidatorは、該当するMemory moduleが提供するAllocation Queryを信頼してよい。
 
-Subsystem / Frame / Linear based allocation
-    per-allocation metadataなし
-    → current in-use rangeへのmembershipのみ判定可能
-```
+ただし、Allocatorが管理していないAllocation情報の存在を仮定しない。例えば、Linear AllocatorのIn-use RangeへのMembershipは、Pointerが有効なObjectの先頭を指すことを証明するものではない。
 
-上位validatorは、管理Allocatorが提供していないallocation identityを独自に仮定しない。
-
-CPU-side storageのallocation validityと、GPU論理Rangeのvalidityは区別する。Range Allocatorは自身が管理するRangeおよびallocation metadataのauthorityを持つ。Linear Range Allocatorはcapacityとhead_offsetの整合性を管理し、個別Rangeのidentityやhistorical livenessは提供しない。
-
-GPU Allocatorの内部stateがvalidであることは、GPU Bufferの実Storage、GPU Commandの完了、またはそのRangeに格納されたVertex / Index Data等のsemantic validityを保証しない。
-
-`draw_range_is_valid()`による非ゼロCountおよび`first + count`の表現可能性の検査と、実際のGPU論理Allocationのvalidityは区別する。`gpu_buffer_range_is_valid()`は現行実装ではDraw RangeとAllocation DescriptorそれぞれのValidatorを呼び出す。両者の対応関係や、対象Manager / Registry / Geometryとのsemanticな関係のすべてを検証するものではない。UI Mesh Geometry Registryの`registry_entry_is_valid()`にはRegistry・VBO Range・EBO Rangeの相互関係の検証に関するTODOが残っている。これらの横断的なValidation整備はValidation Policy適合の独立Work（旧TODO-025〜028の統合対象）で扱う。
-
-Module自身が確保する独立ObjectのCPU-side allocation方式は、そのModuleの実装詳細として扱う。上位ModuleがChild Object自身のallocation方式を知って直接検査することを前提とせず、対応するChild Validatorへ委譲する。自身が直接管理するraw storageやcaller-provided storageは区別する。検査責務とautomatic validationの実行位置に関する詳細は`validation_policy.md`を正本とする。既存Validatorの横断整備は別Workで扱う。
+Validatorの実行位置、深度、Result分類、Corruption検出後の扱い等は[validation_policy.md](validation_policy.md)を正本とする。
 
 ---
 
 ## 11. Memory Validation Trust Boundary
 
-Memory基盤自身のvalidatorは、allocator metadataが完全に無傷であることを別のallocation authorityによって証明するものではない。
-
-各Allocatorは、その管理対象に応じて既知のbacking memory range、論理capacity、physical layout、head position、および局所metadata間の整合性から、検出可能なcorruptionを検査する。
+Memory基盤は、Allocation-level Validationに関するGLCE内部のTrust Boundaryである。
 
 ```text
-Upper-layer validator
-        │
-        │ allocation queryを信頼
-        ▼
-    engine/memory
-========================
- allocation-level
- validation trust boundary
-========================
-        │
-        ├─ Free List Allocator metadata
-        ├─ Linear Allocator state
-        ├─ Range Allocator metadata
-        └─ Linear Range Allocator state
+Upper-layer module / Validator
+          │
+          │ Allocation Query
+          ▼
+      engine/memory
+=================================
+ Allocation-level Trust Boundary
+=================================
+          │
+          ├─ Free List Allocator metadata
+          ├─ Linear Allocator state
+          ├─ Range Allocator metadata
+          └─ Linear Range Allocator state
 ```
 
-これはallocator metadataのvalidityを別のAllocatorへ再帰的に問い合わせ続ける構造を避け、GLCE内部でvalidationのtrust boundaryを明確にするためである。
+各AllocatorのValidatorは、既知のBacking Memory Range、論理Capacity、Physical Layout、Head Position、Metadata間の整合性等に基づき、自身が管理する状態の破損を検査する。
 
-なお、このboundaryはGLCE software architecture内部のものであり、OS、libc、linker、virtual memory、hardware等まで含めて完全性を保証するものではない。
+Allocator自身のMetadataが完全に無傷であることを、別のAllocatorへ再帰的に問い合わせ続けて証明する構造にはしない。
 
-GPU AllocatorがGeneral Allocatorから自身のCPU storageを確保する場合、そのallocation validityにはGeneral Allocatorのqueryを利用できる。これは既存のMemory domain内のstorage authorityを利用するものであり、allocator metadataの完全性を再帰的に証明することを意味しない。
-
-Graphics API / Driverが管理するGPU Bufferの実体は、GLCEのCPU-side allocation queryやGPU論理Rangeのvalidatorが証明できる対象ではない。GPU側のoperation resultと外部resourceの状態はRenderer Backendを介して扱う。GPU Error Handlingの詳細は独立した後続Workとする。
-
----
-
-## 12. Current Ownership Model
-
-### 12.1 CPU-side storageとlifetime owner
-
-```text
-Process / entry
-    └─ General Allocator
-         ├─ General backing memory pool
-         └─ Free List Allocator (mechanism)
-
-Application
-    └─ Subsystem Allocator
-         ├─ Subsystem backing memory pool
-         └─ Linear Allocator (embedded mechanism)
-
-Render Packet
-    └─ Frame Allocator
-         ├─ Frame backing memory pool
-         └─ Linear Allocator (embedded mechanism)
-```
-
-General Allocatorはprocess-wideなCPU storage providerである。Subsystem Allocator、Frame Allocator、その他General Allocatorから取得するObjectの利用上のownerは、それらのlifetimeを管理するmoduleであり、General AllocatorがそのObjectのdomain-specific lifecycleを管理することを意味しない。
-
-Subsystem / Frame AllocatorのObjectとbacking memory poolはGeneral Allocatorから取得する。Low-level Allocatorはbacking memory poolを所有しない。Backing memoryのownershipとlifetimeは、それを利用する上位Allocatorが持つ。
-
-### 12.2 GPU-side rangeとbuffer resource
-
-```text
-GPU Buffer Manager
-    ├─ Range Allocator
-    │    └─ range management metadata / node pool
-    ├─ Renderer Backend GPU Buffer
-    └─ Backend Context (borrow)
-
-Linear GPU Buffer Manager
-    ├─ Linear Range Allocator
-    │    └─ capacity / head_offset
-    ├─ Renderer Backend GPU Buffer
-    └─ Backend Context (borrow)
-```
-
-Managerは対応するGPU AllocatorとRenderer Backend GPU Bufferを所有する。GPU AllocatorのCPU storageはGeneral Allocatorから取得し、GPU Bufferの実StorageはGraphics API / Driverによって管理される。Backend Contextは上位ownerが保持し、Managerはborrowする。
-
-Allocatorが管理するRangeのlifetimeは、Allocator ObjectやGPU Buffer Object自体のlifetimeとは異なる。Range Allocatorでは個々のRangeを解放し、Linear Range AllocatorではReset / Rollbackで論理Rangeを無効化する。これらのoperationだけでGPU Buffer Objectのlifetimeは終了しない。
-
-
-現行Renderer FrontendはBackend Context、Line / Static Point / Point Normal / UI / Textured Geometry Resource Manager、Phong Material / Texture Registry、Dynamic Point用Linear GPU Buffer Manager、未移行UI TextのResource Registries・GPU Buffer Managersおよび各Render Resourceを所有する。Render ResourceはShader（ProgramのOwner）とVAOを保持する。Registry / ManagerはRender Resourceから独立したLifetime管理対象である。2026-12-23時点の基本構成は以下の通り。
-
-```text
-Renderer Frontend
-    ├─ Backend Context
-    ├─ Line Geometry Resource Manager
-    │    ├─ Line Geometry Registry → Geometry (VBO Range / Optional Local AABB)
-    │    └─ GPU Buffer Manager (Line VBO)
-    ├─ Static Point Geometry Resource Manager
-    │    ├─ Static Point Geometry Registry → Geometry (VBO Range / Optional Local AABB)
-    │    └─ GPU Buffer Manager (Static Point VBO)
-    ├─ Point Normal Geometry Resource Manager
-    │    ├─ Point Normal Geometry Registry → Geometry (VBO Range / Optional Local AABB)
-    │    └─ GPU Buffer Manager (Point Normal VBO)
-    ├─ Dynamic Point VBO Manager (Linear、直接所有)
-    ├─ Phong Material Registry (直接所有)
-    │    └─ Entry → Material Value
-    ├─ UI Geometry Resource Manager
-    │    ├─ UI Geometry Registry → Geometry (VBO / EBO Range)
-    │    ├─ GPU Buffer Manager (UI VBO)
-    │    └─ GPU Buffer Manager (UI EBO)
-    ├─ Textured Geometry Resource Manager
-    │    ├─ Textured Geometry Registry → Geometry (VBO / EBO Range / Optional Local AABB)
-    │    ├─ GPU Buffer Manager (Textured VBO)
-    │    └─ GPU Buffer Manager (Textured EBO)
-    ├─ Texture Registry (直接所有)
-    │    └─ Entry → Texture Resource
-    ├─ Resource Registries (未移行UI Text)
-    │    └─ Font Registry
-    ├─ GPU Buffer Managers (未移行UI Text)
-    │    └─ Static / Dynamic UI Text VBO / Shared EBO
-    ├─ Point Mesh Render Resource → 共有Shader / 独立Static・Dynamic VAO
-    └─ その他Render Resource → Shader / VAO
-```
-
-移行済みのLine / Static Point / Point Normal Geometryは、Geometry Resource Managerが対応RegistryとVBO Managerを直接所有する。RegistryがResource Name、Reference Count、Geometry Objectを所有・管理し、Geometry ObjectがVBO Rangeと生成要求に応じたOptional Local AABBを管理する。CPU Vertex Arrayは永続所有しない。GPU Buffer Object / Range AllocatorはVBO Managerの所有対象であり、GeometryがBuffer Objectを所有するわけではない。Geometryの最終Release時にはRegistryを通じて対応ManagerのRangeを解放し、Geometry Objectおよび所有するOptional Boundsを破棄する。Registry終了はVBO ManagerのLifetime内に行う。
-
-Dynamic PointはRegistry・Geometry ID・専用Resource Managerを持たない。FrontendがVBO Managerを直接所有し、`dynamic_point_geometry_create_from_vertices` はそれをborrowしてWriteする。CPU GeometryはVertex Count / Byte OffsetとOptional AABBを保持するOpaque型で、General Allocatorから取得する。Sceneが保持するVertex Arrayを借用し永続所有しない。Mesh生成APIはGeometryから頂点単位のDraw Range、要求時のAABB値を取得し、CPU Geometryを正常破棄した後に出力する。Mesh ValueはDraw Rangeのみを保持し、CPU Geometryの所有権をSceneへ移さない。GPU Rangeの有効期間は次回Resetまでで、CPU ObjectのDestroyではGPU Rangeを解放しない。SceneがAABBの値や可視化用の独立Line Meshを必要に応じて管理する。Frame Resetは現行test_sceneの直接Draw経路で一度行う。Render Packet / Begin Frameへの統合は後続。
-
-Static / Dynamic Point GeometryのOptional AABBは当面個別Allocation。将来はOpaque性を維持したまま内部を `bool has_local_aabb` と `aabb_3d_t local_aabb` の値保持へ変更する。Frame Allocator移行は§5に記録し、今回の正常解放・Fail-stop契約は変更しない。
-
-Point Normal GeometryのFILE ImportではFrontendがLoader出力のCPU Vertex Dataを一時所有し、完成済みDataをManagerに渡す。VERTICES ImportではCallerが保持する配列を借用する。Import ConfigはCallerが所有し、Resource Name / File Pathのコピーを保持するが、借用Vertex Arrayを解放しない。Phong Material Import ConfigはMaterial Valueをコピーして保持する。成功した登録ではRegistryがそれぞれのResourceを独立して所有する。Mesh ValueはGeometry ID / Material IDを保持し、各Resourceの利用権をCallerが管理する。Mesh自身のRegistryやBacking Storageの所有を追加しない。登録済みResourceは名前によりAcquireし、回復可能な部分取得失敗では今回取得した利用権だけを返却する。DATA_CORRUPTED確定後は通常Cleanupを行わない。
-
-現行UI MeshではUI Geometry Resource ManagerがUI Geometry RegistryとVBO / EBO Managerを直接所有する。RegistryはName / Reference Count / Geometryを所有し、GeometryがVBO / EBO両Allocation DescriptorとDraw Rangeを保持する。固定Quadは4 Vertex / 6 U16 Local IndexでAABBを保持しない。GPU Buffer / Range AllocatorのOwnerは対応するManager。Texture RegistryはFrontend直接所有である。
-
-```text
-Renderer Frontend (UI Mesh関連のみ抜粋)
-    ├─ UI Geometry Resource Manager
-    │    ├─ UI Geometry Registry
-    │    │    └─ Registry Entry
-    │    │         ├─ Resource Name / Reference Count
-    │    │         └─ UI Geometry
-    │    │              ├─ VBO Range (allocation_info / draw_range)
-    │    │              └─ EBO Range (allocation_info / draw_range)
-    │    ├─ GPU Buffer Manager (VBO)
-    │    │    ├─ Range Allocator
-    │    │    └─ GPU Buffer
-    │    └─ GPU Buffer Manager (EBO)
-    │         ├─ Range Allocator
-    │         └─ GPU Buffer
-    ├─ Texture Registry → Entry → Texture Resource
-    └─ UI Mesh Render Resource
-         ├─ Shader (ProgramのOwner)
-         └─ VAO (VBO attribute / EBO association)
-```
-
-UI Geometryは完成済みVertex / Index配列をborrowしてUploadする。Geometry ObjectはGeneral Allocatorから取得するが、CPU Vertex / Index Arrayを永続保持しない。FILE ImportではUI Mesh Resource OperationがLoader出力のQuad Dataを一時的に用い、VERTICES ImportではCallerのIndexed Dataをborrowする。Import Config自身はCallerが所有し、Name / File Pathのコピーを所有するが、借用したVertex / Index配列は解放しない。Texture ConfigのRGB値は値保持する。ConfigはMeshやRegistryに永続保存しない。
-
-Mesh Resource OperationはStatelessであり、Geometry / Textureの名前を使い既存登録をAcquire、未登録なら生成・登録する（import_or_acquire）。Registry Register成功時にGeometry / Texture ResourceのOwnershipを取得する。Mesh ValueはGeometry ID / Texture IDのみを保持し、Callerが各Resourceの利用権を管理する。両Right取得成功後にMeshを出力し、回復可能な失敗時は取得済みRightを返す。最終Geometry ReleaseではGeometry Destroyが両RangeをManagerへ返す。Registry Deinitializeは両Buffer ManagerのDestroy前に行う。DATA_CORRUPTED確定後は通常Cleanupを続けない。RangeのfreeはGPU Buffer Objectの破棄とは別である。
-
-Textured Geometryの基本実装（2026-12-23）では、専用Resource ManagerがRegistry / VBO / EBO Managerを所有する。Registry EntryはResource Name / Reference Count / Geometryを所有し、GeometryはVBO / EBOのAllocation DescriptorとDraw Rangeおよび要求時のOptional Local AABBを保持する。Geometry ObjectとOptional AABBはGeneral Allocatorから取得し、Vertex / U32 Local Index配列をborrowしてUploadする。CPU配列を永続所有しない。最終ReleaseではGeometryが両RangeをManagerに返し、Registry終了後に両GPU Buffer Managerを破棄する。Manager / RegistryのSubsystem Allocatorによる管理と、独立したGPU Buffer Manager等の正常破棄・Rollbackを区別する。
-
-Textured Geometry Import ConfigはNameをコピー所有し、CallerのVertex / Index配列をborrowしてAABB生成要求を伝える。現時点はVertex入力のみ。ConfigはCallerが破棄し、Mesh / Registryに永続保持しない。Textured Mesh ValueはGeometry ID / Phong Material ID / Diffuse・Specular・Normal Texture IDを保持する。2026-12-24時点では5 IDすべてに対応するResource RightをMesh Resource Operationで取得する。Geometry / Phong Material / Diffuse / Specular / Normalの取得が完了してからMesh Valueを出力し、回復可能な途中失敗では取得済みRightを返す。Releaseは各IDの存在確認後に対応Ownerを通じて各Rightを返す。通常Textureは同一IDを複数Mapで取得した場合も取得ごとにReleaseし、Builtinは固定Reference Countを維持する。Texture Registryは既存Frontend直接所有・他Meshとの共用を維持し、Mesh自身のRegistryは設けない。3 MapそれぞれのConfig / Resource Nameが必要であり、明示的なBuiltin指定は可能だが、省略を自動でDefaultへ解決するAPIは未実装。DATA_CORRUPTED確定後は通常Cleanupを続けない。
-
-Render PacketのTextured Mesh追加は既存Frame Allocator所有・Reset契約に従う。Mesh ValueをPacketのStorageへコピーするが、新たなResource Rightは発生しない。CallerはDraw完了までGeometry / Phong Material / 3 Textureの利用権を維持する。Packet ResetはCPU側Storageの論理Lifetimeを終えるが、Mesh ReleaseやGPU Buffer Rangeの解放ではない。種別別のPacket Storage / APIの共通化は後続TODO-084で検討し、現行所有契約を変更しない。
-
-上記は現行の正常経路とRollbackの設計を示す。全Failure Pathの検証完了やValidation Policyへの全面適合を意味しない。
-
-現行UI Text Meshについても、Font Registryと各GPU Buffer ManagerはRenderer Frontendが所有する。Static / Dynamicの描画経路はShader Program、Font Registryおよび初期化後不変のShared EBOを共用する。VAOはそれぞれ対応するVBOと共通EBOに関連付ける。
-
-```text
-Renderer Frontend (UI Text Mesh関連のみ抜粋)
-    ├─ GPU Buffer Managers
-    │    ├─ GPU Buffer Manager (Static VBO / Range Allocator)
-    │    ├─ Linear GPU Buffer Manager (Dynamic VBO / Linear Range Allocator)
-    │    └─ Linear GPU Buffer Manager (Shared EBO / 初期化後不変)
-    ├─ Resource Registries
-    │    └─ Font Registry
-    └─ UI Text Mesh Render Resource
-         ├─ Static VAO / Dynamic VAO（共通EBOを関連付け）
-         └─ Shader Program（共有）
-```
-
-Static MeshのAllocation DescriptorとDraw RangeはMesh Valueにあり、Scene等が個別Releaseまでの利用Lifetimeを管理する。Dynamic MeshはDraw Rangeだけを保持し、SceneからFrontend APIを経由してDynamic VBOだけをText生成前にResetする。Release / Reset後もValueは残るが使用しない。Font利用権は別途上位が保持し、Mesh Release後にFont Releaseする。CPU一時Geometryは両経路ともGeneral Allocatorで取得・Upload後Destroyする。Shared EBOのResetやMesh単位のEBO Allocationは行わない。GPU Rangeの論理LifetimeとGPU Command完了は別であり、Reset Authorityの全体設計・GPU同期の詳細は後続で再評価する。
-
-### 12.3 Renderer FrontendのResource LifetimeとConfig
-
-Frontendの生成順序はBackend Context → Line / Static Point / Point Normal / UI / Textured Geometry Resource Managers → Phong Material Registry → Texture Registry → Dynamic Point VBO Manager → UI TextのGPU Buffer Managers → Render Resources → Resource Registries（Font Registry）。終了時は依存順序を維持する（Font Registry → Render Resources → Dynamic PointおよびUI TextのGPU Buffer Managers → Texture / Phong Material Registry → Geometry Resource Managers → Backend）。独立Objectの終了順は厳密な逆順を要求しない。各Geometry Resource ManagerはRegistryを閉じてRangeを解放してから対応VBO / EBO Managerを破棄する。VAOは対応Buffer Objectの破棄前に終了し、共有Point / UI Text Shaderは各一度だけ破棄する。ManagerやTexture ResourceがborrowするBackend Contextはそれらの終了まで生存させる。
-
-Registry / Geometry Resource Manager生成時のCPU-side subsystem allocationは適切なSubsystem Allocator Rollbackで処理する。一方、GPU Buffer ManagerおよびResource Manager生成途中のRecoverable Failureでは、生成済みの独立Resourceを各OwnerのDestroy / Deinitialize契約に従って終了する。Subsystem AllocatorのRollbackだけでは独立したGPU ResourceやManager内部のResourceは解放されない。生成完了後の上位処理の失敗はFrontendのRollbackで処理する。DATA_CORRUPTED確定後は通常のRollbackを行わない。
-
-Application向け`renderer_frontend_config_t`は`renderer_registry_config_t`と`renderer_gpu_buffer_config_t`から構成する。GPU Buffer ConfigではLine、Point、UI Quad、Untextured Vertex、Textured Vertex / Index、Glyph等の論理Capacityと、通常Managerの最大個別Allocation数を明示する。Frontendは要素Layoutに基づきByte Sizeをoverflow検査付きで算出し、AlignmentとBuffer Usageを内部Manager Configに設定する。UI TextのShared EBOはStatic / Dynamic Glyph Capacityの大きい方に対応するIndex容量を持つ。Registry CapacityとGPU Bufferの最大Allocation数は独立した設定値とする。
-
-2026-12-10以降の既存9 GPU Buffer ManagerのInstance構成とStatic / Dynamicの区分を維持し、2026-12-23にTextured専用VBO / EBO Managerを2 Instance追加した（計11）。TexturedはGeometry数、Vertex数、Index数、最大Allocation数を独立指定し、VBOはVertex容量×sizeof(textured_vertex_t)、EBOはIndex容量×sizeof(uint32_t)をChecked Arithmeticで算出し、各要素サイズをAlignmentに使用する。B-08.A / B / C / Dで5 Managerの直接OwnerをGeometry Resource Managerへ移管した（Line / Point Normal / Static PointそれぞれVBO 1、UI VBO / EBO 2）。Dynamic Point VBO ManagerはFrontend直接Field、従来9 Instanceのうち残る3 ManagerはUI Textの集約構造で所有する。Resource Registries集約構造はFont Registryのみ。既存UI TextのShared EBO以外の共有化は行わない。GPU Buffer Status取得APIとApplication表示は2026-12-11に実装したが、移行済みLine / Static Point / Untextured / Dynamic Point / UIの表示用Snapshot再接続は保留。UI VBO / EBO Status Getterは実装済み。正常ObjectのStatus取得と表示用への変換を分離する案をB-08.Eに残す。Accountingの意味は§8を参照。新Config / Byte容量指定・Render Resource廃止の全面移行は延期し、現実装のConfig契約を維持する。
-
-### 12.4 Texture / Font ResourceのCPU・GPU Lifetime（2026-12-24更新）
-
-```text
-UI / Textured Mesh Resource Operations: texture_import_or_acquire (通常Resource取得中のみ)
-    ├─ Temporary CPU Pixel Data (General Allocator)
-    └─ Unregistered Texture Resource (登録成功まで)
-
-Builtin Asset (static const uint8_t Pixel Data, non-owned)
-    └─ Borrow during Registry Create / GPU Upload
-
-Texture Registry (Frontend-owned)
-    ├─ Reserved Builtin Entries (5 fixed IDs; Reference Count = 1)
-    │    ├─ Resource Name (owned)
-    │    └─ Texture Resource (owned)
-    │         ├─ Backend Texture (owned)
-    │         └─ Backend Context (borrow)
-    └─ Regular Registered Entry
-         ├─ Resource Name
-         ├─ Reference Count (normal Acquire / Release)
-         └─ Texture Resource
-              ├─ Backend Texture (owned)
-              └─ Backend Context (borrow)
-
-Font Registry
-    └─ Registered Entry
-         ├─ Font Atlas Asset (borrow; 現行はstatic const)
-         ├─ Reference Count
-         └─ Texture Resource (owned)
-              ├─ Backend Texture (owned)
-              └─ Backend Context (borrow)
-```
-
-Texture RegistryはRenderer Frontendが直接所有し、Texture Pipeline / 専用Texture Resource Managerは設けない。UI / Textured Mesh Resource Operationの各private helperは既存名をAcquireし、未登録の場合のみBMP Loader（UIは任意Solid Color生成にも対応）→ Texture Resource Create → Registry Registerを行う。Textured MeshはFILE / BUILTINを使用し、Builtinは固定IDの既登録Resourceを利用する。CPU Pixel DataをCreateにborrowし、Upload後にBMP Loader固有のPixel DestroyまたはGeneral Allocator Free（TEXTURE Tag）で解放する。RegistryはCPU Pixel Dataを保存せず、登録成功時にTexture ResourceのOwnershipを取得する。通常ResourceのみAcquireでReference Count増加、最終Releaseで破棄する。回復可能な失敗では一時Data・未登録Resourceを取得側が解放し、DATA_CORRUPTED確定後は通常Cleanupを行わない。
-
-BuiltinはStatic constのRGB8 Pixel Data（5 Asset）を `texture_registry_create()` 内からborrowしてUploadする。Asset Data自体をAllocatorで確保・Copy・Move・Freeしない。Registryのprivate helperがGPU Texture Resource・Nameを一時所有し5種生成完了後に固定SlotへCommitする。回復可能な構築失敗時は未Commit Resource・Nameを解放し、RegistryのSubsystem AllocatorをRollbackする。登録後のName / Texture ResourceのOwnerはRegistry。通常容量に5 Slot加算、Entry型は共通。Builtin Reference Countは固定1とし、Acquire / Releaseでは増減・破棄しない。Registry Deinitialize時に通常Entryと共に所有Resourceを解放し、Backend ContextはResourceの終了まで生存させる。固定ID・Nameの詳細は2026-12-22のDesign Decisionを参照。Solid Color生成経路は任意色用途として維持する。
-
-Texture ResourceはGeneral Allocatorから取得する独立Objectであり、Backend Textureを所有する。Backend Textureのallocation方式とGPU Storageの管理はBackend concreteの責務である。Backend Contextはborrowし、Texture Resourceの終了まで生存させる。Root Allocation Validityは各Object自身のModuleのValidatorが検査し、ParentはChild Validatorへ委譲する（§10およびvalidation_policy.md参照）。GPU StorageはGraphics API / Driver側の管理対象である。
-
-Font RegistryはTexture Registryと独立し、Font Atlas AssetのPointer IdentityとReference Countに基づきTexture Resourceを所有する。Atlas / Glyph DataはFont用途の静的Assetであり、通常Texture取得経路の一時Pixel Dataと異なり解放しない。AtlasのLifetimeはCaller Contractに従う。
-
-Upload時のUnit 0は一時的な操作値であり、Texture ResourceのLifetime・Identity・Ownershipに含まれない。Draw時のUnitはRenderer Frontendが用途に応じて指定する。Textured MeshはDiffuse = 0 / Normal = 1 / Specular = 2を設定・Bindし、Sampler Uniformとの対応を維持する。Unit自体はResource Rightではない。同じBuiltin White IDはDiffuse / Specular用途に共用可能。Builtin Textureの静的Asset / 常駐Registry Entryは実装済み。
-
-本節はB-01 / B-02、B-08.DおよびB-03〜B-06の実装結果を示す。Line / Point Normal / Static Point / UIは§12.2のOwnershipへ移行済み。Dynamic PointもFrontend直接VBO所有・CPU一時Geometryへ移行済み。残るUI Text / Fontの管理責務・Font Pipelineの存廃は今後個別設計する。Frontend DomainのStateless Moduleは移行済みSliceで実装済みだが、Render Packet拡張 / Frame Lifecycle（B-08.F）は未実装。現行Scene側Reset契約を維持する。
-
-2026-12-16の§12.2 / §12.3更新は `glce_source_context(20261216-053148).txt` の所有構造・生成 / 終了処理と開発者の動作報告に基づく。全Failure Path、全Build Mode / 全Sceneの検証完了を意味しない。
-
-2026-12-19の更新: 最新照合Sourceは `glce_source_context(20261219-050206).txt`。開発者からStatic / Dynamic Pointの基本描画成功報告がある。Source Contextの対象Moduleを静的に照合したが、追加Build / GPU実行、全Build Mode、全Scene回帰、AABB出力経路、容量境界・Failure Injection、終了時解放、最終Commit / Merge結果、ゴミ掃除後のSourceは未確認。
-
-2026-12-21の更新: 最新照合Sourceは `glce_source_context(20261220-235812).txt`。開発者からUI Meshを含む描画成功報告がある。関連Sourceの静的照合に基づく更新であり、今回の文書更新では追加Build / GPU実行・Failure Injection・Commit / Mergeを行っていない。全Build ModeのClean Build / Link、全Scene回帰、Range / Reference Countの詳細検証、終了時解放および最終Commit結果は未確認。
-
-2026-12-22の§12.4更新は `glce_source_context(20261222-040124).txt` のBuiltin Asset / Texture Registry Create / Acquire / Release / UI取得経路の静的照合と開発者による基本描画成功報告に基づく。全Failure Path・Lifecycleの実測確認は未実施。2026-12-23のTextured Mesh基本実装は§12.2 / §12.3に反映した。当時はTexture Right取得・BindingとCube実描画が未完了だった。最終5 ID構成には§12.4の通常 / Builtin Lifetimeを適用する方針とした。
-
-2026-12-24の更新: `glce_source_context(20261223-222002).txt` のTextured Mesh Resource Operation / Renderer / Shader / test_sceneを照合し、5 IDの取得・Release・Rollback、共有Texture Registry、3 Sampler Bindingを§12.2 / §12.4に反映した。開発者によるBuild・回転Cube描画・各Mapの視覚効果確認報告がある。今回の文書更新自体では追加Build / GPU実行・全Failure Path / Reference Count / 終了時包括検証・実際のCommit / Merge結果確認を行っていない。残検証はTODO-014、Map省略Interface・横断ArchitectureはTODO-084へ引き継ぐ。
+Subsystem Allocator、Frame Allocator、GPU Allocator等がGeneral Allocatorから取得するCPU-side StorageのAllocation ValidityにはGeneral AllocatorのQueryを利用できる。これは既存のStorage Authorityに検証を委譲するものであり、Allocator Metadataの完全性を再帰的に証明することを意味しない。
