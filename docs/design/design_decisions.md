@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-25
+最終更新: 2026-12-29
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -7059,6 +7059,8 @@ ColorをVertex Attributeとすれば、異なるColorを一つのVertex Buffer /
 
 ## Decision: Debug AABBをModel Resource Mapで自動生成・所有し、Robot個体間で共有する
 
+> **Follow-up (2026-12-29):** 2026-12-29のAABB可視化Decisionにより、Mesh単位のDebug AABB生成・命名はRenderer Frontendへ移管する方向となった。既存Model Resource Mapの移行・共有契約の具体化は後続のModel Framework再設計で扱う。
+
 **Status:** Accepted（Untextured Mesh / Sample Robotで実装し、描画動作を確認済み）  
 **Update (2026-11-02):** Untextured Model由来のDebug AABBは派生診断用Line Resourceとして本DecisionのOwnershipを維持。2026-11-02「AssemblyをUntextured / Textured Modelの独立Sliceに分離し、同一Model内の混在を禁止する」の「同一Model内のUntextured / Textured通常Geometry混在禁止」はDebug AABBに適用しない。新Directoryへの移動は後続実装で対応する。  
 **Date:** 2026-11-01  
@@ -10953,6 +10955,8 @@ TODO-003の先行Work B-08（Geometry Resource Architecture Refactoring）とし
 
 ## Decision: Local Boundsの生成要求をSceneから伝播し、AABBの数値表現と可視化用Line Geometryを分離する
 
+> **Follow-up (2026-12-29):** 2026-12-29のAABB可視化Decisionにより、Textured / Untextured MeshについてDecision 5のCaller側Vertex生成・Importの責務をRenderer Frontendへ移管した。Optional Local AABBの保持、通常Line Resourceとの分離、座標系・Lifetimeの考え方は維持する。
+
 **Status:** Accepted / Implementation Pending（B-08）  
 **Date:** 2026-12-12  
 **Scope:** Scene / Model Framework / Renderer Frontend / Geometry Pipeline / Optional Local Bounds / Debug Visualization
@@ -11076,6 +11080,8 @@ B-08.AでLineの局所設計、変更、Review、利用可能な描画経路の�
 ---
 
 ## Decision: Line Geometry Resource Managerの実装を基準にResource LifecycleとAABB可視化の契約を具体化する
+
+> **Follow-up (2026-12-29):** 2026-12-29のAABB可視化Decisionにより、Textured / Untextured Mesh向けの変換・Resource生成の公開境界をRenderer Frontendに置く。Line Geometry Resource Manager自体の通常Resource操作は維持する。
 
 **Status:** Accepted / Line実装・基本描画確認済み（他Sliceへの展開・横断整備は継続）  
 **Date:** 2026-12-14  
@@ -11710,7 +11716,7 @@ Render PacketはMesh種別ごとに同一パターンのAPIが重複している
 
 ### Decision
 
-- RuntimeがOBJ / MTL / STL等の外部Formatを直接受理する構造を主経路とせず、Python Asset ConverterがGLCE Native Assetへ事前変換し、GLCE LoaderがNative Assetを読み込む構造を採用する。既存STL LoaderはUntextured GeometryのNative File Importと既存Assetの変換・描画回帰が成立後に廃止する。
+- RuntimeがOBJ / MTL / STL等の外部Formatを直接受理する構造を主経路とせず、Python Asset ConverterがGLCE Native Assetへ事前変換し、GLCE LoaderがNative Assetを読み込む構造を採用する。既存STL LoaderはNative Assetへの移行後も当面保持する。現行の主経路へ復帰させることは前提とせず、実装を残した上で今後の必要性に応じて存廃を再評価する。
 - Geometry File FormatはMesh種別に対応した専用形式とし、今回新規定義するのはTextured GeometryとUntextured Geometry。現行Vertex LayoutとIndexed / Non-indexedの差を維持する。Binaryのみを採用し、version、Little Endian、IEEE 754 binary32等の詳細は別途Asset File Format仕様書を正本とする。UIの既存 `.ui_geom` は維持し、新規Binary Formatの追加を先行しない。ASCII Geometry Loaderは保留し、必要性が生じた時点でLoader内の実装事項として再検討する。
 - Phong Materialは既存のASCII Key-Value形式 `.phong_mat` と現行の反射特性・省略時規約を維持し、必須versionを追加する。新VersionのLoader対応および従来Material Fileへのversion追記は今後の実装事項。Texture Assetは既存BMPを用いる。
 - Mesh AssetはGeometry / Phong Material / Textureを参照するASCII Key-Value形式とし、RuntimeのRegistry IDを永続化しない。Textured / Untextured Meshの個別Formatを採用する。Asset RootはApplicationが生成してAPIへ渡す。Resource NameとAsset Root基準のSubdirectoryを分離し、既存のResource NameによるRegistry Identity契約を維持する。同一Registry内で異なるResourceへ同名を割り当てない。Composite Keyの再検討（TODO-063）は後続とする。
@@ -11731,10 +11737,10 @@ Runtimeが外部Asset Formatごとの複雑な解析と変換を負わず、現�
 
 ### Decision
 
-- Staticな名前付きMeshのApplication向け取得操作は `xxx_mesh_import` とし、Frontendの公開APIでは既存の命名体系に従う（例: `renderer_frontend_textured_mesh_import`）。既存Resourceを暗黙にAcquireする意味は契約として保持するが、Applicationは個別Geometry / Material / Textureの登録有無や取得手段を意識しない。Mesh単位のReleaseで取得した利用権を返却する。
+- Native Asset Fileから取得するStaticな名前付きMeshのApplication向け取得操作は `xxx_mesh_import` とし、Frontendの公開APIでは既存の命名体系に従う（例: `renderer_frontend_textured_mesh_import`）。既存Resourceを暗黙にAcquireする意味は契約として保持するが、Applicationは個別Geometry / Material / Textureの登録有無や取得手段を意識しない。Mesh単位のReleaseで取得した利用権を返却する。
 - Mesh LoaderはMesh Fileを解析し、Mesh Descriptor / Configとして参照情報を返す。Loader自体は参照先のGPU Resourceの生成・Register / Acquire / Releaseを行わない。Mesh Resource OperationがDescriptorに従って各Resourceを取得し、Mesh Valueを組み立てる。
 - Resourceの登録済み判定は既存Registryの契約を利用する。既存ResourceならAcquire、未登録ならLoad / Create / Registerし、一時Dataは利用完了後に解放する。回復可能な途中失敗では今回取得した利用権のみをRollbackし、DATA_CORRUPTED確定後は既存のfail-stop方針に従う。Mesh Valueは全取得が成功した後に公開する。
-- Mesh専用Registryを追加せず、Textured Meshの5 ID構成と独立したGeometry / Phong Material / TextureのIdentity / Reference Rightを維持する。Mesh Valueの単なるコピーによって利用権を増やさない。Runtime生成・Dynamic等の固有取得方法や全Meshの具体的Signatureは実装時に該当契約を検討する。
+- Mesh専用Registryを追加せず、Textured Meshの5 ID構成と独立したGeometry / Phong Material / TextureのIdentity / Reference Rightを維持する。Mesh Valueの単なるコピーによって利用権を増やさない。このMesh単位の公開Import契約はNative Asset Fileからの取得を対象とする。Runtime生成・Dynamic等の固有取得方法は2026-12-29のRuntime生成に関するDecisionに従い再評価する。
 
 ### Rationale / Supersession
 
@@ -11773,7 +11779,7 @@ Runtimeが外部Asset Formatごとの複雑な解析と変換を負わず、現�
 - Model Asset（既存 `.glce_model`）はMesh Assetへの参照、Mesh Bindingの名前とCoordinate ID、Local TransformとParent関係を保持する。個別Geometry / Material / TextureのFile FormatをModel Loaderへ持ち込まない。
 - 汎用Model Framework / Model Loaderは将来的にApplicationからEngine内の独立したModel Domainへ移設する。Model FrameworkはRendererの公開Mesh Import / Release APIを利用し、RendererはModel Frameworkに依存しない。Model Registryは新設しない。
 - 現行Model Resource Mapが保持する共有Mesh Bindingと初期Transform Tree、Model個体が保持する独立したTransform Treeという分離を維持する。Model Resource MapはMesh利用権のRelease責務を担い、個体より後に破棄する。Robot固有の姿勢制御、入力、表示方針等はApplicationに残す。
-- 今回のMesh Asset Refactoringでは既存Model Frameworkの新Mesh APIへの追従だけを扱う。Model Framework移設・本格Model Loaderの仕様 / 実装、Debug Meshの責務やTextured Model Assembly等の具体設計は後続Workで検討する。
+- Model Frameworkの新Mesh APIへの追従は、局所的な旧Framework修正ではなく後続のFramework再設計と併せて行う。Model Framework移設・本格Model Loaderの仕様 / 実装、Debug Meshの責務やModel Assembly等の具体設計はUntextured Modelを基準に進め、その後Textured Modelへ展開する。
 
 ### Rationale
 
@@ -11789,13 +11795,13 @@ Geometry / Material / Textureの組立てをMeshに閉じ、ModelはMeshとCoord
 
 ## Decision: Resource Ownership再設計前に主要な上位利用形態とInterfaceを確立する
 
-**Status:** Accepted / Implementation Pending (Phase 2 onwards)
+**Status:** Accepted / Implementation Pending (Phase 3 onwards)
 **Date:** 2026-12-28
 **Scope:** TODO-084 / 005 / 015 / 052 / 076〜078 / 089
 
 ### Decision
 
-- Native Assetの既存Sceneへの移行を先に進め、次にTextured Model Framework / Model LoaderとUI / Text Rendering Architectureを具体的な利用例で成立させる。その後にResource Ownershipの全面再設計を行い、残存ModuleのDirectory Layout / Result Code Domainを整理する。
+- Native Assetの単一Mesh経路を成立させた後、Untextured Model Frameworkを先行して再設計し、Sample RobotのNative Asset対応と描画復旧を進める。その構造をTextured Modelへ展開し、Model LoaderとUI / Text Rendering Architectureを具体的な利用例で成立させる。その後にResource Ownershipの全面再設計を行い、残存ModuleのDirectory Layout / Result Code Domainを整理する。
 - 上位の利用要求・公開Interface・利用権 / Lifetime・共有要求を先に明確にする。必要な局所的Owner変更は先行実装中に許容する。2026-12-25のGeometry Resource Manager廃止・Frontend直接Ownership・独立汎用Resource Management Layerなしの採用方向を撤回しない。詳細は上位要求に基づき評価する。
 - 通常Texture AtlasはUIの利用要求から設計する。既存Font AtlasのPacked Glyph Data / Texture Samplingと通常画像Atlasを無条件に共通化しない。Atlasの具体採否・方式や汎用GUI構造は今後決定する。
 
@@ -11834,7 +11840,7 @@ Geometry / Material / Textureの組立てをMeshに閉じ、ModelはMeshとCoord
 ### Decision
 
 - Textured Meshは現行のGeometry / Phong Material / 3 Texture IDを持つ値型を維持し、複数MeshのModel構成を表すために複数Geometry / Materialの集合型へ変更しない。
-- 2026-12-25のModel上位Domain・Renderer逆依存なし・Model Registryなしの方針に従い、既存Untextured ModelのResource Map / Coordinate / Transform Treeを参考にTextured Modelを実装する。Model AssetはMesh参照とCoordinate Bindingを保持する。既存Modelとの具体的な共通化・Mixed Assembly・Loader仕様は今後決定する。
+- 2026-12-25のModel上位Domain・Renderer逆依存なし・Model Registryなしの方針に従い、まずUntextured ModelのFrameworkを再設計し、成立したResource Map / Coordinate / Transform Treeの構造をTextured Modelへ展開する。Model AssetはMesh参照とCoordinate Bindingを保持する。既存Modelとの具体的な共通化・Mixed Assembly・Loader仕様は今後決定する。
 - 各Textured GeometryのLocal AABBを既存Debug Line Mesh経路で可視化する。Model側は対応Coordinate・利用権を管理し、RendererへModel固有の表示方針を逆流させない。
 - OBJ Converterの複数Material分割とModel Assetの生成対応を具体化する。Material / Textureの共有と空間的まとまり・将来のCulling粒度の双方を考慮し、全GeometryをMaterial単位で一律結合するとは決めない。
 
@@ -11846,6 +11852,51 @@ Resource管理単位と複数Meshの組立て単位を分離し、Mesh単位公�
 
 ## 2026-12-28 Native Asset Decision群の実装・検証状態
 
-2026-12-25に合意したOffline Native Asset変換、Textured Mesh単位Import、Asset Root基準参照、Map省略時のBuiltin解決という方針に基づき、単一Material OBJの変換とNative Asset経路の初回Scene描画が成立した。Geometry Header予約領域、Config Utility Token最大長拡大・Converterの31文字制限廃止と関連文書の整合を反映する。従来Import経路は併存し、Untextured移行・Model / UI拡張・Geometry Resource Manager廃止は未実施。具体File FormatのByte LayoutはAsset仕様書、現行API ContractはSourceを正本とする。
+2026-12-25に合意したOffline Native Asset変換、Textured Mesh単位Import、Asset Root基準参照、Map省略時のBuiltin解決という方針に基づき、単一Material OBJの変換とNative Asset経路の初回Scene描画が成立した。Geometry Header予約領域、Config Utility Token最大長拡大・Converterの31文字制限廃止と関連文書の整合を反映する。この時点では従来Import経路が併存し、Untextured移行・Model / UI拡張・Geometry Resource Manager廃止は未実施であった。その後の進捗・残Scopeは `glce_todo.md` を参照する。具体File FormatのByte LayoutはAsset仕様書、現行API ContractはSourceを正本とする。
 
 2026-12-27のSource ContextおよびTextured Mesh Resource Operationの途中Snapshotのレビューと、開発者の最終修正・Broken Stone Slab描画成功・制限見直しの報告に基づく。最終Sourceとの差分、全Build Mode / 全Scene回帰、Map全8構成、Failure Injection、全Resourceの終了時解放、Commit / Merge結果は未確認。本更新では追加Source変更・Build / GPU実行を行っていない。
+
+---
+
+## Decision: MeshのLocal AABB可視化に必要なLine Mesh生成をRenderer Frontendへ移管する
+
+**Status:** Accepted
+**Date:** 2026-12-29
+**Scope:** Renderer Frontend / Mesh Resource Operations / Geometry Registry / Debug Visualization
+
+### Decision
+
+- Textured MeshとUntextured Meshについて、元のMeshが参照するGeometryのLocal AABBから可視化用Line Meshを生成する公開APIを提供する（`renderer_frontend_textured_mesh_aabb_mesh_create()` / `renderer_frontend_untextured_mesh_aabb_mesh_create()`）。Callerは元のMesh、描画色、出力先を指定する。
+- AABBの生成要否をImport時に指定し、GeometryがOptional Local AABBを保持する既存方針は維持する。可視化用Line Meshの生成時にCPU Vertex Dataを再ロードしたり、GeometryのAABBを再計算したりしない。
+- 元のGeometryのResource NameはRegistryのResource Name取得契約を通じて取得し、派生Line Geometryの名前はEngine側で決定する。現行命名は元のResource NameにMesh種別を含む `_textured_debug_aabb` または `_untextured_debug_aabb` を付加する。
+- AABBからLine Vertexへの変換は既存Geometry Conversionを利用し、通常のLine Geometryとして登録する。元のGeometryはLine Meshそのものを所有せず、生成されたLine Meshは独立したResourceの利用権を持つ。Callerが必要な期間保持し、通常のLine Mesh Releaseで返却する。
+- Render Packetへの登録はCallerが行う。元のMeshをPushした際にDebug Line Meshを暗黙に追加しない。対応するModel Matrixを使用してLocal AABBを可視化する。Model Frameworkでの共有・Coordinate Binding・表示方針の具体設計は後続とする。
+- 今回の公開APIは上記2種のMeshを対象とし、他のMeshへの機械的な横展開は要求しない。
+
+### Rationale / Supersession
+
+ApplicationにAABB取得、派生Resource Name生成、Line Vertex変換、Line Mesh Importの詳細を要求する必要はない。Engine内部の既存Geometry / Registry / Line Resource管理を利用して可視化用Meshを生成し、Applicationには表示・Transform・利用権の管理を残す。Render Packetの容量や内容を暗黙に変更しない。
+
+2026-12-12および2026-12-14のAABB関連DecisionにおけるTextured / Untextured Mesh向けCaller側変換・Importを本Decisionで置き換える。Optional Local AABBの保持、AABB数値と可視化用Line Geometryの分離、通常Line Resourceの利用権およびLocal座標系の意味は維持する。同名派生Resourceの共有・色を含むIdentityの扱いはModel FrameworkやResource Ownershipの再設計時に実需要から評価する。
+
+---
+
+## Decision: Native Asset ImportとRuntime生成を区別し、Mesh単位の新規Runtime Import APIを見送る
+
+**Status:** Accepted / Resource単位の公開APIは未確定
+**Date:** 2026-12-29
+**Scope:** TODO-084 / TODO-005 / Renderer Frontend / Runtime Resource Generation
+
+### Decision
+
+- Native Asset FileからのMesh単位Import / Releaseは維持する。Mesh Descriptorの参照先Resource取得・組立てをEngine側で担う契約は変更しない。
+- Textured MeshとUntextured Meshに対する新規のMesh単位Runtime Import API（CPU Vertex / Index・Material・Texture等を同時指定するAPI）は現時点では新設しない。
+- Runtime生成では、Geometry / Material / Texture等を必要に応じて個別に生成・取得し、Resource IDをMesh Valueへ設定して構成する方式を有力候補とする。ただし、Registryへの直接アクセスをApplicationへ公開するか、Renderer Frontend等を経由するか、生成・取得・解放の具体APIと利用権の責務は未確定とする。
+- 具体的なResource単位のRuntime生成APIは、主要な上位利用要求を確認した後のResource Ownership再設計（TODO-084 Phase 5 / TODO-005）で判断する。Resource Manager廃止・Registry Ownershipの検討と切り離して先行確定しない。
+- 既存のDebug Axis、Line / Point、UI、Dynamic等に必要なRuntime生成経路とEngine内部のResource生成機能は維持し、各利用経路の移行時に不要になった処理だけを削除する。
+
+### Rationale / Supersession
+
+Native Asset Importは、Fileに記述されたResource参照の解決とMeshの組立てをまとめて提供することに価値がある。一方、Runtime生成では構成Resourceをすべて同時に生成するとは限らず、既存Resourceの再利用、個別の生成・取得、異なる生成元の組合せが必要となり得る。Mesh単位で全ての組合せを受理するAPIは引数と契約を複雑にし、未確定のOwnership構造を先行固定する可能性がある。
+
+2026-12-25のMesh単位公開Import / Release DecisionをNative Asset経路に限定して維持する。Mesh Vertical Sliceの基本Architectureを揃えることと、個々のMeshに同じ機能を提供することは区別する。Runtime生成機能そのものを廃止する判断ではない。

@@ -85,16 +85,6 @@ typedef struct stl_viewer {
     bool show_debug_geometry;
 } stl_viewer_t;
 
-// Scene Configuration (Rendering Model).
-static const untextured_mesh_config_t s_model_mesh_config = {
-    .geometry_subdirectory = "stl_viewer_scene/geometries",
-    .geometry_resource_name = "utah_teapot_ascii",
-    .geometry_extension = "ugeo",
-    .material_subdirectory = "stl_viewer_scene/materials",
-    .material_resource_name = "utah_teapot",
-    .material_extension = "phong_mat",
-};
-
 // Scene Configuration(View)
 static const float s_default_fovy_degrees = 45.0f;
 
@@ -144,8 +134,6 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     render_packet_t* tmp_render_packet = NULL;
 
     aabb_3d_t model_aabb = { 0 };
-    line_mesh_t tmp_floor_grid_mesh = { 0 };
-    line_mesh_t tmp_debug_aabb_mesh = { 0 };
     untextured_mesh_t tmp_debug_axis_mesh[3];
     mat4x4f_t tmp_floor_grid_model_matrix = { 0 };
 
@@ -208,7 +196,7 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     }
 
     // Floor Grid.
-    ret = floor_grid_mesh_initialize(renderer_frontend_, &model_aabb, &tmp_floor_grid_mesh);
+    ret = floor_grid_mesh_initialize(renderer_frontend_, &model_aabb, &tmp_stl_viewer->floor_grid_mesh);
     if(SCENE_SUCCESS != ret) {
         ERROR_MESSAGE("stl_viewer_create(%s) - floor_grid_mesh_initialize failed.", scene_result_to_str(ret));
         goto cleanup;
@@ -217,7 +205,7 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     floor_grid_mesh_imported = true;
 
     // Debug Geometry.
-    ret = debug_axis_mesh_initialize(renderer_frontend_, s_model_mesh_config.geometry_resource_name, &model_aabb, tmp_debug_axis_mesh);
+    ret = debug_axis_mesh_initialize(renderer_frontend_, "utah_teapot", &model_aabb, tmp_debug_axis_mesh);
     if(SCENE_SUCCESS != ret) {
         ERROR_MESSAGE("stl_viewer_create(%s) - debug_axis_mesh_initialize failed.", scene_result_to_str(ret));
         goto cleanup;
@@ -245,9 +233,7 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     mat4f_identity(&tmp_stl_viewer->model_matrix);
     tmp_stl_viewer->render_packet = tmp_render_packet;
     tmp_stl_viewer->orbit_camera = tmp_orbit_camera;
-    tmp_stl_viewer->floor_grid_mesh = tmp_floor_grid_mesh;
     tmp_stl_viewer->floor_grid_model_matrix = tmp_floor_grid_model_matrix;
-    tmp_stl_viewer->debug_aabb_mesh = tmp_debug_aabb_mesh;
     tmp_stl_viewer->debug_axis_meshes[0] = tmp_debug_axis_mesh[0];
     tmp_stl_viewer->debug_axis_meshes[1] = tmp_debug_axis_mesh[1];
     tmp_stl_viewer->debug_axis_meshes[2] = tmp_debug_axis_mesh[2];
@@ -272,7 +258,7 @@ cleanup:
         return ret;
     }
     if(NULL != renderer_frontend_ && debug_aabb_mesh_imported) {
-        ret_renderer_frontend = renderer_frontend_line_mesh_release(renderer_frontend_, &tmp_debug_aabb_mesh);
+        ret_renderer_frontend = renderer_frontend_line_mesh_release(renderer_frontend_, &tmp_stl_viewer->debug_aabb_mesh);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = SCENE_DATA_CORRUPTED;
             ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_line_mesh_release failed.", scene_result_to_str(ret));
@@ -280,7 +266,7 @@ cleanup:
         }
     }
     if(NULL != renderer_frontend_ && floor_grid_mesh_imported) {
-        ret_renderer_frontend = renderer_frontend_line_mesh_release(renderer_frontend_, &tmp_floor_grid_mesh);
+        ret_renderer_frontend = renderer_frontend_line_mesh_release(renderer_frontend_, &tmp_stl_viewer->floor_grid_mesh);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = SCENE_DATA_CORRUPTED;
             ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_line_mesh_release failed.", scene_result_to_str(ret));

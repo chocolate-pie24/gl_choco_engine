@@ -29,8 +29,6 @@
 #include "engine/systems/renderer/resources/meshes/textured_mesh.h"
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
 
-#include "engine/systems/renderer/resources/pipelines/import_configs/textured_geometry_import_config.h"
-
 #include "engine/systems/renderer/render_packet/render_packet.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/textured_mesh_resource_operation.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
