@@ -32,7 +32,6 @@
 #include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
-#include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 #include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
@@ -90,7 +89,7 @@ typedef struct stl_viewer {
 static const untextured_mesh_config_t s_model_mesh_config = {
     .geometry_subdirectory = "stl_viewer_scene/geometries",
     .geometry_resource_name = "utah_teapot_ascii",
-    .geometry_extension = "stl",
+    .geometry_extension = "ugeo",
     .material_subdirectory = "stl_viewer_scene/materials",
     .material_resource_name = "utah_teapot",
     .material_extension = "phong_mat",
@@ -107,11 +106,9 @@ static scene_result_t stl_viewer_draw(void* scene_concrete_, renderer_frontend_t
 static bool stl_viewer_is_valid(const void* scene_concrete_);
 
 // Resource Initializer.
-static scene_result_t model_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, untextured_mesh_t* out_mesh_, aabb_3d_t* out_model_aabb_);
 static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* src_resource_name_, const aabb_3d_t* aabb_, untextured_mesh_t out_mesh_[3]);
 static scene_result_t debug_axis_resource_name_create(const char* source_resource_name_, const char* resource_category_, const char* axis_name_, choco_string_t** out_string_);
 static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_frontend_, const aabb_3d_t* aabb_, line_mesh_t* out_mesh_);
-static scene_result_t debug_aabb_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* src_resource_name_, const aabb_3d_t* model_aabb_, line_mesh_t* out_mesh_);
 
 // Camera.
 static scene_result_t viewer_camera_create(const aabb_3d_t* model_aabb_, int framebuffer_width_, int framebuffer_height_, mat4x4f_t* out_view_matrix_, mat4x4f_t* out_projection_matrix_, float* out_near_clip_, float* out_far_clip_, orbit_camera_t** out_orbit_camera_);
@@ -150,7 +147,6 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     line_mesh_t tmp_floor_grid_mesh = { 0 };
     line_mesh_t tmp_debug_aabb_mesh = { 0 };
     untextured_mesh_t tmp_debug_axis_mesh[3];
-    untextured_mesh_t tmp_model_mesh = { 0 };
     mat4x4f_t tmp_floor_grid_model_matrix = { 0 };
 
     bool model_mesh_imported = false;
@@ -183,14 +179,28 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     }
 
     // Model Resource.
-    ret = model_mesh_import(renderer_frontend_, asset_root_path_, &tmp_model_mesh, &model_aabb);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("stl_viewer_create(%s) - model_mesh_import failed.", scene_result_to_str(ret));
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, asset_root_path_, "stl_viewer_scene/meshes", "utah_teapot", true, &tmp_stl_viewer->model_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_untextured_mesh_import failed.", scene_result_to_str(ret));
         goto cleanup;
     }
     model_mesh_imported = true;
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_aabb_mesh_create(renderer_frontend_, &tmp_stl_viewer->model_mesh, vec4u8_initialize(255, 0, 0, 255), &tmp_stl_viewer->debug_aabb_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_untextured_mesh_aabb_mesh_create failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+    debug_aabb_mesh_imported = true;
 
     // Camera.
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_local_aabb_get(renderer_frontend_, &tmp_stl_viewer->model_mesh, &model_aabb);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_untextured_mesh_local_aabb_get failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
     ret = viewer_camera_create(&model_aabb, framebuffer_width_, framebuffer_height_, &tmp_stl_viewer->view_matrix, &tmp_stl_viewer->projection_matrix, &tmp_stl_viewer->near_clip, &tmp_stl_viewer->far_clip, &tmp_orbit_camera);
     if(SCENE_SUCCESS != ret) {
         ERROR_MESSAGE("stl_viewer_create(%s) - viewer_camera_create failed.", scene_result_to_str(ret));
@@ -207,13 +217,6 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     floor_grid_mesh_imported = true;
 
     // Debug Geometry.
-    ret = debug_aabb_mesh_initialize(renderer_frontend_, s_model_mesh_config.geometry_resource_name, &model_aabb, &tmp_debug_aabb_mesh);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("stl_viewer_create(%s) - debug_aabb_mesh_initialize failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    debug_aabb_mesh_imported = true;
-
     ret = debug_axis_mesh_initialize(renderer_frontend_, s_model_mesh_config.geometry_resource_name, &model_aabb, tmp_debug_axis_mesh);
     if(SCENE_SUCCESS != ret) {
         ERROR_MESSAGE("stl_viewer_create(%s) - debug_axis_mesh_initialize failed.", scene_result_to_str(ret));
@@ -240,7 +243,6 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     }
 
     mat4f_identity(&tmp_stl_viewer->model_matrix);
-    tmp_stl_viewer->model_mesh = tmp_model_mesh;
     tmp_stl_viewer->render_packet = tmp_render_packet;
     tmp_stl_viewer->orbit_camera = tmp_orbit_camera;
     tmp_stl_viewer->floor_grid_mesh = tmp_floor_grid_mesh;
@@ -296,7 +298,7 @@ cleanup:
         }
     }
     if(NULL != renderer_frontend_ && model_mesh_imported) {
-        ret_renderer_frontend = renderer_frontend_untextured_mesh_release(renderer_frontend_, &tmp_model_mesh);
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_release(renderer_frontend_, &tmp_stl_viewer->model_mesh);
         if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
             ret = SCENE_DATA_CORRUPTED;
             ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_untextured_mesh_release failed.", scene_result_to_str(ret));
@@ -572,95 +574,6 @@ static bool stl_viewer_is_valid(const void* scene_concrete_) {
     }
 
     return true;
-}
-
-static scene_result_t model_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, untextured_mesh_t* out_mesh_, aabb_3d_t* out_model_aabb_) {
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    aabb_3d_t tmp_aabb = { 0 };
-    untextured_mesh_t tmp_mesh = { 0 };
-    point_normal_geometry_import_config_t* tmp_geometry_config = NULL;
-    phong_material_import_config_t* tmp_material_config = NULL;
-
-    bool mesh_imported = false;
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_model_aabb_, ret, SCENE_INVALID_ARGUMENT);
-
-    ret_resource_pipeline = point_normal_geometry_import_config_create_for_file_import(
-        s_model_mesh_config.geometry_resource_name,
-        asset_root_path_,
-        s_model_mesh_config.geometry_subdirectory,
-        s_model_mesh_config.geometry_resource_name,
-        s_model_mesh_config.geometry_extension,
-        true,
-        &tmp_geometry_config);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = scene_result_convert_resource_pipeline( ret_resource_pipeline);
-        ERROR_MESSAGE("model_mesh_import(%s) - point_normal_geometry_import_config_create_for_file_import failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_resource_pipeline = phong_material_import_config_create_for_file_import(
-        s_model_mesh_config.material_resource_name,
-        asset_root_path_,
-        s_model_mesh_config.material_subdirectory,
-        s_model_mesh_config.material_resource_name,
-        s_model_mesh_config.material_extension,
-        &tmp_material_config);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("model_mesh_import(%s) - phong_material_import_config_create_for_file_import failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_frontend = renderer_frontend_untextured_mesh_import_or_acquire(
-        renderer_frontend_,
-        tmp_geometry_config,
-        tmp_material_config,
-        &tmp_mesh);
-    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_untextured_mesh_import_or_acquire failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    mesh_imported = true;
-
-    ret_renderer_frontend = renderer_frontend_untextured_mesh_local_aabb_get(renderer_frontend_, &tmp_mesh, &tmp_aabb);
-    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_untextured_mesh_local_aabb_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    phong_material_import_config_destroy(&tmp_material_config);
-    point_normal_geometry_import_config_destroy(&tmp_geometry_config);
-
-    *out_mesh_ = tmp_mesh;
-    *out_model_aabb_ = tmp_aabb;
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
-    if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
-        return ret;
-    }
-    phong_material_import_config_destroy(&tmp_material_config);
-    point_normal_geometry_import_config_destroy(&tmp_geometry_config);
-    if(mesh_imported) {
-        ret_renderer_frontend = renderer_frontend_untextured_mesh_release(renderer_frontend_, &tmp_mesh);
-        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-            ret = SCENE_DATA_CORRUPTED;
-            ERROR_MESSAGE("model_mesh_import(%s) - renderer_frontend_untextured_mesh_release failed.", scene_result_to_str(ret));
-            return ret;
-        }
-    }
-    return ret;
 }
 
 static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* src_resource_name_, const aabb_3d_t* aabb_, untextured_mesh_t out_mesh_[3]) {
@@ -981,83 +894,6 @@ cleanup:
     line_geometry_import_config_destroy(&tmp_geometry_config);
     if(NULL != tmp_vertices) {
         line_grid_geometry_vertices_destroy(&tmp_vertices);
-    }
-    return ret;
-}
-
-static scene_result_t debug_aabb_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* src_resource_name_, const aabb_3d_t* model_aabb_, line_mesh_t* out_mesh_) {
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
-    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
-    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    line_geometry_import_config_t* tmp_geometry_config = NULL;
-
-    choco_string_t* tmp_resource_name = NULL;
-    line_mesh_t tmp_debug_aabb_mesh = { 0 };
-    line_vertex_t aabb_vertices[AABB_LINE_VERTEX_COUNT] = { 0 };
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(src_resource_name_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(model_aabb_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, SCENE_INVALID_ARGUMENT);
-
-    ret_choco_string = choco_string_create_from_c_string(src_resource_name_, &tmp_resource_name);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - choco_string_create_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_choco_string = choco_string_concat_from_c_string("_debug_aabb", tmp_resource_name);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - choco_string_concat_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(model_aabb_, vec4u8_initialize(255, 0, 0, 0), aabb_vertices);
-    if(GEOMETRY_SUCCESS != ret_geometry) {
-        ret = scene_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import(
-        choco_string_c_str(tmp_resource_name),
-        aabb_vertices,
-        AABB_LINE_VERTEX_COUNT,
-        false,
-        &tmp_geometry_config);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - line_geometry_import_config_create_for_vertex_import failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_renderer_frontend = renderer_frontend_line_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, &tmp_debug_aabb_mesh);
-    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-        ERROR_MESSAGE("debug_aabb_mesh_initialize(%s) - renderer_frontend_line_mesh_import_or_acquire failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    line_geometry_import_config_destroy(&tmp_geometry_config);
-    choco_string_destroy(&tmp_resource_name);
-
-    *out_mesh_ = tmp_debug_aabb_mesh;
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
-    if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
-        return ret;
-    }
-    line_geometry_import_config_destroy(&tmp_geometry_config);
-    if(NULL != tmp_resource_name) {
-        choco_string_destroy(&tmp_resource_name);
     }
     return ret;
 }

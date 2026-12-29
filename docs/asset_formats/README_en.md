@@ -19,6 +19,11 @@ This directory defines the external specifications for the asset file formats ac
 | Textured Mesh | `.tmesh` | ASCII | [Specification](textured_mesh_en.md) |
 | BMP | `.bmp` | Binary | [Supported subset](bmp_en.md) |
 
+GLCE provides conversion tools for generating native assets.
+
+- [OBJ Converter](../../tools/obj_converter/README.md)
+- [STL Converter](../../tools/stl_converter/README.md)
+
 ## 2. Common Binary Representation
 
 - 1 byte = 8 bits. Multibyte integers and floating-point values are little-endian.

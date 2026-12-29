@@ -19,6 +19,11 @@
 | Textured Mesh | `.tmesh` | ASCII | [仕様](textured_mesh_ja.md) |
 | BMP | `.bmp` | Binary | [対応範囲](bmp_ja.md) |
 
+GLCE向けのAssetを生成するための変換Toolを提供している。
+
+- [OBJ Converter](../../tools/obj_converter/README.md)
+- [STL Converter](../../tools/stl_converter/README.md)
+
 ## 2. 共通Binary表現
 
 - 1 Byte = 8 bit。多Byte整数と浮動小数点値はLittle Endian。

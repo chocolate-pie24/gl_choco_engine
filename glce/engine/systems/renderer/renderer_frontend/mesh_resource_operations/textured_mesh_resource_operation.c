@@ -676,6 +676,7 @@ cleanup:
     return ret;
 }
 
+// TODO: untextured_meshと全く同じ処理なので共通モジュールに切り出すかを検討する
 static renderer_frontend_result_t material_import(phong_material_registry_t* resource_registry_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, uint16_t* out_material_id_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 

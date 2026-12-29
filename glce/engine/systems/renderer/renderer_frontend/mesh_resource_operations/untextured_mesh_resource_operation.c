@@ -14,6 +14,8 @@
 
 #include "engine/containers/choco_string.h"
 
+#include "engine/io_utils/fs_path.h"
+
 #include "engine/systems/renderer/resources/geometries/conversion/geometry_conversion.h"
 
 #include "engine/systems/renderer/resources/materials/material_types.h"
@@ -24,7 +26,8 @@
 
 #include "engine/systems/renderer/resources/loaders/core/loader_types.h"
 #include "engine/systems/renderer/resources/loaders/phong_material_config_loader.h"
-#include "engine/systems/renderer/resources/loaders/stl_ascii_loader.h"
+#include "engine/systems/renderer/resources/loaders/ugeo_loader.h"
+#include "engine/systems/renderer/resources/loaders/umesh_config_loader.h"
 
 #include "engine/systems/renderer/resources/registries/materials/phong_material_registry.h"
 
@@ -40,8 +43,100 @@
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_err_utils.h"
 
+static renderer_frontend_result_t ugeo_import(point_normal_geometry_resource_manager_t* resource_manager_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, uint16_t* out_geometry_id_);
+static renderer_frontend_result_t material_import(phong_material_registry_t* resource_registry_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, uint16_t* out_material_id_);
+
 static renderer_frontend_result_t point_normal_geometry_import_or_acquire(point_normal_geometry_resource_manager_t* resource_manager_, const point_normal_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_);
 static renderer_frontend_result_t phong_material_import_or_acquire(phong_material_registry_t* registry_, const phong_material_import_config_t* import_config_, uint16_t* out_material_id_);
+
+renderer_frontend_result_t renderer_frontend_untextured_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, untextured_mesh_t* out_mesh_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
+    loader_result_t ret_loader = LOADER_INVALID_ARGUMENT;
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+
+    fs_path_t* fs_path = NULL;
+    umesh_config_t mesh_config = { 0 };
+    uint16_t tmp_geometry_id = 0;
+    uint16_t tmp_material_id = 0;
+
+    bool geometry_imported = false;
+
+    // Preconditions.
+    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(subdirectory_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    if('\0' == asset_root_path_[0]) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - Provided asset_root_path_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if('\0' == subdirectory_[0]) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - Provided subdirectory_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if('\0' == resource_name_[0]) {
+        ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - Provided resource_name_ is not valid.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Prepare.
+    ret_fs_path = fs_path_create(&fs_path, asset_root_path_, subdirectory_, resource_name_, "umesh");
+    if(FS_PATH_SUCCESS != ret_fs_path) {
+        ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_loader = umesh_config_loader_load(fs_path_fullpath_get(fs_path), &mesh_config);
+    if(LOADER_SUCCESS != ret_loader) {
+        ret = renderer_frontend_result_convert_loader(ret_loader);
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - umesh_config_loader_load failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Resource import.
+    ret = ugeo_import(renderer_frontend_->point_normal_geometry_resource_manager, asset_root_path_, mesh_config.geometry_subdirectory, mesh_config.geometry_resource_name, create_aabb_, &tmp_geometry_id);
+    if(RENDERER_FRONTEND_SUCCESS != ret) {
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - ugeo_import failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    geometry_imported = true;
+    ret = material_import(renderer_frontend_->phong_material_registry, asset_root_path_, mesh_config.material_subdirectory, mesh_config.material_resource_name, &tmp_material_id);
+    if(RENDERER_FRONTEND_SUCCESS != ret) {
+        ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - material_import failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Output.
+    out_mesh_->geometry_id = tmp_geometry_id;
+    out_mesh_->material_id = tmp_material_id;
+
+    fs_path_destroy(&fs_path);
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret || RENDERER_FRONTEND_SUCCESS == ret) {
+        return ret;
+    }
+    if(NULL != fs_path) {
+        fs_path_destroy(&fs_path);
+    }
+    if(geometry_imported) {
+        ret_resource_pipeline = point_normal_geometry_resource_manager_resource_release(renderer_frontend_->point_normal_geometry_resource_manager, tmp_geometry_id);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = RENDERER_FRONTEND_DATA_CORRUPTED;
+            ERROR_MESSAGE("renderer_frontend_untextured_mesh_import(%s) - Geometry rollback failed.", renderer_frontend_result_to_str(ret));
+            return ret;
+        }
+    }
+    return ret;
+}
 
 renderer_frontend_result_t renderer_frontend_untextured_mesh_import_or_acquire(renderer_frontend_t* renderer_frontend_, const point_normal_geometry_import_config_t* geometry_config_, const phong_material_import_config_t* material_config_, untextured_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
@@ -285,6 +380,153 @@ cleanup:
     return ret;
 }
 
+static renderer_frontend_result_t ugeo_import(point_normal_geometry_resource_manager_t* resource_manager_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, uint16_t* out_geometry_id_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
+    loader_result_t ret_loader = LOADER_INVALID_ARGUMENT;
+    fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
+
+    fs_path_t* fs_path = NULL;
+
+    uint16_t tmp_id = 0;
+    size_t tmp_vertex_count = 0;
+    point_normal_vertex_t* tmp_vertices = NULL;
+    bool exists = false;
+
+    IF_ARG_NULL_GOTO_CLEANUP(resource_manager_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(subdirectory_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_geometry_id_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    ret_resource_pipeline = point_normal_geometry_resource_manager_resource_exists(resource_manager_, resource_name_, &exists);
+    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+        ERROR_MESSAGE("ugeo_import(%s) - point_normal_geometry_resource_manager_resource_exists failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(exists) {
+        ret_resource_pipeline = point_normal_geometry_resource_manager_resource_acquire(resource_manager_, resource_name_, &tmp_id);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("ugeo_import(%s) - point_normal_geometry_resource_manager_resource_acquire failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    } else {
+        ret_fs_path = fs_path_create(&fs_path, asset_root_path_, subdirectory_, resource_name_, "ugeo");
+        if(FS_PATH_SUCCESS != ret_fs_path) {
+            ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
+            ERROR_MESSAGE("ugeo_import(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_loader = ugeo_loader_load(fs_path_fullpath_get(fs_path), &tmp_vertex_count, &tmp_vertices);
+        if(LOADER_SUCCESS != ret_loader) {
+            ret = renderer_frontend_result_convert_loader(ret_loader);
+            ERROR_MESSAGE("ugeo_import(%s) - ugeo_loader_load failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_resource_pipeline = point_normal_geometry_resource_manager_resource_import(resource_manager_, resource_name_, tmp_vertices, tmp_vertex_count, create_aabb_, &tmp_id);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("ugeo_import(%s) - point_normal_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    }
+
+    *out_geometry_id_ = tmp_id;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret) {
+        return ret;
+    }
+    if(NULL != fs_path) {
+        fs_path_destroy(&fs_path);
+    }
+    if(NULL != tmp_vertices) {
+        ugeo_loader_vertices_destroy(&tmp_vertices);
+    }
+    return ret;
+}
+
+// TODO: textured_meshと全く同じ処理なので共通モジュールに切り出すかを検討する
+static renderer_frontend_result_t material_import(phong_material_registry_t* resource_registry_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, uint16_t* out_material_id_) {
+    renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
+
+    resource_registry_result_t ret_resource_registry = RESOURCE_REGISTRY_INVALID_ARGUMENT;
+    loader_result_t ret_loader = LOADER_INVALID_ARGUMENT;
+    fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
+
+    fs_path_t* fs_path = NULL;
+    phong_material_config_t config = { 0 };
+
+    uint16_t tmp_id = 0;
+    phong_material_t material = { 0 };
+    bool exists = false;
+
+    // Preconditions.
+    IF_ARG_NULL_GOTO_CLEANUP(resource_registry_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(subdirectory_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(resource_name_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_material_id_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
+
+    // Prepare.
+    ret_resource_registry = phong_material_registry_exists(resource_registry_, resource_name_, &exists);
+    if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+        ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+        ERROR_MESSAGE("material_import(%s) - phong_material_registry_exists failed.", renderer_frontend_result_to_str(ret));
+        goto cleanup;
+    }
+    if(exists) {
+        ret_resource_registry = phong_material_registry_acquire(resource_registry_, resource_name_, &tmp_id);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+            ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+            ERROR_MESSAGE("material_import(%s) - phong_material_registry_acquire failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    } else {
+        ret_fs_path = fs_path_create(&fs_path, asset_root_path_, subdirectory_, resource_name_, "phong_mat");
+        if(FS_PATH_SUCCESS != ret_fs_path) {
+            ret = renderer_frontend_result_convert_fs_path(ret_fs_path);
+            ERROR_MESSAGE("material_import(%s) - fs_path_create failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_loader = phong_material_config_loader_load(fs_path_fullpath_get(fs_path), &config);
+        if(LOADER_SUCCESS != ret_loader) {
+            ret = renderer_frontend_result_convert_loader(ret_loader);
+            ERROR_MESSAGE("material_import(%s) - phong_material_config_loader_load failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        material.ambient = config.ambient;
+        material.diffuse = config.diffuse;
+        material.shininess = config.shininess;
+        material.specular = config.specular;
+
+        ret_resource_registry = phong_material_registry_register(resource_registry_, resource_name_, &material, &tmp_id);
+        if(RESOURCE_REGISTRY_SUCCESS != ret_resource_registry) {
+            ret = renderer_frontend_result_convert_resource_registry(ret_resource_registry);
+            ERROR_MESSAGE("material_import(%s) - phong_material_registry_register failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    }
+
+    *out_material_id_ = tmp_id;
+
+    ret = RENDERER_FRONTEND_SUCCESS;
+
+cleanup:
+    if(RENDERER_FRONTEND_DATA_CORRUPTED == ret) {
+        return ret;
+    }
+    if(NULL != fs_path) {
+        fs_path_destroy(&fs_path);
+    }
+    return ret;
+}
+
 static renderer_frontend_result_t point_normal_geometry_import_or_acquire(point_normal_geometry_resource_manager_t* resource_manager_, const point_normal_geometry_import_config_t* import_config_, uint16_t* out_geometry_id_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
@@ -331,10 +573,10 @@ static renderer_frontend_result_t point_normal_geometry_import_or_acquire(point_
                 goto cleanup;
             }
         } else if(RESOURCE_IMPORT_SOURCE_FILE == import_config_->source_type) {
-            ret_loader = stl_ascii_loader_load(choco_string_c_str(import_config_->source.file.file_fullpath), &tmp_vertex_count, &tmp_vertices);
+            ret_loader = ugeo_loader_load(choco_string_c_str(import_config_->source.file.file_fullpath), &tmp_vertex_count, &tmp_vertices);
             if(LOADER_SUCCESS != ret_loader) {
                 ret = renderer_frontend_result_convert_loader(ret_loader);
-                ERROR_MESSAGE("point_normal_geometry_import_or_acquire(%s) - stl_ascii_loader_load failed.", renderer_frontend_result_to_str(ret));
+                ERROR_MESSAGE("point_normal_geometry_import_or_acquire(%s) - ugeo_loader_load failed.", renderer_frontend_result_to_str(ret));
                 goto cleanup;
             }
 
@@ -345,7 +587,7 @@ static renderer_frontend_result_t point_normal_geometry_import_or_acquire(point_
                 goto cleanup;
             }
 
-            stl_ascii_loader_vertices_destroy(&tmp_vertices);
+            ugeo_loader_vertices_destroy(&tmp_vertices);
         } else {
             ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
             ERROR_MESSAGE("point_normal_geometry_import_or_acquire(%s) - Provided import source type is not valid.", renderer_frontend_result_to_str(ret));
@@ -362,7 +604,7 @@ cleanup:
         return ret;
     }
     if(NULL != tmp_vertices) {
-        stl_ascii_loader_vertices_destroy(&tmp_vertices);
+        ugeo_loader_vertices_destroy(&tmp_vertices);
     }
     return ret;
 }
