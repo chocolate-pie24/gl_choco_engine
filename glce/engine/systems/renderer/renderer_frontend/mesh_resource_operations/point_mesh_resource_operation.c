@@ -130,6 +130,7 @@ cleanup:
     return ret;
 }
 
+// NOTE: 初回import時に指定した色のAABB Meshを取得する(再import時に別の色を指定した場合は無視される)
 renderer_frontend_result_t renderer_frontend_static_point_mesh_aabb_mesh_create(renderer_frontend_t* renderer_frontend_, const static_point_mesh_t* src_mesh_, vec4u8_t color_, line_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
@@ -142,6 +143,7 @@ renderer_frontend_result_t renderer_frontend_static_point_mesh_aabb_mesh_create(
     const char* geometry_resource_name = NULL;
     line_vertex_t aabb_vertices[AABB_LINE_VERTEX_COUNT] = { 0 };
     line_mesh_t debug_aabb_mesh = { 0 };
+    bool exists = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(src_mesh_, ret, RENDERER_FRONTEND_INVALID_ARGUMENT);
@@ -167,24 +169,39 @@ renderer_frontend_result_t renderer_frontend_static_point_mesh_aabb_mesh_create(
         goto cleanup;
     }
 
-    // Local AABB.
-    ret_resource_pipeline = static_point_geometry_resource_manager_local_aabb_get(renderer_frontend_->static_point_geometry_resource_manager, src_mesh_->geometry_id, &local_aabb);
+    // Acquire or import debug AABB geometry.
+    ret_resource_pipeline = line_geometry_resource_manager_resource_exists(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), &exists);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - static_point_geometry_resource_manager_local_aabb_get failed.", renderer_frontend_result_to_str(ret));
+        ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_exists failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
     }
-    ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(&local_aabb, color_, aabb_vertices);
-    if(GEOMETRY_SUCCESS != ret_geometry) {
-        ret = renderer_frontend_result_convert_geometry(ret_geometry);
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
-    }
-    ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &debug_aabb_mesh.geometry_id);
-    if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-        ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
-        ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
-        goto cleanup;
+    if(exists) {
+        ret_resource_pipeline = line_geometry_resource_manager_resource_acquire(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), &debug_aabb_mesh.geometry_id);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_acquire failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+    } else {
+        ret_resource_pipeline = static_point_geometry_resource_manager_local_aabb_get(renderer_frontend_->static_point_geometry_resource_manager, src_mesh_->geometry_id, &local_aabb);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - static_point_geometry_resource_manager_local_aabb_get failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_geometry = geometry_conversion_aabb_3d_to_line_vertices(&local_aabb, color_, aabb_vertices);
+        if(GEOMETRY_SUCCESS != ret_geometry) {
+            ret = renderer_frontend_result_convert_geometry(ret_geometry);
+            ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
+        ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &debug_aabb_mesh.geometry_id);
+        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
+            ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
+            ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
+            goto cleanup;
+        }
     }
 
     choco_string_destroy(&aabb_resource_name);

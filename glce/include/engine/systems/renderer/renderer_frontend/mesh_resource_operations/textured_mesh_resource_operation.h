@@ -12,6 +12,8 @@ extern "C" {
 
 #include "engine/core/geometry_primitive/vertex.h"
 
+#include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
+
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
 typedef struct renderer_frontend renderer_frontend_t;
@@ -29,6 +31,9 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_release(renderer_fron
 renderer_frontend_result_t renderer_frontend_textured_mesh_local_aabb_get(const renderer_frontend_t* renderer_frontend_, const textured_mesh_t* mesh_, aabb_3d_t* out_aabb_);
 
 renderer_frontend_result_t renderer_frontend_textured_mesh_aabb_mesh_create(renderer_frontend_t* renderer_frontend_, const textured_mesh_t* src_mesh_, vec4u8_t color_, line_mesh_t* out_mesh_);
+
+renderer_frontend_result_t renderer_frontend_textured_mesh_axis_mesh_create(renderer_frontend_t* renderer_frontend_, const textured_mesh_t* src_mesh_, untextured_mesh_t out_mesh_[3]);
+
 
 #ifdef __cplusplus
 }

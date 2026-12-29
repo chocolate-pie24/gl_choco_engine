@@ -31,8 +31,8 @@ static const char* const s_int64_scan_format = "%" SCNd64 " %c";
 // Private Function Declarations
 // ============================================================
 // Collection helpers
-static loader_result_t line_parse(const choco_string_t* line_, tmesh_config_t* config_);
-static loader_result_t key_value_collect(const choco_string_t* line_, tmesh_config_t* config_);
+static loader_result_t line_parse(const choco_string_t* line_, bool* create_aabb_found_, bool* create_axis_found_, tmesh_config_t* config_);
+static loader_result_t key_value_collect(const choco_string_t* line_, bool* create_aabb_found_, bool* create_axis_found_, tmesh_config_t* config_);
 static loader_result_t value_store(char* dst_, size_t dst_buffer_size_, const char* value_);
 
 // ============================================================
@@ -51,6 +51,9 @@ loader_result_t tmesh_config_loader_load(const char* config_fullpath_, tmesh_con
 
     bool complete = false;
     size_t line_count = 0;
+
+    bool create_aabb_found = false;
+    bool create_axis_found = false;
 
     // Preconditions.
     IF_ARG_NULL_GOTO_CLEANUP(config_fullpath_, ret, LOADER_INVALID_ARGUMENT);
@@ -99,7 +102,7 @@ loader_result_t tmesh_config_loader_load(const char* config_fullpath_, tmesh_con
             goto cleanup;
         }
 
-        ret = line_parse(line_string, &tmp_config);
+        ret = line_parse(line_string, &create_aabb_found, &create_axis_found, &tmp_config);
         if(LOADER_SUCCESS != ret) {
             ERROR_MESSAGE("tmesh_config_loader_load(%s) - line_parse failed.", loader_result_to_str(ret));
             goto cleanup;
@@ -179,7 +182,7 @@ bool tmesh_config_is_valid(const tmesh_config_t* config_) {
 // Collection helpers
 // ============================================================
 
-static loader_result_t line_parse(const choco_string_t* line_, tmesh_config_t* config_) {
+static loader_result_t line_parse(const choco_string_t* line_, bool* create_aabb_found_, bool* create_axis_found_, tmesh_config_t* config_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     glce_config_utility_line_type_t line_type = GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID;
@@ -196,7 +199,7 @@ static loader_result_t line_parse(const choco_string_t* line_, tmesh_config_t* c
         ret = LOADER_SUCCESS;
         break;
     case GLCE_CONFIG_UTILITY_LINE_TYPE_KEY_VALUE:
-        ret = key_value_collect(line_, config_);
+        ret = key_value_collect(line_, create_aabb_found_, create_axis_found_, config_);
         break;
     case GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID:
         ret = LOADER_UNSUPPORTED_FILE;
@@ -210,7 +213,7 @@ cleanup:
     return ret;
 }
 
-static loader_result_t key_value_collect(const choco_string_t* line_, tmesh_config_t* config_) {
+static loader_result_t key_value_collect(const choco_string_t* line_, bool* create_aabb_found_, bool* create_axis_found_, tmesh_config_t* config_) {
     loader_result_t ret = LOADER_INVALID_ARGUMENT;
 
     glce_config_utility_result_t ret_glce_config_utility = GLCE_CONFIG_UTILITY_INVALID_ARGUMENT;
@@ -221,6 +224,8 @@ static loader_result_t key_value_collect(const choco_string_t* line_, tmesh_conf
     int64_t tmp_version = 0;
 
     IF_ARG_NULL_GOTO_CLEANUP(line_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(create_aabb_found_, ret, LOADER_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(create_axis_found_, ret, LOADER_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(config_, ret, LOADER_INVALID_ARGUMENT);
 
     ret_glce_config_utility = glce_config_utility_key_value_parse(choco_string_c_str(line_), choco_string_length(line_), &key_value);
@@ -313,6 +318,38 @@ static loader_result_t key_value_collect(const choco_string_t* line_, tmesh_conf
             goto cleanup;
         }
         config_->config_file_version = (uint16_t)tmp_version;
+    } else if(choco_string_is_equal("create_aabb", key_value.key)) {
+        if(*create_aabb_found_) {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("key_value_collect(%s) - Duplicate key. key = %s.", loader_result_to_str(ret), key_value.key);
+            goto cleanup;
+        }
+        if(choco_string_is_equal("true", key_value.value)) {
+            config_->create_aabb = true;
+        } else if(choco_string_is_equal("false", key_value.value)) {
+            config_->create_aabb = false;
+        } else {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("key_value_collect(%s) - parse failed.", loader_result_to_str(ret));
+            goto cleanup;
+        }
+        *create_aabb_found_ = true;
+    } else if(choco_string_is_equal("create_axis", key_value.key)) {
+        if(*create_axis_found_) {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("key_value_collect(%s) - Duplicate key. key = %s.", loader_result_to_str(ret), key_value.key);
+            goto cleanup;
+        }
+        if(choco_string_is_equal("true", key_value.value)) {
+            config_->create_axis = true;
+        } else if(choco_string_is_equal("false", key_value.value)) {
+            config_->create_axis = false;
+        } else {
+            ret = LOADER_UNSUPPORTED_FILE;
+            ERROR_MESSAGE("key_value_collect(%s) - parse failed.", loader_result_to_str(ret));
+            goto cleanup;
+        }
+        *create_axis_found_ = true;
     } else {
         ret = LOADER_UNSUPPORTED_FILE;
         ERROR_MESSAGE("key_value_collect(%s) - Undefined key. key = %s", loader_result_to_str(ret), key_value.key);

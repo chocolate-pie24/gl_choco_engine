@@ -1,4 +1,8 @@
 version = 1
+
+create_debug_aabb = true
+create_debug_axis = true
+
 geometry_subdirectory = stl_viewer_scene/geometries
 geometry_resource_name = utah_teapot
 material_subdirectory = stl_viewer_scene/materials

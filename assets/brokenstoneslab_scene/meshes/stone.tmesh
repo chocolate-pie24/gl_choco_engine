@@ -1,8 +1,14 @@
 version = 1
+
+create_debug_aabb = true
+create_debug_axis = true
+
 geometry_subdirectory = brokenstoneslab_scene/geometries
 geometry_resource_name = stone
+
 material_subdirectory = brokenstoneslab_scene/materials
 material_resource_name = stone
+
 diffuse_subdirectory = brokenstoneslab_scene/textures
 diffuse_resource_name = stone_diffuse
 specular_subdirectory = brokenstoneslab_scene/textures
