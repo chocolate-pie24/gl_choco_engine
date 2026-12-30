@@ -32,9 +32,11 @@
 #include "engine/systems/renderer/render_packet/render_packet.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/textured_mesh_resource_operation.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/line_mesh_resource_operation.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_resource_operations/untextured_mesh_resource_operation.h"
 
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/textured_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/line_mesh_renderer.h"
+#include "engine/systems/renderer/renderer_frontend/mesh_renderers/untextured_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/renderer_frontend.h"
 
 #include "application/scenes/core/scene_types.h"
@@ -46,6 +48,7 @@ typedef struct {
     // Textured Mesh.
     textured_mesh_t mesh;
     line_mesh_t debug_aabb_mesh;
+    untextured_mesh_t debug_axis_meshes[3];
     mat4x4f_t model_matrix;
     float mesh_rotation_angle;
 
@@ -106,6 +109,7 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
     render_packet_t* tmp_render_packet = NULL;
 
     bool textured_mesh_imported = false;
+    bool aabb_mesh_imported = false;
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(scene_config_, ret, SCENE_INVALID_ARGUMENT);
@@ -172,6 +176,13 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
         ERROR_MESSAGE("brokenstoneslab_create(%s) - renderer_frontend_textured_mesh_aabb_mesh_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
+    aabb_mesh_imported = true;
+    ret_renderer_frontend = renderer_frontend_textured_mesh_axis_mesh_create(renderer_frontend_, &tmp_brokenstoneslab->mesh, tmp_brokenstoneslab->debug_axis_meshes);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("brokenstoneslab_create(%s) - renderer_frontend_textured_mesh_axis_mesh_create failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
 
     tmp_brokenstoneslab->flight_camera = tmp_flight_camera;
     tmp_brokenstoneslab->camera_speed = 10.0f;
@@ -204,6 +215,14 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
 cleanup:
     if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
         return ret;
+    }
+    if(aabb_mesh_imported) {
+        ret_renderer_frontend = renderer_frontend_line_mesh_release(renderer_frontend_, &tmp_brokenstoneslab->debug_aabb_mesh);
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("brokenstoneslab_create(%s) - Debug AABB mesh rollback failed.", scene_result_to_str(ret));
+            return ret;
+        }
     }
     if(textured_mesh_imported) {
         ret_renderer_frontend = renderer_frontend_textured_mesh_release(renderer_frontend_, &tmp_brokenstoneslab->mesh);
@@ -253,6 +272,16 @@ static void brokenstoneslab_destroy(renderer_frontend_t* renderer_frontend_, voi
         ret = SCENE_DATA_CORRUPTED;
         ERROR_MESSAGE("brokenstoneslab_destroy(%s) - renderer_frontend_line_mesh_release failed.", scene_result_to_str(ret));
         return;
+    }
+    for(size_t i = 0; i != 3; ++i) {
+        ret_renderer_frontend = renderer_frontend_untextured_mesh_release(renderer_frontend_, &brokenstoneslab->debug_axis_meshes[i]);
+        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+            ERROR_MESSAGE("brokenstoneslab_destroy(%s) - renderer_frontend_untextured_mesh_release failed.", scene_result_to_str(ret));
+            if(SCENE_DATA_CORRUPTED == ret) {
+                return;
+            }
+        }
     }
 
     render_packet_destroy(&brokenstoneslab->render_packet);
@@ -376,6 +405,13 @@ static scene_result_t brokenstoneslab_draw(void* scene_concrete_, renderer_front
         goto cleanup;
     }
 
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_render_update(renderer_frontend_, &brokenstoneslab->view_matrix, &brokenstoneslab->projection_matrix, &brokenstoneslab->directional_light, &brokenstoneslab->ambient_light);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("brokenstoneslab_draw(%s) - renderer_frontend_untextured_mesh_render_update failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
     ret_renderer_frontend = renderer_frontend_draw_packet(brokenstoneslab->render_packet, renderer_frontend_);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
@@ -464,7 +500,7 @@ static scene_result_t render_packet_build(const brokenstoneslab_t* brokenstonesl
     IF_ARG_NULL_GOTO_CLEANUP(packet_, ret, SCENE_INVALID_ARGUMENT);
 
     render_packet_deinitialize(packet_);
-    ret_render_packet = render_packet_initialize(1, 0, 0, 0, 1, packet_);
+    ret_render_packet = render_packet_initialize(1, 0, 0, 3, 1, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_initialize failed.", scene_result_to_str(ret));
@@ -483,6 +519,15 @@ static scene_result_t render_packet_build(const brokenstoneslab_t* brokenstonesl
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_line_mesh_push failed.", scene_result_to_str(ret));
         goto cleanup;
+    }
+
+    for(size_t i = 0; i != 3; ++i) {
+        ret_render_packet = render_packet_untextured_mesh_push(&brokenstoneslab_->debug_axis_meshes[i], &brokenstoneslab_->model_matrix, packet_);
+        if(RENDER_PACKET_SUCCESS != ret_render_packet) {
+            ret = scene_result_convert_render_packet(ret_render_packet);
+            ERROR_MESSAGE("render_packet_build(%s) - render_packet_untextured_mesh_push failed.", scene_result_to_str(ret));
+            goto cleanup;
+        }
     }
 
     ret = SCENE_SUCCESS;

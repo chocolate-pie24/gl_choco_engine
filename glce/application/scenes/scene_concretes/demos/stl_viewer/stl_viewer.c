@@ -12,15 +12,11 @@
 #include "engine/base/choco_math.h"
 #include "engine/base/linmath.h"
 
-#include "engine/core/geometry_primitive/cone.h"
-#include "engine/core/geometry_primitive/cylinder.h"
 #include "engine/core/geometry_primitive/aabb_3d.h"
 #include "engine/core/geometry_primitive/vertex.h"
 
 #include "engine/core/event/keyboard_event.h"
 #include "engine/core/event/mouse_event.h"
-
-#include "engine/containers/choco_string.h"
 
 #include "engine/camera/orbit_camera.h"
 
@@ -33,14 +29,9 @@
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
-#include "engine/systems/renderer/resources/geometries/generators/untextured_arrow_geometry.h"
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
-#include "engine/systems/renderer/resources/pipelines/import_configs/point_normal_geometry_import_config.h"
-#include "engine/systems/renderer/resources/pipelines/import_configs/phong_material_import_config.h"
-
-#include "engine/systems/renderer/resources/materials/material_types.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
 #include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
@@ -96,8 +87,6 @@ static scene_result_t stl_viewer_draw(void* scene_concrete_, renderer_frontend_t
 static bool stl_viewer_is_valid(const void* scene_concrete_);
 
 // Resource Initializer.
-static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* src_resource_name_, const aabb_3d_t* aabb_, untextured_mesh_t out_mesh_[3]);
-static scene_result_t debug_axis_resource_name_create(const char* source_resource_name_, const char* resource_category_, const char* axis_name_, choco_string_t** out_string_);
 static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_frontend_, const aabb_3d_t* aabb_, line_mesh_t* out_mesh_);
 
 // Camera.
@@ -205,9 +194,10 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     floor_grid_mesh_imported = true;
 
     // Debug Geometry.
-    ret = debug_axis_mesh_initialize(renderer_frontend_, "utah_teapot", &model_aabb, tmp_debug_axis_mesh);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("stl_viewer_create(%s) - debug_axis_mesh_initialize failed.", scene_result_to_str(ret));
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_axis_mesh_create(renderer_frontend_, &tmp_stl_viewer->model_mesh, tmp_debug_axis_mesh);
+    if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
+        ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
+        ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_untextured_mesh_axis_mesh_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
     debug_axis_mesh_imported = true;
@@ -560,240 +550,6 @@ static bool stl_viewer_is_valid(const void* scene_concrete_) {
     }
 
     return true;
-}
-
-static scene_result_t debug_axis_mesh_initialize(renderer_frontend_t* renderer_frontend_, const char* src_resource_name_, const aabb_3d_t* aabb_, untextured_mesh_t out_mesh_[3]) {
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
-    geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
-    resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
-
-    choco_string_t* tmp_geometry_resource_name = NULL;
-    choco_string_t* tmp_material_resource_name = NULL;
-    point_normal_vertex_t* tmp_vertices = NULL;
-
-    untextured_mesh_t tmp_mesh[3];
-    const char* axis_names[3] = { "x", "y", "z" };
-    const vec3f_t axis_rotations_degrees[3] = { vec3f_initialize(0.0f, 90.0f, 0.0f), vec3f_initialize(-90.0f, 0.0f, 0.0f), vec3f_zero() };
-    const phong_material_t axis_materials[3] = {
-        {
-            .diffuse = vec3f_initialize(1.0f, 0.0f, 0.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
-        },
-        {
-            .diffuse = vec3f_initialize(0.0f, 1.0f, 0.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
-        },
-        {
-            .diffuse = vec3f_initialize(0.0f, 0.0f, 1.0f), .ambient = vec3f_zero(), .shininess = 0.0f, .specular = vec3f_zero()
-        }
-    };
-    size_t tmp_vertex_count = 0;
-    size_t imported_mesh_count = 0;
-
-    float max_aabb_extent = 0.0f;
-    float axis_length = 0.0f;
-    vec3f_t aabb_length = { 0 };
-
-    cylinder_t cylinder = { 0 };
-    cone_t cone = { 0 };
-    mat4x4f_t axis_rotation_matrix = { 0 };
-
-    point_normal_geometry_import_config_t* tmp_geometry_config = NULL;
-    phong_material_import_config_t* tmp_material_config = NULL;
-
-    IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(src_resource_name_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(aabb_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_mesh_, ret, SCENE_INVALID_ARGUMENT);
-    if('\0' == src_resource_name_[0]) {
-        ret = SCENE_INVALID_ARGUMENT;
-        ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - Provided src_resource_name_ is not valid.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    aabb_length = vec3f_sub(aabb_->max, aabb_->min);
-    for(size_t i = 0; i != 3; ++i) {
-        max_aabb_extent = (max_aabb_extent < aabb_length.elem[i]) ? aabb_length.elem[i] : max_aabb_extent;
-    }
-    if(!(max_aabb_extent > 0.0f)) {
-        ret = SCENE_RUNTIME_ERROR;
-        ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - Provided aabb_ is not valid.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    axis_length = max_aabb_extent * 0.7f;   // Debug Axisの長さをモデルAABBの最大辺長の70%とし、モデルの大きさに応じて表示サイズを調整する。
-
-    cylinder.height = axis_length * 0.8f;
-    cone.height = axis_length * 0.2f;
-
-    cylinder.radius = axis_length * 0.01f;
-    cone.radius = cylinder.radius * 2.0f;
-
-    // Generate Geometry, Mesh Import.
-    for(size_t i = 0; i != 3; ++i) {    // X, Y, Z各軸ループ
-        ret = debug_axis_resource_name_create(src_resource_name_, "geometry", axis_names[i], &tmp_geometry_resource_name);
-        if(SCENE_SUCCESS != ret) {
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - debug_axis_resource_name_create failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret = debug_axis_resource_name_create(src_resource_name_, "material", axis_names[i], &tmp_material_resource_name);
-        if(SCENE_SUCCESS != ret) {
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - debug_axis_resource_name_create failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        tmp_vertex_count = 0;
-        ret_geometry = untextured_arrow_geometry_vertices_create(16, &cone, &cylinder, &tmp_vertices, &tmp_vertex_count);
-        if(GEOMETRY_SUCCESS != ret_geometry) {
-            ret = scene_result_convert_geometry(ret_geometry);
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - untextured_arrow_geometry_vertices_create failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        mat4f_rot_xyz(float_deg_to_rad(axis_rotations_degrees[i].elem[0]), float_deg_to_rad(axis_rotations_degrees[i].elem[1]), float_deg_to_rad(axis_rotations_degrees[i].elem[2]), &axis_rotation_matrix);
-        if(!point_normal_vertices_transform(tmp_vertices, tmp_vertex_count, &axis_rotation_matrix)) {
-            ret = SCENE_RUNTIME_ERROR;
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - point_normal_vertices_transform failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_resource_pipeline = point_normal_geometry_import_config_create_for_vertex_import(
-            choco_string_c_str(tmp_geometry_resource_name),
-            tmp_vertices,
-            tmp_vertex_count,
-            false,
-            &tmp_geometry_config);
-        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-            ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - point_normal_geometry_import_config_create_for_vertex_import failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_resource_pipeline = phong_material_import_config_create_for_material_import(
-            choco_string_c_str(tmp_material_resource_name),
-            &axis_materials[i],
-            &tmp_material_config);
-        if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
-            ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - phong_material_import_config_create_for_material_import failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_renderer_frontend = renderer_frontend_untextured_mesh_import_or_acquire(renderer_frontend_, tmp_geometry_config, tmp_material_config, &tmp_mesh[imported_mesh_count]);
-        if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
-            ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
-            ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - renderer_frontend_untextured_mesh_import_or_acquire failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        imported_mesh_count++;
-
-        phong_material_import_config_destroy(&tmp_material_config);
-        point_normal_geometry_import_config_destroy(&tmp_geometry_config);
-
-        untextured_arrow_geometry_vertices_destroy(&tmp_vertices);
-        choco_string_destroy(&tmp_geometry_resource_name);
-        choco_string_destroy(&tmp_material_resource_name);
-    }
-
-    out_mesh_[0] = tmp_mesh[0];
-    out_mesh_[1] = tmp_mesh[1];
-    out_mesh_[2] = tmp_mesh[2];
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
-    if(SCENE_DATA_CORRUPTED == ret) {
-        return ret;
-    }
-    phong_material_import_config_destroy(&tmp_material_config);
-    point_normal_geometry_import_config_destroy(&tmp_geometry_config);
-    if(SCENE_SUCCESS != ret) {
-        for(size_t i = 0; i != imported_mesh_count; ++i) {
-            if(RENDERER_FRONTEND_SUCCESS != renderer_frontend_untextured_mesh_release(renderer_frontend_, &tmp_mesh[i])) {
-                ret = SCENE_DATA_CORRUPTED;
-                ERROR_MESSAGE("debug_axis_mesh_initialize(%s) - renderer_frontend_untextured_mesh_release failed.", scene_result_to_str(ret));
-                return ret;
-            }
-        }
-    }
-    if(NULL != tmp_geometry_resource_name) {
-        choco_string_destroy(&tmp_geometry_resource_name);
-    }
-    if(NULL != tmp_material_resource_name) {
-        choco_string_destroy(&tmp_material_resource_name);
-    }
-    if(NULL != tmp_vertices) {
-        untextured_arrow_geometry_vertices_destroy(&tmp_vertices);
-    }
-    return ret;
-}
-
-// NOTE:
-// - *out_string_ = source_resource_name_ + "_debug_axis_" + resource_category_ + "_" + axis_name_
-// - resource_category_ = material or geometry
-// - axis_name_ = x or y or z
-static scene_result_t debug_axis_resource_name_create(const char* source_resource_name_, const char* resource_category_, const char* axis_name_, choco_string_t** out_string_) {
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    choco_string_result_t ret_choco_string = CHOCO_STRING_INVALID_ARGUMENT;
-
-    choco_string_t* tmp_string = NULL;
-
-    IF_ARG_NULL_GOTO_CLEANUP(source_resource_name_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(resource_category_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(axis_name_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_string_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_string_, ret, SCENE_BAD_OPERATION);
-
-    ret_choco_string = choco_string_create_from_c_string(source_resource_name_, &tmp_string);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_axis_resource_name_create(%s) - choco_string_create_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_choco_string = choco_string_concat_from_c_string("_debug_axis_", tmp_string);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_axis_resource_name_create(%s) - choco_string_concat_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_choco_string = choco_string_concat_from_c_string(resource_category_, tmp_string);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_axis_resource_name_create(%s) - choco_string_concat_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_choco_string = choco_string_concat_from_c_string("_", tmp_string);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_axis_resource_name_create(%s) - choco_string_concat_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_choco_string = choco_string_concat_from_c_string(axis_name_, tmp_string);
-    if(CHOCO_STRING_SUCCESS != ret_choco_string) {
-        ret = scene_result_convert_choco_string(ret_choco_string);
-        ERROR_MESSAGE("debug_axis_resource_name_create(%s) - choco_string_concat_from_c_string failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    *out_string_ = tmp_string;
-    tmp_string = NULL;
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
-    if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
-        return ret;
-    }
-    if(NULL != tmp_string) {
-        choco_string_destroy(&tmp_string);
-    }
-    return ret;
 }
 
 static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_frontend_, const aabb_3d_t* aabb_, line_mesh_t* out_mesh_) {

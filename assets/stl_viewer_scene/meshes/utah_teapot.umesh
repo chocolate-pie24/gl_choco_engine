@@ -1,7 +1,7 @@
 version = 1
 
-create_debug_aabb = true
-create_debug_axis = true
+create_aabb = true
+create_axis = true
 
 geometry_subdirectory = stl_viewer_scene/geometries
 geometry_resource_name = utah_teapot
