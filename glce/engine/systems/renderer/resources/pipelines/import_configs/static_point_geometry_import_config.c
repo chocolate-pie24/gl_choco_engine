@@ -17,7 +17,7 @@
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_err_utils.h"
 
-resource_pipeline_result_t static_point_geometry_import_config_create_for_vertex_import(const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, static_point_geometry_import_config_t** out_config_) {
+resource_pipeline_result_t static_point_geometry_import_config_create_for_vertex_import(const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, static_point_geometry_import_config_t** out_config_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
@@ -50,7 +50,6 @@ resource_pipeline_result_t static_point_geometry_import_config_create_for_vertex
     }
 
     tmp_config->source_type = RESOURCE_IMPORT_SOURCE_VERTICES;
-    tmp_config->create_aabb = create_aabb_;
     tmp_config->source.vertices.vertex_count = vertex_count_;
     tmp_config->source.vertices.vertices = vertices_;
 

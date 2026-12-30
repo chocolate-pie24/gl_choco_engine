@@ -18,9 +18,6 @@ extern "C" {
 typedef struct umesh_config {
     uint16_t config_file_version;
 
-    bool create_aabb;   // Debug用AABB生成フラグ
-    bool create_axis;   // Debug用座標軸生成フラグ
-
     char geometry_subdirectory[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char geometry_resource_name[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
     char material_subdirectory[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];

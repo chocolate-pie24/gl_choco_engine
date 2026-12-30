@@ -67,7 +67,7 @@
  */
 struct point_normal_geometry {
     gpu_buffer_range_t vbo_range;
-    aabb_3d_t* local_aabb;
+    aabb_3d_t local_aabb;
 };
 
 // ============================================================
@@ -78,7 +78,7 @@ struct point_normal_geometry {
 // Public API
 // ============================================================
 
-geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_t* vbo_manager_, size_t vertex_count_, const point_normal_vertex_t* vertices_, bool create_aabb_, point_normal_geometry_t** out_geometry_) {
+geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_t* vbo_manager_, size_t vertex_count_, const point_normal_vertex_t* vertices_, point_normal_geometry_t** out_geometry_) {
     geometry_result_t ret = GEOMETRY_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
@@ -86,7 +86,6 @@ geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
     point_normal_geometry_t* tmp_geometry = NULL;
-    aabb_3d_t* tmp_aabb = NULL;
     size_t gpu_write_size = 0;
     range_allocation_t gpu_alloc_info = { 0 };
     gpu_buffer_range_t gpu_buffer_range = { 0 };
@@ -115,20 +114,12 @@ geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_
         ERROR_MESSAGE("point_normal_geometry_create_from_vertices(%s) - general_allocator_allocate failed.", geometry_result_to_str(ret));
         goto cleanup;
     }
-    if(create_aabb_) {
-        ret_general_allocator = general_allocator_allocate(sizeof(aabb_3d_t), GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY, (void**)&tmp_aabb);
-        if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
-            ret = geometry_result_convert_general_allocator(ret_general_allocator);
-            ERROR_MESSAGE("point_normal_geometry_create_from_vertices(%s) - general_allocator_allocate failed.", geometry_result_to_str(ret));
-            goto cleanup;
-        }
 
-        ret_aabb = aabb_3d_initialize_from_point_normal_vertices(vertices_, vertex_count_, tmp_aabb);
-        if(AABB_3D_SUCCESS != ret_aabb) {
-            ret = geometry_result_convert_aabb_3d(ret_aabb);
-            ERROR_MESSAGE("point_normal_geometry_create_from_vertices(%s) - aabb_3d_initialize_from_point_normal_vertices failed.", geometry_result_to_str(ret));
-            goto cleanup;
-        }
+    ret_aabb = aabb_3d_initialize_from_point_normal_vertices(vertices_, vertex_count_, &tmp_geometry->local_aabb);
+    if(AABB_3D_SUCCESS != ret_aabb) {
+        ret = geometry_result_convert_aabb_3d(ret_aabb);
+        ERROR_MESSAGE("point_normal_geometry_create_from_vertices(%s) - aabb_3d_initialize_from_point_normal_vertices failed.", geometry_result_to_str(ret));
+        goto cleanup;
     }
 
     // Vertex情報GPU書き込み
@@ -147,7 +138,6 @@ geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_
     gpu_buffer_range.draw_range.first = gpu_alloc_info.offset / sizeof(point_normal_vertex_t);
     gpu_buffer_range.draw_range.count = vertex_count_;
 
-    tmp_geometry->local_aabb = tmp_aabb;
     tmp_geometry->vbo_range = gpu_buffer_range;
 
     // Postconditions.
@@ -162,15 +152,11 @@ geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_
     // Output.
     *out_geometry_ = tmp_geometry;
     tmp_geometry = NULL;
-    tmp_aabb = NULL;
 
     ret = GEOMETRY_SUCCESS;
 
 cleanup:
     if(GEOMETRY_DATA_CORRUPTED != ret) {
-        if(NULL != tmp_aabb) {
-            general_allocator_free((void**)&tmp_aabb, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
-        }
         if(NULL != tmp_geometry) {
             general_allocator_free((void**)&tmp_geometry, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
         }
@@ -202,9 +188,6 @@ geometry_result_t point_normal_geometry_destroy(gpu_buffer_manager_t* vbo_manage
     }
 
     // gpu_buffer_manager_freeに失敗した場合は以下は解放しない
-    if(NULL != (*geometry_)->local_aabb) {
-        general_allocator_free((void**)&(*geometry_)->local_aabb, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
-    }
     general_allocator_free((void**)geometry_, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
 
     ret = GEOMETRY_SUCCESS;
@@ -218,13 +201,8 @@ geometry_result_t point_normal_geometry_local_aabb_get(const point_normal_geomet
 
     IF_ARG_NULL_GOTO_CLEANUP(geometry_, ret, GEOMETRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_aabb_, ret, GEOMETRY_INVALID_ARGUMENT);
-    if(NULL == geometry_->local_aabb) {
-        ret = GEOMETRY_BAD_OPERATION;
-        ERROR_MESSAGE("point_normal_geometry_local_aabb_get(%s) - Provided geometry_ has no aabb.", geometry_result_to_str(ret));
-        goto cleanup;
-    }
 
-    *out_aabb_ = *geometry_->local_aabb;
+    *out_aabb_ = geometry_->local_aabb;
 
     ret = GEOMETRY_SUCCESS;
 
@@ -253,14 +231,11 @@ bool point_normal_geometry_is_valid(const point_normal_geometry_t* geometry_) {
     if(!general_allocator_ptr_is_allocated(geometry_)) {
         return false;
     }
-    if(NULL != geometry_->local_aabb && !general_allocator_ptr_is_allocated(geometry_->local_aabb)) {
-        return false;
-    }
 
     if(!gpu_buffer_range_is_valid(&geometry_->vbo_range)) {
         return false;
     }
-    if(NULL != geometry_->local_aabb && !aabb_3d_is_valid(geometry_->local_aabb)) {
+    if(!aabb_3d_is_valid(&geometry_->local_aabb)) {
         return false;
     }
 

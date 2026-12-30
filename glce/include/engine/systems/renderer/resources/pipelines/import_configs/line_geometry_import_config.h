@@ -17,7 +17,7 @@ typedef struct line_geometry_import_config line_geometry_import_config_t;
 
 typedef struct line_vertex line_vertex_t;
 
-resource_pipeline_result_t line_geometry_import_config_create_for_vertex_import(const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, line_geometry_import_config_t** out_config_);
+resource_pipeline_result_t line_geometry_import_config_create_for_vertex_import(const char* resource_name_, const line_vertex_t* vertices_, size_t vertex_count_, line_geometry_import_config_t** out_config_);
 
 void line_geometry_import_config_destroy(line_geometry_import_config_t** config_);
 

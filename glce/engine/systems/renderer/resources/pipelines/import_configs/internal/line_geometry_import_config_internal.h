@@ -20,7 +20,6 @@ typedef struct line_geometry_import_config {
     resource_import_source_t source_type;
 
     choco_string_t* resource_name;
-    bool create_aabb;
 
     union {
         struct {

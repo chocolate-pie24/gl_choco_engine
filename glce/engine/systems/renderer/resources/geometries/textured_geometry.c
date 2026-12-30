@@ -30,7 +30,7 @@
 struct textured_geometry {
     gpu_buffer_range_t vbo_range;
     gpu_buffer_range_t ebo_range;
-    aabb_3d_t* local_aabb;
+    aabb_3d_t local_aabb;
 };
 
 // ============================================================
@@ -41,7 +41,7 @@ struct textured_geometry {
 // Public API
 // ============================================================
 
-geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, size_t vertex_count_, const textured_vertex_t* vertices_, size_t index_count_, const uint32_t* indices_, bool create_aabb_, textured_geometry_t** out_geometry_) {
+geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, size_t vertex_count_, const textured_vertex_t* vertices_, size_t index_count_, const uint32_t* indices_, textured_geometry_t** out_geometry_) {
     geometry_result_t ret = GEOMETRY_INVALID_ARGUMENT;
 
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
@@ -49,7 +49,6 @@ geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_
     buffer_manager_result_t ret_buffer_manager = BUFFER_MANAGER_INVALID_ARGUMENT;
 
     textured_geometry_t* tmp_geometry = NULL;
-    aabb_3d_t* tmp_aabb = NULL;
 
     size_t vertex_upload_size = 0;
     range_allocation_t vbo_alloc_info = { 0 };
@@ -108,20 +107,12 @@ geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_
         ERROR_MESSAGE("textured_geometry_create_from_indexed_data(%s) - general_allocator_allocate failed.", geometry_result_to_str(ret));
         goto cleanup;
     }
-    if(create_aabb_) {
-        ret_general_allocator = general_allocator_allocate(sizeof(aabb_3d_t), GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY, (void**)&tmp_aabb);
-        if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
-            ret = geometry_result_convert_general_allocator(ret_general_allocator);
-            ERROR_MESSAGE("textured_geometry_create_from_indexed_data(%s) - general_allocator_allocate failed.", geometry_result_to_str(ret));
-            goto cleanup;
-        }
 
-        ret_aabb = aabb_3d_initialize_from_textured_vertices(vertices_, vertex_count_, tmp_aabb);
-        if(AABB_3D_SUCCESS != ret_aabb) {
-            ret = geometry_result_convert_aabb_3d(ret_aabb);
-            ERROR_MESSAGE("textured_geometry_create_from_indexed_data(%s) - aabb_3d_initialize_from_textured_vertices failed.", geometry_result_to_str(ret));
-            goto cleanup;
-        }
+    ret_aabb = aabb_3d_initialize_from_textured_vertices(vertices_, vertex_count_, &tmp_geometry->local_aabb);
+    if(AABB_3D_SUCCESS != ret_aabb) {
+        ret = geometry_result_convert_aabb_3d(ret_aabb);
+        ERROR_MESSAGE("textured_geometry_create_from_indexed_data(%s) - aabb_3d_initialize_from_textured_vertices failed.", geometry_result_to_str(ret));
+        goto cleanup;
     }
 
     // Vertex情報GPU書き込み
@@ -158,7 +149,6 @@ geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_
     ebo_range.draw_range.first = ebo_alloc_info.offset / sizeof(uint32_t);
     ebo_range.draw_range.count = index_count_;
 
-    tmp_geometry->local_aabb = tmp_aabb;
     tmp_geometry->vbo_range = vbo_range;
     tmp_geometry->ebo_range = ebo_range;
 
@@ -174,7 +164,6 @@ geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_
     // Output.
     *out_geometry_ = tmp_geometry;
     tmp_geometry = NULL;
-    tmp_aabb = NULL;
 
     ret = GEOMETRY_SUCCESS;
 
@@ -197,9 +186,6 @@ cleanup:
             ERROR_MESSAGE("textured_geometry_create_from_indexed_data(%s) - VBO rollback failed.", geometry_result_to_str(ret));
             return ret;
         }
-    }
-    if(NULL != tmp_aabb) {
-        general_allocator_free((void**)&tmp_aabb, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
     }
     if(NULL != tmp_geometry) {
         general_allocator_free((void**)&tmp_geometry, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
@@ -239,9 +225,6 @@ geometry_result_t textured_geometry_destroy(gpu_buffer_manager_t* vbo_manager_, 
     }
 
     // gpu_buffer_manager_freeに失敗した場合は以下は解放しない
-    if(NULL != (*geometry_)->local_aabb) {
-        general_allocator_free((void**)&(*geometry_)->local_aabb, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
-    }
     general_allocator_free((void**)geometry_, GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY);
 
     ret = GEOMETRY_SUCCESS;
@@ -255,13 +238,8 @@ geometry_result_t textured_geometry_local_aabb_get(const textured_geometry_t* ge
 
     IF_ARG_NULL_GOTO_CLEANUP(geometry_, ret, GEOMETRY_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_aabb_, ret, GEOMETRY_INVALID_ARGUMENT);
-    if(NULL == geometry_->local_aabb) {
-        ret = GEOMETRY_BAD_OPERATION;
-        ERROR_MESSAGE("textured_geometry_local_aabb_get(%s) - Provided geometry_ has no aabb.", geometry_result_to_str(ret));
-        goto cleanup;
-    }
 
-    *out_aabb_ = *geometry_->local_aabb;
+    *out_aabb_ = geometry_->local_aabb;
 
     ret = GEOMETRY_SUCCESS;
 
@@ -292,9 +270,6 @@ bool textured_geometry_is_valid(const textured_geometry_t* geometry_) {
     if(!general_allocator_ptr_is_allocated(geometry_)) {
         return false;
     }
-    if(NULL != geometry_->local_aabb && !general_allocator_ptr_is_allocated(geometry_->local_aabb)) {
-        return false;
-    }
 
     if(!gpu_buffer_range_is_valid(&geometry_->vbo_range)) {
         return false;
@@ -302,7 +277,7 @@ bool textured_geometry_is_valid(const textured_geometry_t* geometry_) {
     if(!gpu_buffer_range_is_valid(&geometry_->ebo_range)) {
         return false;
     }
-    if(NULL != geometry_->local_aabb && !aabb_3d_is_valid(geometry_->local_aabb)) {
+    if(!aabb_3d_is_valid(&geometry_->local_aabb)) {
         return false;
     }
 

@@ -756,7 +756,6 @@ static model_framework_result_t untextured_meshes_create(renderer_frontend_t* re
             mesh_config->geometry_subdirectory,
             mesh_config->geometry_resource_name,
             mesh_config->geometry_extension,
-            true,
             &tmp_geometry_config);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
@@ -938,7 +937,7 @@ static model_framework_result_t debug_aabb_meshes_create(renderer_frontend_t* re
         }
 
         // Import Config生成
-        ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import(choco_string_c_str(tmp_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &tmp_geometry_config);
+        ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import(choco_string_c_str(tmp_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, &tmp_geometry_config);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);
             ERROR_MESSAGE("debug_aabb_meshes_create(%s) - line_geometry_import_config_create_for_vertex_import failed.", model_framework_result_to_str(ret));
@@ -1191,7 +1190,6 @@ static model_framework_result_t debug_axis_meshes_create(
                     choco_string_c_str(tmp_geometry_resource_name),
                     tmp_vertices,
                     tmp_vertex_count,
-                    false,
                     &tmp_geometry_config);
                 if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
                     ret = model_framework_result_convert_resource_pipeline(ret_resource_pipeline);

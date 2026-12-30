@@ -156,7 +156,7 @@ static scene_result_t stl_viewer_create(renderer_frontend_t* renderer_frontend_,
     }
 
     // Model Resource.
-    ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, asset_root_path_, "stl_viewer_scene/meshes", "utah_teapot", true, &tmp_stl_viewer->model_mesh);
+    ret_renderer_frontend = renderer_frontend_untextured_mesh_import(renderer_frontend_, asset_root_path_, "stl_viewer_scene/meshes", "utah_teapot", &tmp_stl_viewer->model_mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
         ERROR_MESSAGE("stl_viewer_create(%s) - renderer_frontend_untextured_mesh_import failed.", scene_result_to_str(ret));
@@ -607,7 +607,6 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
         "stl_viewer_floor_grid_line",
         tmp_vertices,
         tmp_vertex_count,
-        false,
         &tmp_geometry_config);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);

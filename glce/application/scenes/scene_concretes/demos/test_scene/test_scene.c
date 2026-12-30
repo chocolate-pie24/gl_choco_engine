@@ -983,7 +983,7 @@ static scene_result_t static_point_mesh_initialize(renderer_frontend_t* renderer
         goto cleanup;
     }
 
-    ret_resource_pipeline = static_point_geometry_import_config_create_for_vertex_import("test_points", tmp_vertices, tmp_vertex_count, false, &tmp_geometry_config);
+    ret_resource_pipeline = static_point_geometry_import_config_create_for_vertex_import("test_points", tmp_vertices, tmp_vertex_count, &tmp_geometry_config);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
         ERROR_MESSAGE("static_point_mesh_initialize(%s) - Import config creation failed.", scene_result_to_str(ret));

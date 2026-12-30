@@ -72,7 +72,7 @@ typedef struct point_normal_vertex point_normal_vertex_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct draw_range draw_range_t;
 
-geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_t* vbo_manager_, size_t vertex_count_, const point_normal_vertex_t* vertices_, bool create_aabb_, point_normal_geometry_t** out_geometry_);
+geometry_result_t point_normal_geometry_create_from_vertices(gpu_buffer_manager_t* vbo_manager_, size_t vertex_count_, const point_normal_vertex_t* vertices_, point_normal_geometry_t** out_geometry_);
 
 geometry_result_t point_normal_geometry_destroy(gpu_buffer_manager_t* vbo_manager_, point_normal_geometry_t** geometry_);
 

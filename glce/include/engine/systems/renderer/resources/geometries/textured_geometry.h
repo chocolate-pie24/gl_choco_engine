@@ -21,7 +21,7 @@ typedef struct gpu_buffer_manager gpu_buffer_manager_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct draw_range draw_range_t;
 
-geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, size_t vertex_count_, const textured_vertex_t* vertices_, size_t index_count_, const uint32_t* indices_, bool create_aabb_, textured_geometry_t** out_geometry_);
+geometry_result_t textured_geometry_create_from_indexed_data(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, size_t vertex_count_, const textured_vertex_t* vertices_, size_t index_count_, const uint32_t* indices_, textured_geometry_t** out_geometry_);
 
 geometry_result_t textured_geometry_destroy(gpu_buffer_manager_t* vbo_manager_, gpu_buffer_manager_t* ebo_manager_, textured_geometry_t** geometry_);
 

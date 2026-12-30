@@ -771,7 +771,7 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
         goto cleanup;
     }
 
-    ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import("sample_robot_floor_grid_line", tmp_vertices, tmp_vertex_count, false, &tmp_geometry_config);
+    ret_resource_pipeline = line_geometry_import_config_create_for_vertex_import("sample_robot_floor_grid_line", tmp_vertices, tmp_vertex_count, &tmp_geometry_config);
     if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
         ret = scene_result_convert_resource_pipeline(ret_resource_pipeline);
         ERROR_MESSAGE("floor_grid_mesh_initialize(%s) - line_geometry_import_config_create_for_vertex_import failed.", scene_result_to_str(ret));

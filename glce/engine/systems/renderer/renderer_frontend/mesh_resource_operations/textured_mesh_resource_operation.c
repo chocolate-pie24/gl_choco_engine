@@ -51,15 +51,15 @@
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_err_utils.h"
 
-static renderer_frontend_result_t tgeo_import(textured_geometry_resource_manager_t* resource_manager_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, uint16_t* out_geometry_id_);
-static renderer_frontend_result_t ugeo_import_from_data(point_normal_geometry_resource_manager_t* resource_manager_, const char* resource_name_, size_t vertex_count_, point_normal_vertex_t* vertices_, bool create_aabb_, uint16_t* out_geometry_id_);
+static renderer_frontend_result_t tgeo_import(textured_geometry_resource_manager_t* resource_manager_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, uint16_t* out_geometry_id_);
+static renderer_frontend_result_t ugeo_import_from_data(point_normal_geometry_resource_manager_t* resource_manager_, const char* resource_name_, size_t vertex_count_, point_normal_vertex_t* vertices_, uint16_t* out_geometry_id_);
 static renderer_frontend_result_t material_import(phong_material_registry_t* resource_registry_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, uint16_t* out_material_id_);
 static renderer_frontend_result_t material_import_from_data(phong_material_registry_t* resource_registry_, const char* resource_name_, const phong_material_t* material_, uint16_t* out_material_id_);
 static renderer_frontend_result_t texture_import(renderer_backend_context_t* backend_context_, texture_registry_t* resource_registry_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, const char* builtin_texture_name_, uint16_t* out_texture_id_);
 
 static renderer_frontend_result_t debug_axis_geometry_resource_name_create(const char* source_resource_name_, const char* axis_name_, choco_string_t** out_string_);
 
-renderer_frontend_result_t renderer_frontend_textured_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, textured_mesh_t* out_mesh_) {
+renderer_frontend_result_t renderer_frontend_textured_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, textured_mesh_t* out_mesh_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     fs_path_result_t ret_fs_path = FS_PATH_INVALID_ARGUMENT;
@@ -117,7 +117,7 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_import(renderer_front
     }
 
     // Resource import.
-    ret = tgeo_import(renderer_frontend_->textured_geometry_resource_manager, asset_root_path_, mesh_config.geometry_subdirectory, mesh_config.geometry_resource_name, create_aabb_, &tmp_geometry_id);
+    ret = tgeo_import(renderer_frontend_->textured_geometry_resource_manager, asset_root_path_, mesh_config.geometry_subdirectory, mesh_config.geometry_resource_name, &tmp_geometry_id);
     if(RENDERER_FRONTEND_SUCCESS != ret) {
         ERROR_MESSAGE("renderer_frontend_textured_mesh_import(%s) - tgeo_import failed.", renderer_frontend_result_to_str(ret));
         goto cleanup;
@@ -489,7 +489,7 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_aabb_mesh_create(rend
             ERROR_MESSAGE("renderer_frontend_textured_mesh_aabb_mesh_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", renderer_frontend_result_to_str(ret));
             goto cleanup;
         }
-        ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &debug_aabb_mesh.geometry_id);
+        ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, &debug_aabb_mesh.geometry_id);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
             ERROR_MESSAGE("renderer_frontend_textured_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
@@ -617,7 +617,7 @@ renderer_frontend_result_t renderer_frontend_textured_mesh_axis_mesh_create(rend
             goto cleanup;
         }
 
-        ret = ugeo_import_from_data(renderer_frontend_->point_normal_geometry_resource_manager, choco_string_c_str(tmp_geometry_resource_name), tmp_vertex_count, tmp_vertices, false, &tmp_geometry_id);
+        ret = ugeo_import_from_data(renderer_frontend_->point_normal_geometry_resource_manager, choco_string_c_str(tmp_geometry_resource_name), tmp_vertex_count, tmp_vertices, &tmp_geometry_id);
         if(RENDERER_FRONTEND_SUCCESS != ret) {
             ERROR_MESSAGE("renderer_frontend_textured_mesh_axis_mesh_create(%s) - ugeo_import_from_data failed.", renderer_frontend_result_to_str(ret));
             goto cleanup;
@@ -677,7 +677,7 @@ cleanup:
     return ret;
 }
 
-static renderer_frontend_result_t tgeo_import(textured_geometry_resource_manager_t* resource_manager_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, uint16_t* out_geometry_id_) {
+static renderer_frontend_result_t tgeo_import(textured_geometry_resource_manager_t* resource_manager_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, uint16_t* out_geometry_id_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -725,7 +725,7 @@ static renderer_frontend_result_t tgeo_import(textured_geometry_resource_manager
             ERROR_MESSAGE("tgeo_import(%s) - tgeo_loader_load failed.", renderer_frontend_result_to_str(ret));
             goto cleanup;
         }
-        ret_resource_pipeline = textured_geometry_resource_manager_resource_import(resource_manager_, resource_name_, tmp_vertices, tmp_vertex_count, tmp_indices, tmp_index_count, create_aabb_, &tmp_id);
+        ret_resource_pipeline = textured_geometry_resource_manager_resource_import(resource_manager_, resource_name_, tmp_vertices, tmp_vertex_count, tmp_indices, tmp_index_count, &tmp_id);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
             ERROR_MESSAGE("tgeo_import(%s) - textured_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
@@ -750,7 +750,7 @@ cleanup:
     return ret;
 }
 
-static renderer_frontend_result_t ugeo_import_from_data(point_normal_geometry_resource_manager_t* resource_manager_, const char* resource_name_, size_t vertex_count_, point_normal_vertex_t* vertices_, bool create_aabb_, uint16_t* out_geometry_id_) {
+static renderer_frontend_result_t ugeo_import_from_data(point_normal_geometry_resource_manager_t* resource_manager_, const char* resource_name_, size_t vertex_count_, point_normal_vertex_t* vertices_, uint16_t* out_geometry_id_) {
     renderer_frontend_result_t ret = RENDERER_FRONTEND_INVALID_ARGUMENT;
 
     resource_pipeline_result_t ret_resource_pipeline = RESOURCE_PIPELINE_INVALID_ARGUMENT;
@@ -777,7 +777,7 @@ static renderer_frontend_result_t ugeo_import_from_data(point_normal_geometry_re
             goto cleanup;
         }
     } else {
-        ret_resource_pipeline = point_normal_geometry_resource_manager_resource_import(resource_manager_, resource_name_, vertices_, vertex_count_, create_aabb_, &tmp_id);
+        ret_resource_pipeline = point_normal_geometry_resource_manager_resource_import(resource_manager_, resource_name_, vertices_, vertex_count_, &tmp_id);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
             ERROR_MESSAGE("ugeo_import_from_data(%s) - point_normal_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));

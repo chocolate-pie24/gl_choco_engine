@@ -33,7 +33,7 @@ resource_pipeline_result_t static_point_geometry_resource_manager_create(const s
 
 resource_pipeline_result_t static_point_geometry_resource_manager_deinitialize(static_point_geometry_resource_manager_t* resource_manager_);
 
-resource_pipeline_result_t static_point_geometry_resource_manager_resource_import(static_point_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_);
+resource_pipeline_result_t static_point_geometry_resource_manager_resource_import(static_point_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const point_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_);
 
 resource_pipeline_result_t static_point_geometry_resource_manager_resource_acquire(static_point_geometry_resource_manager_t* resource_manager_, const char* resource_name_, uint16_t* out_geometry_id_);
 

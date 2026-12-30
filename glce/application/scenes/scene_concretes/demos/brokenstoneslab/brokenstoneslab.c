@@ -163,7 +163,7 @@ static scene_result_t brokenstoneslab_create(renderer_frontend_t* renderer_front
     }
 
     // BrokenStoneSlab Mesh.
-    ret_renderer_frontend = renderer_frontend_textured_mesh_import(renderer_frontend_, asset_root_path_, "brokenstoneslab_scene/meshes", "stone", true, &tmp_brokenstoneslab->mesh);
+    ret_renderer_frontend = renderer_frontend_textured_mesh_import(renderer_frontend_, asset_root_path_, "brokenstoneslab_scene/meshes", "stone", &tmp_brokenstoneslab->mesh);
     if(RENDERER_FRONTEND_SUCCESS != ret_renderer_frontend) {
         ret = scene_result_convert_renderer_frontend(ret_renderer_frontend);
         ERROR_MESSAGE("brokenstoneslab_create(%s) - renderer_frontend_textured_mesh_import failed.", scene_result_to_str(ret));

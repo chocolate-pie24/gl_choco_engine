@@ -188,7 +188,7 @@ cleanup:
     return ret;
 }
 
-resource_pipeline_result_t textured_geometry_resource_manager_resource_import(textured_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const textured_vertex_t* vertices_, size_t vertex_count_, const uint32_t* indices_, size_t index_count_, bool create_aabb_, uint16_t* out_geometry_id_) {
+resource_pipeline_result_t textured_geometry_resource_manager_resource_import(textured_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const textured_vertex_t* vertices_, size_t vertex_count_, const uint32_t* indices_, size_t index_count_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -217,7 +217,7 @@ resource_pipeline_result_t textured_geometry_resource_manager_resource_import(te
         ERROR_MESSAGE("textured_geometry_resource_manager_resource_import(%s) - Provided resource_name_ is already registered.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
-    ret_geometry = textured_geometry_create_from_indexed_data(resource_manager_->vbo_manager, resource_manager_->ebo_manager, vertex_count_, vertices_, index_count_, indices_, create_aabb_, &geometry);
+    ret_geometry = textured_geometry_create_from_indexed_data(resource_manager_->vbo_manager, resource_manager_->ebo_manager, vertex_count_, vertices_, index_count_, indices_, &geometry);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = resource_pipeline_result_convert_geometry(ret_geometry);
         ERROR_MESSAGE("textured_geometry_resource_manager_resource_import(%s) - Failed to create textured geometry. reason=geometry_create_failed, geometry_name='%s', vertex_count=%zu, index_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_, index_count_);

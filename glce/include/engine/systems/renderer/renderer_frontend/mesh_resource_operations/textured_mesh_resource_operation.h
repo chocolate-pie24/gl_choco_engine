@@ -22,7 +22,7 @@ typedef struct textured_mesh textured_mesh_t;
 typedef struct aabb_3d aabb_3d_t;
 typedef struct line_mesh line_mesh_t;
 
-renderer_frontend_result_t renderer_frontend_textured_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, bool create_aabb_, textured_mesh_t* out_mesh_);
+renderer_frontend_result_t renderer_frontend_textured_mesh_import(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, textured_mesh_t* out_mesh_);
 
 renderer_frontend_result_t renderer_frontend_textured_mesh_acquire(renderer_frontend_t* renderer_frontend_, const char* geometry_resource_name_, const char* material_resource_name_, const char* diffuse_texture_resource_name_, const char* specular_texture_resource_name_, const char* normal_texture_resource_name_, textured_mesh_t* out_mesh_);
 

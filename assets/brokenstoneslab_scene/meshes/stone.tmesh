@@ -1,8 +1,5 @@
 version = 1
 
-create_aabb = true
-create_axis = true
-
 geometry_subdirectory = brokenstoneslab_scene/geometries
 geometry_resource_name = stone
 

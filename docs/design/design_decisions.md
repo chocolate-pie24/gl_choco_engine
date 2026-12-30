@@ -23,7 +23,7 @@ GLCEではAIを、単なる文章生成手段ではなく、設計議論、設�
 
 このドキュメントに記載されている方針は、一般的なソフトウェア開発に対する普遍的なベストプラクティスを主張するものではありません。GLCEの目的、制約、設計思想に基づいて採用されているプロジェクト固有の方針です。
 
-最終更新: 2026-12-29
+最終更新: 2026-12-30
 
 この文書は、GLCEで確定した重要な設計判断と、その判断理由・却下案・見直し条件を記録する。
 
@@ -11900,3 +11900,83 @@ ApplicationにAABB取得、派生Resource Name生成、Line Vertex変換、Line 
 Native Asset Importは、Fileに記述されたResource参照の解決とMeshの組立てをまとめて提供することに価値がある。一方、Runtime生成では構成Resourceをすべて同時に生成するとは限らず、既存Resourceの再利用、個別の生成・取得、異なる生成元の組合せが必要となり得る。Mesh単位で全ての組合せを受理するAPIは引数と契約を複雑にし、未確定のOwnership構造を先行固定する可能性がある。
 
 2026-12-25のMesh単位公開Import / Release DecisionをNative Asset経路に限定して維持する。Mesh Vertical Sliceの基本Architectureを揃えることと、個々のMeshに同じ機能を提供することは区別する。Runtime生成機能そのものを廃止する判断ではない。
+
+---
+
+## Decision: Static GeometryのLocal AABB保持を必須化し、Debug AABB / Debug Axisを独立したRuntime生成Resourceとする
+
+**Status:** Accepted / Implemented
+**Date:** 2026-12-30
+**Scope:** Geometry / Mesh Config / Renderer Frontend / Debug Visualization
+
+### Decision
+
+- Line Geometry、Static Point Geometry、Point Normal Geometry、Textured Geometryについて、Local AABBの生成・保持を必須とする。
+- Local AABBはGeometry生成時に入力Vertex Dataから算出し、`aabb_3d_t`をGeometry内部に直接保持する。生成有無を指定するOptionおよびOptionalなPointerによる保持を廃止する。
+- Dynamic Point Geometryについては、既存のOptional Local AABB生成契約を維持する。今回の必須化の対象には含めない。
+- Mesh Configから`create_aabb`および`create_axis`を廃止する。Mesh ConfigはMeshを構成するResourceの参照情報を定義するものとし、Debug Meshの生成指定を保持しない。
+- Debug AABB MeshはNative Asset Importから独立したRuntime生成Resourceとする。Callerからの明示的な要求に応じて、Renderer Frontendの既存の`xxx_mesh_aabb_mesh_create()`を使用する。保持済みLocal AABBから通常のLine Meshを生成・取得し、元のGeometryのVertex Dataを再取得しない。
+- Debug Axis MeshもNative Asset Importから独立したRuntime生成Resourceとする。Callerからの明示的な要求に応じて、Untextured / Textured Mesh用の既存の`xxx_mesh_axis_mesh_create()`を使用する。元のGeometryのLocal AABBを利用して表示サイズを決定し、3軸のUntextured Meshを生成・取得する。
+- Debug AABB / Debug Axisの生成要否・生成タイミング・利用権の保持と解放・Render Packetへの登録はCallerが決定する。Runtime生成は毎Frameの生成を意味せず、Scene初期化時など必要なタイミングで取得して保持し、表示・非表示は描画要求によって切り替えられる。元のGeometryやMeshにDebug Meshを保持させない。
+- 今回の対応では、Debug Mesh専用のRegistry、Manager、Shader、Draw API、または本体MeshとDebug Meshを一体化したImport結果の構造体は新設しない。
+
+### Context
+
+従来はLocal AABBを必要とする利用側が生成要否を判断し、その指定をGeometry生成処理まで伝播する構造としていた。
+
+しかし、Local AABBはDebug AABB描画だけでなく、Cameraの初期配置、Floor Gridの設定、Debug Axisのサイズ決定など、既に複数の用途で利用されている。
+
+また、Mesh ConfigによるDebug Mesh生成指定を実際に反映するには、Mesh Import時のDebug Mesh生成処理に加え、生成されたMeshの保持先、OwnershipおよびLifetimeを新たに設計する必要があった。
+
+そこでLocal AABBの保持と、Debug AABB / Debug Axisそれぞれの生成を独立した責務として整理した。
+
+### Rationale
+
+#### Local AABBの必須化
+
+- Local AABBは既に複数の用途で使用されており、その生成要否を個別に指定する必要性が低下している。
+- 生成Optionを廃止することで、Application側の設定およびGeometry生成に関するAPIを簡素化できる。
+- 必須保持とすることで、OptionalなMemory Allocation、NULL状態の管理、AABB未生成時の取得失敗、登録済みResourceの生成条件との整合性管理が不要となる。
+- Local AABBをGeometry固有の幾何情報として扱うことで、全体のResource構造および利用契約を単純化できる。
+
+#### Debug AABBのRuntime生成
+
+Local AABBはGeometry固有の幾何情報であるが、Debug AABBはその情報を観察するための描画Resourceである。
+
+Debug AABBが必要かどうかはAsset固有の性質ではなく、Applicationの利用目的に依存する。そのため、Local AABBを必須保持とすることは、可視化用Line Meshの生成を必須とすることを意味しない。
+
+Debug AABBの生成をMesh Importへ組み込むのではなく、必要に応じてCallerが既存のRenderer Frontend APIを明示的に呼び出してRuntime生成する方式を維持する。既存のLine Meshの描画経路とResource Ownershipを利用でき、Mesh Importの責務を拡張する必要がない。
+
+#### Debug AxisのConfig指定廃止とRuntime生成
+
+Debug AxisはGeometryやMesh自体の構成要素ではなく、座標系や姿勢を確認するための診断用描画Resourceである。
+
+同じMeshであっても、Debug Axisの必要性はApplicationの利用目的によって異なるため、Asset固有の設定としてMesh Configに保持することは適切ではない。
+
+そのため、Mesh Configから`create_axis`を廃止し、Applicationが必要に応じてRenderer Frontendの公開APIを呼び出すことでRuntime生成する方式とする。
+
+生成したDebug Axis Meshの保持・解放および表示制御はCallerの責務とし、元のMeshやGeometryには保持させない。
+
+これにより、Debug AABBとDebug Axisの生成方針を統一し、Native Asset Importを診断用Resourceの生成から独立させる。
+
+### Rejected Alternatives
+
+- **Local AABBのOptional保持を継続する。** 既に複数の用途で利用されていることを踏まえると、Optional保持による構造・設定の複雑化を維持する利点が小さい。
+- **Mesh Configの指定に従ってMesh Import時にDebug AABB / Debug Axisを生成する。** Assetの構成情報とApplicationの診断要求が混在し、Import結果のOwnershipとLifetimeが複雑になるため採用しない。
+- **本体MeshとDebug Meshを一体化したImport結果を導入する。** Debug Meshを独立したRuntime Resourceとして扱えば不要であり、既存Meshの単純な値型としての構造を維持する。
+
+### Consequences / Supersession
+
+2026-12-12以降のAABB関連Decisionおよび2026-12-29の「MeshのLocal AABB可視化に必要なLine Mesh生成をRenderer Frontendへ移管する」における、今回対象としたStatic GeometryのOptional Local AABB保持方針と生成要求の伝播契約を本Decisionで置き換える。
+
+AABBの数値表現と可視化用Geometryの分離、Debug Meshの独立したResource Lifetime、通常のMesh描画経路の利用という既存方針は維持する。2026-12-19のDynamic Point Geometry / Meshに関するOptional Local AABB生成契約は変更しない。
+
+STL ViewerおよびBroken Stone Slab Sceneは、本体MeshのImport後にDebug AABB / Debug Axisを明示的に生成し、Sceneが利用権を保持する構成とする。Model Frameworkにおける共有やCoordinate Binding、所有の具体設計は後続とする。
+
+Native Asset File Formatは変更しない。既存のAsset仕様書およびConverterは廃止したDebug生成指定を含まないため、Format Versionの更新やGeometryの再変換は不要とする。
+
+Debug Mesh再取得時に発生する不要なVertex生成の解消は、今回の生成責務の整理から分離し、後続のResource Manager API整理時に扱う。
+
+### Implementation / Verification
+
+`glce_source_context(20261230-072010).txt`の関連Sourceを静的確認した。対象Static GeometryのLocal AABB保持、Mesh Config Loaderからの生成指定廃止、および既存Sceneの明示的なDebug Mesh生成・解放経路を確認済み。添付されたAsset仕様書・Converterに廃止対象の指定がないことを確認し、実際のMesh Config修正については開発者の完了報告に基づく。本追記に伴う追加Source変更、Build / GPU実行、Commit結果の確認は行っていない。

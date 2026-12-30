@@ -167,7 +167,7 @@ cleanup:
     return ret;
 }
 
-resource_pipeline_result_t point_normal_geometry_resource_manager_resource_import(point_normal_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, uint16_t* out_geometry_id_) {
+resource_pipeline_result_t point_normal_geometry_resource_manager_resource_import(point_normal_geometry_resource_manager_t* resource_manager_, const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, uint16_t* out_geometry_id_) {
     resource_pipeline_result_t ret = RESOURCE_PIPELINE_INVALID_ARGUMENT;
 
     geometry_result_t ret_geometry = GEOMETRY_INVALID_ARGUMENT;
@@ -195,7 +195,7 @@ resource_pipeline_result_t point_normal_geometry_resource_manager_resource_impor
         ERROR_MESSAGE("point_normal_geometry_resource_manager_resource_import(%s) - Provided resource_name_ is already registered.", resource_pipeline_result_to_str(ret));
         goto cleanup;
     }
-    ret_geometry = point_normal_geometry_create_from_vertices(resource_manager_->vbo_manager, vertex_count_, vertices_, create_aabb_, &geometry);
+    ret_geometry = point_normal_geometry_create_from_vertices(resource_manager_->vbo_manager, vertex_count_, vertices_, &geometry);
     if(GEOMETRY_SUCCESS != ret_geometry) {
         ret = resource_pipeline_result_convert_geometry(ret_geometry);
         ERROR_MESSAGE("point_normal_geometry_resource_manager_resource_import(%s) - Failed to create point-notmal geometry. reason=geometry_create_failed, geometry_name='%s', vertex_count=%zu", resource_pipeline_result_to_str(ret), resource_name_, vertex_count_);

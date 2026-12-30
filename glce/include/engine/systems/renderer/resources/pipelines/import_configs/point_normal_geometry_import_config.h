@@ -17,9 +17,9 @@ typedef struct point_normal_geometry_import_config point_normal_geometry_import_
 
 typedef struct point_normal_vertex point_normal_vertex_t;
 
-resource_pipeline_result_t point_normal_geometry_import_config_create_for_file_import(const char* resource_name_, const char* asset_root_path_, const char* asset_sub_directory_, const char* asset_filename_, const char* asset_file_extension_, bool create_aabb_, point_normal_geometry_import_config_t** out_config_);
+resource_pipeline_result_t point_normal_geometry_import_config_create_for_file_import(const char* resource_name_, const char* asset_root_path_, const char* asset_sub_directory_, const char* asset_filename_, const char* asset_file_extension_, point_normal_geometry_import_config_t** out_config_);
 
-resource_pipeline_result_t point_normal_geometry_import_config_create_for_vertex_import(const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, bool create_aabb_, point_normal_geometry_import_config_t** out_config_);
+resource_pipeline_result_t point_normal_geometry_import_config_create_for_vertex_import(const char* resource_name_, const point_normal_vertex_t* vertices_, size_t vertex_count_, point_normal_geometry_import_config_t** out_config_);
 
 void point_normal_geometry_import_config_destroy(point_normal_geometry_import_config_t** config_);
 

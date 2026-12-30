@@ -158,7 +158,7 @@ static renderer_frontend_result_t line_geometry_import_or_acquire(line_geometry_
         }
     } else {
         if(RESOURCE_IMPORT_SOURCE_VERTICES == import_config_->source_type) {
-            ret_resource_pipeline = line_geometry_resource_manager_resource_import(resource_manager_, choco_string_c_str(import_config_->resource_name), import_config_->source.vertices.vertices, import_config_->source.vertices.vertex_count, import_config_->create_aabb, &tmp_id);
+            ret_resource_pipeline = line_geometry_resource_manager_resource_import(resource_manager_, choco_string_c_str(import_config_->resource_name), import_config_->source.vertices.vertices, import_config_->source.vertices.vertex_count, &tmp_id);
             if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
                 ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
                 ERROR_MESSAGE("line_geometry_import_or_acquire(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));

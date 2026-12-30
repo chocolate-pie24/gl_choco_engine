@@ -196,7 +196,7 @@ renderer_frontend_result_t renderer_frontend_static_point_mesh_aabb_mesh_create(
             ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - geometry_conversion_aabb_3d_to_line_vertices failed.", renderer_frontend_result_to_str(ret));
             goto cleanup;
         }
-        ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, false, &debug_aabb_mesh.geometry_id);
+        ret_resource_pipeline = line_geometry_resource_manager_resource_import(renderer_frontend_->line_geometry_resource_manager, choco_string_c_str(aabb_resource_name), aabb_vertices, AABB_LINE_VERTEX_COUNT, &debug_aabb_mesh.geometry_id);
         if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
             ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
             ERROR_MESSAGE("renderer_frontend_static_point_mesh_aabb_mesh_create(%s) - line_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
@@ -326,7 +326,7 @@ static renderer_frontend_result_t static_point_geometry_import_or_acquire(static
         }
     } else {
         if(RESOURCE_IMPORT_SOURCE_VERTICES == import_config_->source_type) {
-            ret_resource_pipeline = static_point_geometry_resource_manager_resource_import(resource_manager_, choco_string_c_str(import_config_->resource_name), import_config_->source.vertices.vertices, import_config_->source.vertices.vertex_count, import_config_->create_aabb, &tmp_id);
+            ret_resource_pipeline = static_point_geometry_resource_manager_resource_import(resource_manager_, choco_string_c_str(import_config_->resource_name), import_config_->source.vertices.vertices, import_config_->source.vertices.vertex_count, &tmp_id);
             if(RESOURCE_PIPELINE_SUCCESS != ret_resource_pipeline) {
                 ret = renderer_frontend_result_convert_resource_pipeline(ret_resource_pipeline);
                 ERROR_MESSAGE("static_point_geometry_import_or_acquire(%s) - static_point_geometry_resource_manager_resource_import failed.", renderer_frontend_result_to_str(ret));
