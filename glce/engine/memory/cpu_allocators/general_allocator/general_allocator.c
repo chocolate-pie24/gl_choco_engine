@@ -44,6 +44,7 @@ static const char* const s_memory_tag_file_io = "FILE_IO";
 static const char* const s_memory_tag_camera = "CAMERA";
 static const char* const s_memory_tag_geometry = "GEOMETRY";
 static const char* const s_memory_tag_material = "MATERIAL";
+static const char* const s_memory_tag_model_3d = "MODEL_3D";
 static const char* const s_memory_tag_texture = "TEXTURE";
 static const char* const s_memory_tag_shader = "SHADER";
 static const char* const s_memory_tag_gpu_buffer = "GPU_BUFFER";
@@ -505,6 +506,8 @@ const char* general_allocator_memory_tag_to_str(general_allocator_memory_tag_t m
         return s_memory_tag_material;
     case GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE:
         return s_memory_tag_texture;
+    case GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D:
+        return s_memory_tag_model_3d;
     case GENERAL_ALLOCATOR_MEMORY_TAG_SHADER:
         return s_memory_tag_shader;
     case GENERAL_ALLOCATOR_MEMORY_TAG_GPU_BUFFER:

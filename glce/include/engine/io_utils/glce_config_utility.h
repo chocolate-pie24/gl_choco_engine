@@ -98,10 +98,12 @@ typedef enum {
  * @brief configuration logical lineの分類
  */
 typedef enum glce_config_utility_line_type {
-    GLCE_CONFIG_UTILITY_LINE_TYPE_BLANK = 0,    /**< emptyまたはblank characterのみで構成されるline */
-    GLCE_CONFIG_UTILITY_LINE_TYPE_COMMENT,      /**< commentとして扱うline */
-    GLCE_CONFIG_UTILITY_LINE_TYPE_KEY_VALUE,    /**< key/value representationとして解析を試みるline */
-    GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID,      /**< 本moduleで有効なline typeへ分類できないline */
+    GLCE_CONFIG_UTILITY_LINE_TYPE_BLANK = 0,        /**< emptyまたはblank characterのみで構成されるline */
+    GLCE_CONFIG_UTILITY_LINE_TYPE_COMMENT,          /**< commentとして扱うline */
+    GLCE_CONFIG_UTILITY_LINE_TYPE_KEY_VALUE,        /**< key/value representationとして解析を試みるline */
+    GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_BEGIN,    /**< [section_name]...[/section_name]で定義されるsectionのbegin側 */
+    GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_END,      /**< [section_name]...[/section_name]で定義されるsectionのend側 */
+    GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID,          /**< 本moduleで有効なline typeへ分類できないline */
 } glce_config_utility_line_type_t;
 
 /**

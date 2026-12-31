@@ -84,8 +84,17 @@ glce_config_utility_line_type_t glce_config_utility_line_type_get(const char *li
     if('\0' == line_[first_char_idx]) {
         return GLCE_CONFIG_UTILITY_LINE_TYPE_BLANK;
     }
-    if(line_[first_char_idx] == '#') {
+    if('#' == line_[first_char_idx]) {
         return GLCE_CONFIG_UTILITY_LINE_TYPE_COMMENT;
+    }
+    if('[' == line_[first_char_idx]) {
+        if(char_count_ - first_char_idx < 3 || ']' != line_[char_count_ - 1]) {
+            return GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID;
+        }
+        if('/' == line_[first_char_idx + 1]) {
+            return GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_END;
+        }
+        return GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_BEGIN;
     }
     if(NULL != memchr(line_, '=', char_count_)) {
         return GLCE_CONFIG_UTILITY_LINE_TYPE_KEY_VALUE;

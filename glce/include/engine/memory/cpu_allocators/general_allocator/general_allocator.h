@@ -90,6 +90,7 @@ typedef enum {
     GENERAL_ALLOCATOR_MEMORY_TAG_RING_QUEUE,        /**< Ring Queue */
     GENERAL_ALLOCATOR_MEMORY_TAG_FILE_IO,           /**< Filesystem、FS Path、FS Stream */
     GENERAL_ALLOCATOR_MEMORY_TAG_CAMERA,            /**< Camera関連 */
+    GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D,
     GENERAL_ALLOCATOR_MEMORY_TAG_GEOMETRY,          /**< Geometry、Geometry Loader、頂点情報 */
     GENERAL_ALLOCATOR_MEMORY_TAG_MATERIAL,          /**< MaterialおよびMaterial固有のResource */
     GENERAL_ALLOCATOR_MEMORY_TAG_TEXTURE,           /**< CPU/GPU Texture管理Resource、Texture Loader */

@@ -288,6 +288,12 @@ static loader_result_t line_collect(phong_material_config_state_t* state_, const
     case GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID:
         ret = LOADER_UNSUPPORTED_FILE;
         break;
+    case GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_BEGIN:
+        ret = LOADER_UNSUPPORTED_FILE;
+        break;
+    case GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_END:
+        ret = LOADER_UNSUPPORTED_FILE;
+        break;
     default:
         ret = LOADER_UNDEFINED_ERROR;
         break;

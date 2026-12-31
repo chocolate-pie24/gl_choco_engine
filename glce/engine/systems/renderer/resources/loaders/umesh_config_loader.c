@@ -184,6 +184,12 @@ static loader_result_t line_parse(const choco_string_t* line_, umesh_config_t* c
     case GLCE_CONFIG_UTILITY_LINE_TYPE_INVALID:
         ret = LOADER_UNSUPPORTED_FILE;
         break;
+    case GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_BEGIN:
+        ret = LOADER_UNSUPPORTED_FILE;
+        break;
+    case GLCE_CONFIG_UTILITY_LINE_TYPE_SECTION_END:
+        ret = LOADER_UNSUPPORTED_FILE;
+        break;
     default:
         ret = LOADER_UNDEFINED_ERROR;
         break;
