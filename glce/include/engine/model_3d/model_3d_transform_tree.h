@@ -10,6 +10,7 @@ extern "C" {
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdbool.h>
 
 #include "engine/base/linmath.h"
 
@@ -30,6 +31,8 @@ model_3d_result_t model_3d_transform_tree_translate_set(model_3d_transform_tree_
 model_3d_result_t model_3d_transform_tree_rotation_set(model_3d_transform_tree_t* tree_, uint16_t coordinate_id_, vec3f_t rotation_);
 
 model_3d_result_t model_3d_transform_tree_world_matrix_get(const model_3d_transform_tree_t* tree_, uint16_t coordinate_id_, mat4x4f_t* out_matrix_);
+
+bool model_3d_transform_tree_is_valid(const model_3d_transform_tree_t* tree_);
 
 #ifdef __cplusplus
 }
