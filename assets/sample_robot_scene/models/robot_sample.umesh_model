@@ -1,11 +1,10 @@
 # Sample Robot v5 — common motor geometry
 
-# Conceptual configuration example.
- # Material files actuator_mat/link_mat/end_tool_mat must exist in assets/materials/robot_sample/.
-# Current runtime uses a dummy C loader, not this file directly.
+version = 1
 
 # Base yaw
 [coordinate]
+name = base_yaw
 id = 1
 parent = 0
 translate = [0.0, 0.0, 0.0]
@@ -14,6 +13,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Shoulder pitch
 [coordinate]
+name = shoulder_pitch
 id = 2
 parent = 1
 translate = [0.0, 0.0, 140.0]
@@ -22,6 +22,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Elbow pitch
 [coordinate]
+name = elbow_pitch
 id = 3
 parent = 2
 translate = [150.0, 0.0, 0.0]
@@ -30,6 +31,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Wrist roll
 [coordinate]
+name = wrist_roll
 id = 4
 parent = 3
 translate = [120.0, 0.0, 0.0]
@@ -38,6 +40,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Tool mount
 [coordinate]
+name = tool_mount
 id = 8
 parent = 4
 translate = [26.0, 0.0, 0.0]
@@ -46,6 +49,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Left finger
 [coordinate]
+name = left_finger
 id = 5
 parent = 8
 translate = [10.0, 18.0, 0.0]
@@ -54,6 +58,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Right finger
 [coordinate]
+name = right_finger
 id = 6
 parent = 8
 translate = [10.0, -18.0, 0.0]
@@ -62,6 +67,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # TCP
 [coordinate]
+name = tcp
 id = 7
 parent = 8
 translate = [62.0, 0.0, 0.0]
@@ -70,6 +76,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Base motor housing (fixed to world / foundation)
 [coordinate]
+name = base_motor_housing
 id = 9
 parent = 0
 translate = [0.0, 0.0, 0.0]
@@ -78,6 +85,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Fixed foundation (separate from yaw rotation)
 [coordinate]
+name = fixed_foundation
 id = 13
 parent = 0
 translate = [0.0, 0.0, 0.0]
@@ -86,6 +94,7 @@ rotation = [0.0, 0.0, 0.0]
 
 # Motor mount / shoulder Y
 [coordinate]
+name = motor_mount_shoulder_y
 id = 10
 parent = 1
 translate = [0.0, 0.0, 140.0]
@@ -94,6 +103,7 @@ rotation = [-90.0, 0.0, 0.0]
 
 # Motor mount / elbow Y
 [coordinate]
+name = motor_mount_elbow_y
 id = 11
 parent = 2
 translate = [150.0, 0.0, 0.0]
@@ -102,125 +112,126 @@ rotation = [-90.0, 0.0, 0.0]
 
 # Motor mount / wrist X
 [coordinate]
+name = motor_mount_wrist_x
 id = 12
 parent = 3
 translate = [120.0, 0.0, 0.0]
 rotation = [0.0, 90.0, 0.0]
 [/coordinate]
 
-[untextured_mesh]
+[mesh]
 name = base_motor_mount
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = base_motor_mount
 material = link_mat
 coordinate_id = 1
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = base_support
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = base_support
 material = link_mat
 coordinate_id = 13
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = motor_base
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = motor
 material = actuator_mat
 coordinate_id = 9
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = motor_shoulder
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = motor
 material = actuator_mat
 coordinate_id = 10
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = motor_elbow
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = motor
 material = actuator_mat
 coordinate_id = 11
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = motor_wrist
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = motor
 material = actuator_mat
 coordinate_id = 12
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = shoulder_link
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = shoulder_link
 material = link_mat
 coordinate_id = 2
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = elbow_link
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = elbow_link
 material = link_mat
 coordinate_id = 3
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = wrist_link
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = wrist_link
 material = link_mat
 coordinate_id = 4
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = tool_interface
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = tool_interface
 material = actuator_mat
 coordinate_id = 4
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = gripper_body
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = gripper_body
 material = end_tool_mat
 coordinate_id = 8
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = left_finger
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = left_finger
 material = end_tool_mat
 coordinate_id = 5
-[/untextured_mesh]
+[/mesh]
 
-[untextured_mesh]
+[mesh]
 name = right_finger
 geometry_subdirectory = stl/robot_sample
 material_subdirectory = materials/robot_sample
 geometry = right_finger
 material = end_tool_mat
 coordinate_id = 6
-[/untextured_mesh]
+[/mesh]

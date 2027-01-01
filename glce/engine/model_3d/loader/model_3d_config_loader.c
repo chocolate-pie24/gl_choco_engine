@@ -28,7 +28,7 @@ static const char* const s_vec3f_scan_format = " [ %f , %f , %f ] %n";
 static model_3d_result_t config_preload(const char* config_fullpath_, size_t* out_coordinate_count_, size_t* out_mesh_count_);
 
 static model_3d_result_t version_load(const choco_string_t* line_, bool* version_loaded_, uint16_t* out_version);
-static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_3d_coordinate_t* out_coordinate_);
+static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_3d_coordinate_t* out_coordinate_, char out_coordinate_name_[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE]);
 static model_3d_result_t mesh_section_load(fs_stream_t* fs_stream_, model_3d_mesh_binding_definition_t* out_mesh_binding_definition_);
 
 model_3d_result_t model_3d_config_loader_load(const char* asset_root_path_, const char* subdirectory_, const char* resource_name_, model_3d_type_t model_type_, model_3d_config_t** out_config_) {
@@ -50,6 +50,7 @@ model_3d_result_t model_3d_config_loader_load(const char* asset_root_path_, cons
     size_t loaded_mesh_count = 0;
     size_t loaded_coordinate_count = 0;
     size_t coordinate_allocation_size = 0;
+    size_t coordinate_names_allocation_size = 0;
     size_t mesh_binding_definition_allocation_size = 0;
     bool version_loaded = false;
     bool complete = false;
@@ -99,6 +100,11 @@ model_3d_result_t model_3d_config_loader_load(const char* asset_root_path_, cons
         ERROR_MESSAGE("model_3d_config_loader_load(%s) - Mesh binding definitions array overflow.", model_3d_result_to_str(ret));
         goto cleanup;
     }
+    if(!size_mul_checked(sizeof(model_3d_coordinate_name_t), coordinate_count, &coordinate_names_allocation_size)) {
+        ret = MODEL_3D_OVERFLOW;
+        ERROR_MESSAGE("model_3d_config_loader_load(%s) - Coordinate names array overflow.", model_3d_result_to_str(ret));
+        goto cleanup;
+    }
 
     // Resource Allocation.
     ret_general_allocator = general_allocator_allocate(sizeof(model_3d_config_t), GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D, (void**)&tmp_config);
@@ -114,6 +120,12 @@ model_3d_result_t model_3d_config_loader_load(const char* asset_root_path_, cons
         goto cleanup;
     }
     ret_general_allocator = general_allocator_allocate(mesh_binding_definition_allocation_size, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D, (void**)&tmp_config->mesh_bindings);
+    if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
+        ret = model_3d_result_convert_general_allocator(ret_general_allocator);
+        ERROR_MESSAGE("model_3d_config_loader_load(%s) - general_allocator_allocate failed.", model_3d_result_to_str(ret));
+        goto cleanup;
+    }
+    ret_general_allocator = general_allocator_allocate(coordinate_names_allocation_size, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D, (void**)&tmp_config->coordinate_names);
     if(GENERAL_ALLOCATOR_SUCCESS != ret_general_allocator) {
         ret = model_3d_result_convert_general_allocator(ret_general_allocator);
         ERROR_MESSAGE("model_3d_config_loader_load(%s) - general_allocator_allocate failed.", model_3d_result_to_str(ret));
@@ -181,7 +193,7 @@ model_3d_result_t model_3d_config_loader_load(const char* asset_root_path_, cons
                     ERROR_MESSAGE("model_3d_config_loader_load(%s) - File changed after preload.", model_3d_result_to_str(ret));
                     goto cleanup;
                 }
-                ret = coordinate_section_load(fs_stream, &tmp_config->coordinates[loaded_coordinate_count]);
+                ret = coordinate_section_load(fs_stream, &tmp_config->coordinates[loaded_coordinate_count], tmp_config->coordinate_names[loaded_coordinate_count].coordinate_name);
                 if(MODEL_3D_SUCCESS != ret) {
                     ERROR_MESSAGE("model_3d_config_loader_load(%s) - coordinate_section_load failed.", model_3d_result_to_str(ret));
                     goto cleanup;
@@ -233,6 +245,9 @@ cleanup:
         ERROR_MESSAGE("model_3d_config_loader_load(%s) - File close failed", model_3d_result_to_str(MODEL_3D_RUNTIME_ERROR));
     }
     if(NULL != tmp_config) {
+        if(NULL != tmp_config->coordinate_names) {
+            general_allocator_free((void**)&tmp_config->coordinate_names, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D);
+        }
         if(NULL != tmp_config->coordinates) {
             general_allocator_free((void**)&tmp_config->coordinates, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D);
         }
@@ -260,6 +275,9 @@ void model_3d_config_destroy(model_3d_config_t** config_) {
     }
     if(NULL != (*config_)->mesh_bindings) {
         general_allocator_free((void**)&(*config_)->mesh_bindings, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D);
+    }
+    if(NULL != (*config_)->coordinate_names) {
+        general_allocator_free((void**)&(*config_)->coordinate_names, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D);
     }
     general_allocator_free((void**)&(*config_), GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D);
 }
@@ -316,7 +334,8 @@ bool model_3d_config_is_valid(const model_3d_config_t* config_) {
     if(0 == config_->coordinate_count ||
        0 == config_->mesh_count ||
        NULL == config_->coordinates ||
-       NULL == config_->mesh_bindings) {
+       NULL == config_->mesh_bindings ||
+       NULL == config_->coordinate_names) {
         return false;
     }
 
@@ -332,18 +351,30 @@ bool model_3d_config_is_valid(const model_3d_config_t* config_) {
             &allocation_size)) {
         return false;
     }
+    if(!size_mul_checked(
+            config_->coordinate_count,
+            sizeof(model_3d_coordinate_name_t),
+            &allocation_size)) {
+        return false;
+    }
 
     // Owned array allocation.
     if(!general_allocator_ptr_is_allocated(config_->coordinates) ||
-       !general_allocator_ptr_is_allocated(config_->mesh_bindings)) {
+    !general_allocator_ptr_is_allocated(config_->mesh_bindings) ||
+    !general_allocator_ptr_is_allocated(config_->coordinate_names)) {
         return false;
     }
 
     // Ownership relation.
     if((const void*)config_ == (const void*)config_->coordinates ||
-       (const void*)config_ == (const void*)config_->mesh_bindings ||
-       (const void*)config_->coordinates ==
-           (const void*)config_->mesh_bindings) {
+    (const void*)config_ == (const void*)config_->mesh_bindings ||
+    (const void*)config_ == (const void*)config_->coordinate_names ||
+    (const void*)config_->coordinates ==
+        (const void*)config_->mesh_bindings ||
+    (const void*)config_->coordinates ==
+        (const void*)config_->coordinate_names ||
+    (const void*)config_->mesh_bindings ==
+        (const void*)config_->coordinate_names) {
         return false;
     }
 
@@ -351,6 +382,13 @@ bool model_3d_config_is_valid(const model_3d_config_t* config_) {
     for(size_t i = 0; i != config_->coordinate_count; ++i) {
         if(0 == config_->coordinates[i].coordinate_id ||
            !model_3d_coordinate_is_valid(config_->coordinates[i])) {
+            return false;
+        }
+
+        if(NULL == memchr(
+                config_->coordinate_names[i].coordinate_name,
+                '\0',
+                sizeof(config_->coordinate_names[i].coordinate_name))) {
             return false;
         }
     }
@@ -509,7 +547,7 @@ cleanup:
 }
 
 // [coordinate]の次の行からをパースする
-static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_3d_coordinate_t* out_coordinate_) {
+static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_3d_coordinate_t* out_coordinate_, char out_coordinate_name_[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE]) {
     model_3d_result_t ret = MODEL_3D_INVALID_ARGUMENT;
 
     fs_stream_result_t ret_fs_stream = FS_STREAM_INVALID_ARGUMENT;
@@ -536,10 +574,14 @@ static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_
     bool rotation_loaded = false;
     vec3f_t tmp_rotation = { 0 };
 
-    int consumed = -1;  // sscanf()の%nより前に読み取った文字数
+    bool name_loaded = false;
+    char tmp_name[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE] = { 0 };
+
+    int comsumed = -1;  // sscanf()の%nより前に読み取った文字数
 
     IF_ARG_NULL_GOTO_CLEANUP(fs_stream_, ret, MODEL_3D_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(out_coordinate_, ret, MODEL_3D_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_coordinate_name_, ret, MODEL_3D_INVALID_ARGUMENT);
 
     ret_choco_string = choco_string_default_create(&line_string);
     if(CHOCO_STRING_SUCCESS != ret_choco_string) {
@@ -623,9 +665,9 @@ static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_
                     ERROR_MESSAGE("coordinate_section_load(%s) - Duplicate key. key = %s.", model_3d_result_to_str(ret), key_value.key);
                     goto cleanup;
                 }
-                consumed = -1;
-                parse_result = sscanf(key_value.value, s_vec3f_scan_format, &tmp_translate.elem[0], &tmp_translate.elem[1], &tmp_translate.elem[2], &consumed);
-                if(3 != parse_result || 0 > consumed || (size_t)consumed != strlen(key_value.value)) {
+                comsumed = -1;
+                parse_result = sscanf(key_value.value, s_vec3f_scan_format, &tmp_translate.elem[0], &tmp_translate.elem[1], &tmp_translate.elem[2], &comsumed);
+                if(3 != parse_result || 0 > comsumed || (size_t)comsumed != strlen(key_value.value)) {
                     ret = MODEL_3D_UNSUPPORTED_FILE;
                     ERROR_MESSAGE("coordinate_section_load(%s) - parse failed.", model_3d_result_to_str(ret));
                     goto cleanup;
@@ -637,14 +679,28 @@ static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_
                     ERROR_MESSAGE("coordinate_section_load(%s) - Duplicate key. key = %s.", model_3d_result_to_str(ret), key_value.key);
                     goto cleanup;
                 }
-                consumed = -1;
-                parse_result = sscanf(key_value.value, s_vec3f_scan_format, &tmp_rotation.elem[0], &tmp_rotation.elem[1], &tmp_rotation.elem[2], &consumed);
-                if(3 != parse_result || 0 > consumed || (size_t)consumed != strlen(key_value.value)) {
+                comsumed = -1;
+                parse_result = sscanf(key_value.value, s_vec3f_scan_format, &tmp_rotation.elem[0], &tmp_rotation.elem[1], &tmp_rotation.elem[2], &comsumed);
+                if(3 != parse_result || 0 > comsumed || (size_t)comsumed != strlen(key_value.value)) {
                     ret = MODEL_3D_UNSUPPORTED_FILE;
                     ERROR_MESSAGE("coordinate_section_load(%s) - parse failed.", model_3d_result_to_str(ret));
                     goto cleanup;
                 }
                 rotation_loaded = true;
+            } else if(choco_string_is_equal("name", key_value.key)) {
+                if(name_loaded) {
+                    ret = MODEL_3D_UNSUPPORTED_FILE;
+                    ERROR_MESSAGE("coordinate_section_load(%s) - Duplicate key. key = %s.", model_3d_result_to_str(ret), key_value.key);
+                    goto cleanup;
+                }
+                comsumed = -1;
+                comsumed = snprintf(tmp_name, GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE, "%s", key_value.value);
+                if(comsumed < 0 || comsumed >= GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE) {
+                    ret = MODEL_3D_UNSUPPORTED_FILE;
+                    ERROR_MESSAGE("coordinate_section_load(%s) - parse failed.", model_3d_result_to_str(ret));
+                    goto cleanup;
+                }
+                name_loaded = true;
             } else {
                 ret = MODEL_3D_UNSUPPORTED_FILE;
                 ERROR_MESSAGE("coordinate_section_load(%s) - parse failed.", model_3d_result_to_str(ret));
@@ -673,6 +729,7 @@ static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_
     out_coordinate_->parent_coordinate_id = (uint16_t)tmp_parent;
     out_coordinate_->rotation = tmp_rotation;
     out_coordinate_->translate = tmp_translate;
+    snprintf(out_coordinate_name_, GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE, "%s", tmp_name);
 
     choco_string_destroy(&line_string);
 
@@ -766,7 +823,7 @@ static model_3d_result_t mesh_section_load(fs_stream_t* fs_stream_, model_3d_mes
                     goto cleanup;
                 }
                 id_loaded = true;
-            } else if(choco_string_is_equal("mesh_resource_name", key_value.key)) {
+            } else if(choco_string_is_equal("name", key_value.key)) {
                 if(name_loaded) {
                     ret = MODEL_3D_UNSUPPORTED_FILE;
                     ERROR_MESSAGE("mesh_section_load(%s) - Duplicate key. key = %s.", model_3d_result_to_str(ret), key_value.key);
@@ -774,7 +831,7 @@ static model_3d_result_t mesh_section_load(fs_stream_t* fs_stream_, model_3d_mes
                 }
                 comsumed = -1;
                 comsumed = snprintf(tmp_name, GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE, "%s", key_value.value);
-                if(comsumed < 0 || comsumed > GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE) {
+                if(comsumed < 0 || comsumed >= GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE) {
                     ret = MODEL_3D_UNSUPPORTED_FILE;
                     ERROR_MESSAGE("mesh_section_load(%s) - parse failed.", model_3d_result_to_str(ret));
                     goto cleanup;
@@ -788,7 +845,7 @@ static model_3d_result_t mesh_section_load(fs_stream_t* fs_stream_, model_3d_mes
                 }
                 comsumed = -1;
                 comsumed = snprintf(tmp_mesh_subdirectory, GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE, "%s", key_value.value);
-                if(comsumed < 0 || comsumed > GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE) {
+                if(comsumed < 0 || comsumed >= GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE) {
                     ret = MODEL_3D_UNSUPPORTED_FILE;
                     ERROR_MESSAGE("mesh_section_load(%s) - parse failed.", model_3d_result_to_str(ret));
                     goto cleanup;

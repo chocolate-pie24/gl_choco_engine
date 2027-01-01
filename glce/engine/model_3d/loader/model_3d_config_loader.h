@@ -23,11 +23,16 @@ typedef struct {
 } model_3d_mesh_binding_definition_t;
 
 typedef struct {
+    char coordinate_name[GLCE_CONFIG_UTILITY_TOKEN_BUFFER_SIZE];
+} model_3d_coordinate_name_t;
+
+typedef struct {
     model_3d_type_t model_type;
     uint16_t config_file_version;
 
     size_t coordinate_count;
     model_3d_coordinate_t* coordinates;
+    model_3d_coordinate_name_t* coordinate_names;
 
     size_t mesh_count;
     model_3d_mesh_binding_definition_t* mesh_bindings;
