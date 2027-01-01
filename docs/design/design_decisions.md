@@ -12066,3 +12066,54 @@ Facadeにまとめる際にMapへTreeを戻す案、Map CreateからTreeを複�
 ### Implementation / Verification
 
 最新 `glce_source_context(20261231-230414).txt` ではConfig Loader、配列ベースTransform Tree、公開FacadeのOpaque型とMap / Tree所有Struct、Private Header配置を確認した。Mesh MapはCreate途中であり、Facadeの操作API・Scene接続・Axis新方式は未実装。旧Axis経路は残存している。以前のTree局所試験ではDEBUG / RELEASEで正常系・代表不正ID・Topology等を確認したが、最新全体Build / Link / Scene描画・Failure Injection・Commit / Merge結果は本追記では再検証していない。
+
+---
+
+## Decision: Modelの定義情報をRuntime状態から分離し、Model Descriptionとして公開する
+
+**Status:** Accepted  
+**Date:** 2027-01-02  
+**Scope:** Model 3D / Public API / Ownership
+
+### Decision
+
+- ModelのCreateは、型別FacadeのOpaqueなModel Objectと、独立した公開 `model_description_t` を返す。Model DescriptionにはCoordinate IDとCoordinate Nameの組、およびMesh BindingごとのCoordinate IDとMesh Resource Nameの組を保持する。
+- Coordinate NameはModel Assetの明示的な `[coordinate]` ごとに空でない `name` として必須記述する。暗黙Root ID 0の名前はFileで定義しない。`[mesh]` の `name` はBinding固有の識別名ではなく、参照するMesh AssetのResource Nameである。
+- Model DescriptionはConfigから記述情報を複製した独立Objectとする。Config / Mesh Map / Transform TreeのPointerや内部表現、Renderer Resourceの利用権を外部へ露出させない。暗黙Root ID 0はAssetに定義されるCoordinateではないため、Coordinate Descriptionの列挙に含めない。
+- ApplicationがModelとModel Descriptionの両ObjectのLifetimeを管理する。Model Descriptionは必要な情報を取得した時点で `model_description_destroy()` により独立して破棄できる。ModelのRuntime状態およびResource利用権はModel自身に保持し、DescriptionのLifetimeへ依存させない。
+- Modelの姿勢操作はCoordinate IDを用いる。Model Descriptionの情報を保持し続けることや、毎Frameの文字列検索を要求しない。
+
+### Context / Rationale
+
+Model Assetを外部定義に移行すると、ApplicationにはどのCoordinateが操作対象であり、どのMeshがどのCoordinateに属するかを把握する手段が必要となる。一方で、そのためだけにConfig / Mesh Map / Transform Treeを公開したり、ModelのRuntime Objectへ定義文字列を永続保持したりすると、Modelの内部表現とApplicationの結合が強くなる。
+
+生成時に利用できる独立したDescriptionとして定義情報を公開すれば、Applicationは必要な情報の選択と保持を自ら行える。姿勢制御にはIDを使用し、Model内部ではID直接参照と固定Topologyという既存の設計を維持できる。生成元であるConfigは一時Objectのままとなり、Runtime状態と定義情報のLifetimeを切り離せる。
+
+### Consequences / Supersession
+
+2027-01-01の「Model 3Dを型別Facadeで公開し、Config Loader・Mesh Map・Transform TreeをDomain内部へ閉じる」を補足する。Facadeによる個体別Map / Treeの所有と内部Moduleの非公開は維持する。Model Descriptionは内部ObjectへのGetterやModel Registryに代わるものではなく、外部利用に必要な定義情報の公開契約である。
+
+---
+
+## Decision: Model固有Coordinateの意味解決と制御をApplicationの責務とする
+
+**Status:** Accepted  
+**Date:** 2027-01-02  
+**Scope:** Model 3D / Application / Sample Robot / Semantic Ownership
+
+### Decision
+
+- EngineのModel 3DはCoordinate IDによるTranslate / Rotationの設定とWorld Matrixの取得を提供し、特定の機械・Robotに固有の関節の意味、必須Coordinate Name、可動範囲、Animation等を規定しない。
+- ApplicationはModel Descriptionに含まれるCoordinate Nameを用いて、用途に必要なCoordinate IDとの対応を生成時に解決し、必要なIDを保持する。Sample Robotでは `base_yaw`、`shoulder_pitch`、`elbow_pitch`、`wrist_roll`、`left_finger`、`right_finger`、`tcp` を利用する。
+- 明示的なCoordinateには空でないNameを要求するが、その具体的な文字列の意味は規定しない。一意性をEngineの共通契約として要求しない。Application固有の必須Nameの存在および曖昧な重複は、そのNameを意味的に消費するApplicationが検証する。
+- Model全体の配置・姿勢には暗黙のRoot Coordinate（ID 0）を使用する。配置のためだけにAssetへ余分なCoordinateを定義する必要はない。関節のLocal Transformとは分離して操作する。
+
+### Context / Rationale
+
+外部Assetにおける任意のCoordinate IDをApplication固有の固定値にすると、Assetの座標番号変更がRobot制御実装へ波及する。逆にRobotの意味をEngineへ移すと、汎用Model機能に用途固有の知識が混入する。
+
+名前はApplicationとAssetの意味的な接点、IDはRuntime操作の識別子とすることで、用途固有の制御をApplicationに閉じ、Engineは汎用の階層と姿勢操作に専念できる。名前の要求・重複の検査も意味を所有するApplicationが担当する。Model全体の配置に暗黙Rootを利用することで、Robotの用途固有座標と配置用の共通座標を混同しない。
+
+### Consequences / Supersession
+
+2027-01-01のModel 3D Facade / Transform Tree Decisionを補足する。固定Topology、IDによる直接参照、個体独立のTransform、型別Facadeの分離は維持する。

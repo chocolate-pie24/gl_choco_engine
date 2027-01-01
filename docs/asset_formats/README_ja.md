@@ -3,7 +3,7 @@
 
 # GLCE Asset File Formats
 
-最終更新: 2026-12-28
+最終更新: 2027-01-02
 
 ## 1. 目的と対象
 
@@ -17,6 +17,7 @@
 | Phong Material | `.phong_mat` | ASCII | [仕様](phong_material_ja.md) |
 | Untextured Mesh | `.umesh` | ASCII | [仕様](untextured_mesh_ja.md) |
 | Textured Mesh | `.tmesh` | ASCII | [仕様](textured_mesh_ja.md) |
+| Untextured Model | `.umesh_model` | ASCII（Section形式） | [仕様](untextured_model_ja.md) |
 | BMP | `.bmp` | Binary | [対応範囲](bmp_ja.md) |
 
 GLCE向けのAssetを生成するための変換Toolを提供している。
@@ -37,13 +38,15 @@ BMPについては個別仕様に従う。
 
 ## 3. ASCII Key / Value共通構文
 
-Version 1のGLCE独自ASCII Format（UI Geometry / Phong Material / Mesh）に適用する。
+Version 1のGLCE独自ASCII Format（UI Geometry / Phong Material / Mesh / Model）のKey / Valueに適用する。前者3種はFlatなKey / Value形式、Modelは明示的な開始・終了Markerを持つSection形式とする。
 
-- 1 logical lineにつき `key = value` を1つ記述する。空行と、先頭のSpace / Tabを除いて `#` から始まる行を無視する。
+- Key / Valueのlogical lineにつき `key = value` を1つ記述する。空行と、先頭のSpace / Tabを除いて `#` から始まる行を無視する。
 - `=` は1行に1つ。Key / Value周囲のSpace / Tabは許容する。Key内部の空白、Value内部のTab、Inline Commentは不可。Value内部のSpaceの可否は各Fieldに従う。
-- KeyはCase-sensitive。順序は任意。未知Key、重複Key、必須Key欠落、空Valueを拒否する。
+- KeyはCase-sensitive。各Scope（Flat File / Top-level / 個々のSection）内で順序は任意。未知Key、同一Scope内の重複Key、必須Key欠落、空Valueを拒否する。
 - `version = 1` を必須とする。未対応Versionは受理しない。
 - GLCEが受理するKey / Valueの長さの上限は実装上の制限であり、File Formatの仕様とは別である。
+
+Model FileはTop-levelのVersionとCoordinate / Mesh Bindingの各Sectionを持つ。Section Marker、座標階層、Transform、必須 / 任意Fieldは[Untextured Model仕様](untextured_model_ja.md)に従う。本ディレクトリではTextured Model File Formatはまだ定義しない。
 
 ## 4. Asset配置と参照
 
@@ -93,3 +96,7 @@ assets/test_scene/geometries/panel.tgeo
 ```
 
 Asset Root、SubdirectoryおよびResource Nameはユーザーが決定する。Asset Rootの基準はAssetの生成時と利用時で一致させる。
+
+## 5. Model Asset参照
+
+Untextured Model (.umesh_model)は既存のUntextured Mesh (.umesh)を参照し、MeshはGeometry (.ugeo)およびPhong Material (.phong_mat)を参照する。Modelが参照するMesh SubdirectoryはModel File配置Directoryではなく、共通のAsset Rootを基準とする。Modelは座標階層とMesh Bindingを定義する。Debug表示とRuntime制御はAssetに格納しない。

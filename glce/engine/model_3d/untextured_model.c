@@ -401,7 +401,8 @@ bool model_description_is_valid(const model_description_t* descriptor_) {
             }
         }
 
-        if(!choco_string_is_valid(coordinate->coordinate_name)) {
+        if(!choco_string_is_valid(coordinate->coordinate_name) ||
+        0 == choco_string_length(coordinate->coordinate_name)) {
             return false;
         }
     }

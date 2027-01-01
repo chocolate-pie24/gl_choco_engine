@@ -388,7 +388,8 @@ bool model_3d_config_is_valid(const model_3d_config_t* config_) {
         if(NULL == memchr(
                 config_->coordinate_names[i].coordinate_name,
                 '\0',
-                sizeof(config_->coordinate_names[i].coordinate_name))) {
+                sizeof(config_->coordinate_names[i].coordinate_name)) ||
+        '\0' == config_->coordinate_names[i].coordinate_name[0]) {
             return false;
         }
     }
@@ -712,7 +713,7 @@ static model_3d_result_t coordinate_section_load(fs_stream_t* fs_stream_, model_
                 ERROR_MESSAGE("coordinate_section_load(%s) - Unexpected end section.", model_3d_result_to_str(ret));
                 goto cleanup;
             }
-            if(!id_loaded || !parent_loaded || !translate_loaded || !rotation_loaded) {
+            if(!id_loaded || !parent_loaded || !translate_loaded || !rotation_loaded || !name_loaded) {
                 ret = MODEL_3D_UNSUPPORTED_FILE;
                 ERROR_MESSAGE("coordinate_section_load(%s) - Missing configuration value.", model_3d_result_to_str(ret));
                 goto cleanup;

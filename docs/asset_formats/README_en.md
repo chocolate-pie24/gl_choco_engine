@@ -3,7 +3,7 @@
 
 # GLCE Asset File Formats
 
-Last updated: 2026-12-28
+Last updated: 2027-01-02
 
 ## 1. Purpose and Scope
 
@@ -17,6 +17,7 @@ This directory defines the external specifications for the asset file formats ac
 | Phong Material | `.phong_mat` | ASCII | [Specification](phong_material_en.md) |
 | Untextured Mesh | `.umesh` | ASCII | [Specification](untextured_mesh_en.md) |
 | Textured Mesh | `.tmesh` | ASCII | [Specification](textured_mesh_en.md) |
+| Untextured Model | `.umesh_model` | ASCII (section-based) | [Specification](untextured_model_en.md) |
 | BMP | `.bmp` | Binary | [Supported subset](bmp_en.md) |
 
 GLCE provides conversion tools for generating native assets.
@@ -37,13 +38,15 @@ BMP files follow their individual specification.
 
 ## 3. Common ASCII Key/Value Syntax
 
-This syntax applies to Version 1 of GLCE's native ASCII formats (UI Geometry, Phong Material, and Mesh).
+This key/value syntax applies to Version 1 of GLCE's native ASCII formats (UI Geometry, Phong Material, Mesh, and Model). The first three use flat key/value files; the Model format additionally uses explicitly delimited sections.
 
-- Each logical line contains one `key = value` pair. Blank lines and lines beginning with `#` after any leading spaces or tabs are ignored.
+- Each key/value logical line contains one `key = value` pair. Blank lines and lines beginning with `#` after any leading spaces or tabs are ignored.
 - Each key/value line contains exactly one `=`. Spaces and tabs around keys and values are allowed. Whitespace within keys, tabs within values, and inline comments are not allowed. Whether spaces within values are allowed depends on the field.
-- Keys are case-sensitive and may appear in any order. Unknown keys, duplicate keys, missing required keys, and empty values are rejected.
+- Keys are case-sensitive and may appear in any order within their applicable scope (the flat file, top level, or an individual section). Unknown keys, duplicate keys in the same scope, missing required keys, and empty values are rejected.
 - `version = 1` is required. Unsupported versions are not accepted.
 - The maximum key and value lengths accepted by GLCE are implementation limits, separate from the file format specification.
+
+Model files have a top-level version and separate coordinate and mesh binding sections. See the [Untextured Model specification](untextured_model_en.md) for its section delimiters, coordinate hierarchy, transforms and required/optional fields. No Textured Model file format is specified here.
 
 ## 4. Asset Layout and References
 
@@ -93,3 +96,7 @@ assets/test_scene/geometries/panel.tgeo
 ```
 
 The asset root, subdirectory, and resource name are determined by the user. The asset root reference base must be consistent between asset generation and use.
+
+## 5. Model Asset References
+
+An Untextured Model (.umesh_model) references existing Untextured Mesh files (.umesh), which in turn reference geometry (.ugeo) and Phong material (.phong_mat) assets. Model mesh subdirectories are relative to the same asset root, not the model file's directory. A model defines the coordinate hierarchy and mesh bindings; debug visualization and runtime control are not stored in the asset.
