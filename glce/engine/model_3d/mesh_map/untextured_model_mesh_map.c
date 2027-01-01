@@ -245,12 +245,13 @@ cleanup:
     return ret;
 }
 
-untextured_model_draw_request_count_t untextured_model_mesh_map_draw_request_count_get(const untextured_model_mesh_map_t* mesh_map_, bool show_debug_aabb_) {
+model_3d_result_t untextured_model_mesh_map_draw_request_count_get(const untextured_model_mesh_map_t* mesh_map_, bool show_debug_aabb_, untextured_model_draw_request_count_t* out_requst_count_) {
+    model_3d_result_t ret = MODEL_3D_INVALID_ARGUMENT;
+
     untextured_model_draw_request_count_t request_count = { 0 };
 
-    if(NULL == mesh_map_) {
-        return request_count;
-    }
+    IF_ARG_NULL_GOTO_CLEANUP(mesh_map_, ret, MODEL_3D_INVALID_ARGUMENT);
+    IF_ARG_NULL_GOTO_CLEANUP(out_requst_count_, ret, MODEL_3D_INVALID_ARGUMENT);
 
     request_count.untextured_mesh_count = mesh_map_->mesh_count;
     if(mesh_map_->debug_aabb_created && show_debug_aabb_) {
@@ -259,7 +260,12 @@ untextured_model_draw_request_count_t untextured_model_mesh_map_draw_request_cou
         request_count.line_mesh_count = 0;
     }
 
-    return request_count;
+    *out_requst_count_ = request_count;
+
+    ret = MODEL_3D_SUCCESS;
+
+cleanup:
+    return ret;
 }
 
 // AI(Chat GPT) Generated.

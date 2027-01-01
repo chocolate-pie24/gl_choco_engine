@@ -25,7 +25,7 @@ model_3d_result_t untextured_model_mesh_map_destroy(renderer_frontend_t* rendere
 
 model_3d_result_t untextured_model_mesh_map_render_packet_push(const untextured_model_mesh_map_t* mesh_map_, const model_3d_transform_tree_t* tree_, bool show_debug_aabb_, render_packet_t* packet_);
 
-untextured_model_draw_request_count_t untextured_model_mesh_map_draw_request_count_get(const untextured_model_mesh_map_t* mesh_map_, bool show_debug_aabb_);
+model_3d_result_t untextured_model_mesh_map_draw_request_count_get(const untextured_model_mesh_map_t* mesh_map_, bool show_debug_aabb_, untextured_model_draw_request_count_t* out_request_count_);
 
 bool untextured_model_mesh_map_is_valid(const untextured_model_mesh_map_t* mesh_map_);
 
