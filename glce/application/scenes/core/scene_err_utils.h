@@ -22,13 +22,11 @@ extern "C" {
 #include "engine/systems/renderer/render_packet/core/render_packet_types.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
-#include "application/model_framework/core/model_framework_types.h"
+#include "engine/model_3d/core/model_3d_types.h"
 
 #include "application/scenes/core/scene_types.h"
 
 const char* scene_result_to_str(scene_result_t result_);
-
-scene_result_t scene_result_convert_model_framework(model_framework_result_t result_);
 
 scene_result_t scene_result_convert_general_allocator(general_allocator_result_t result_);
 
@@ -47,6 +45,8 @@ scene_result_t scene_result_convert_light(light_result_t result_);
 scene_result_t scene_result_convert_choco_string(choco_string_result_t result_);
 
 scene_result_t scene_result_convert_resource_pipeline(resource_pipeline_result_t result_);
+
+scene_result_t scene_result_convert_model_3d(model_3d_result_t result_);
 
 #ifdef __cplusplus
 }

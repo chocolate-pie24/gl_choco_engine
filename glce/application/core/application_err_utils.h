@@ -34,13 +34,10 @@ extern "C" {
 
 #include "engine/systems/renderer/renderer_backend/core/renderer_backend_types.h"
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
+#include "engine/systems/renderer/render_packet/core/render_packet_types.h"
 
 #include "engine/systems/renderer/resources/geometries/core/geometry_types.h"
 #include "engine/systems/renderer/resources/meshes/core/mesh_types.h"
-
-#include "engine/systems/renderer/render_packet/core/render_packet_types.h"
-
-#include "application/model_framework/core/model_framework_types.h"
 
 #include "application/scenes/core/scene_types.h"
 
@@ -79,8 +76,6 @@ application_result_t application_result_convert_renderer_frontend(renderer_front
 application_result_t application_result_convert_renderer_backend(renderer_backend_result_t result_);
 
 application_result_t application_result_convert_mesh(mesh_result_t result_);
-
-application_result_t application_result_convert_model_framework(model_framework_result_t result_);
 
 application_result_t application_result_convert_geometry(geometry_result_t result_);
 

@@ -13,11 +13,11 @@
 #include "engine/base/intmath.h"
 #include "engine/base/linmath.h"
 
-#include "engine/core/geometry_primitive/cone.h"
-#include "engine/core/geometry_primitive/cylinder.h"
+#include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
+
 #include "engine/core/geometry_primitive/vertex.h"
 
-#include "engine/memory/cpu_allocators/general_allocator/general_allocator.h"
+#include "engine/containers/choco_string.h"
 
 #include "engine/camera/core/camera_types.h"
 #include "engine/camera/flight_camera.h"
@@ -32,7 +32,6 @@
 #include "engine/systems/renderer/resources/geometries/generators/line_grid_geometry.h"
 
 #include "engine/systems/renderer/resources/meshes/line_mesh.h"
-#include "engine/systems/renderer/resources/meshes/untextured_mesh.h"
 
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 #include "engine/systems/renderer/resources/pipelines/import_configs/line_geometry_import_config.h"
@@ -44,24 +43,33 @@
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/line_mesh_renderer.h"
 #include "engine/systems/renderer/renderer_frontend/mesh_renderers/untextured_mesh_renderer.h"
 
-#include "application/model_framework/core/model_framework_types.h"
-#include "application/model_framework/assembly/untextured_model/model_assembly_config.h"
-#include "application/model_framework/assembly/untextured_model/model_resource_map.h"
-#include "application/model_framework/coordinates/model_transform_tree.h"
+#include "engine/model_3d/untextured_model.h"
 
 #include "application/scenes/core/scene_types.h"
 #include "application/scenes/core/scene_err_utils.h"
 
-#include "application/scenes/scene_concretes/demos/sample_robot/model_instance/sample_robot_model.h"
+typedef struct {
+    uint16_t base_yaw;
+    uint16_t shoulder_pitch;
+    uint16_t elbow_pitch;
+    uint16_t wrist_roll;
+    uint16_t left_finger;
+    uint16_t right_finger;
+    uint16_t tcp;
+} robot_coordinate_ids_t;
+
+typedef struct {
+    untextured_model_t* model;
+    robot_coordinate_ids_t coordinate_ids;
+} robot_instance_t;
 
 typedef struct sample_robot {
     // Scene Config.
     sample_robot_scene_config_t scene_config;
 
     // Robot Models.
-    untextured_model_resource_map_t* robot_resource_map;
-    sample_robot_model_t* robot1;
-    sample_robot_model_t* robot2;
+    robot_instance_t robot1;
+    robot_instance_t robot2;
     float robot_animation_time;
 
     // Floor Grid.
@@ -94,8 +102,9 @@ static scene_result_t sample_robot_draw(void* scene_concrete_, renderer_frontend
 static bool sample_robot_is_valid(const void* scene_concrete_);
 
 // Robot.
-static scene_result_t robot_resource_map_create(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, untextured_model_resource_map_t** out_resource_map_);
 static scene_result_t robot_animation_update(float delta_time_, sample_robot_t* sample_robot_);
+static scene_result_t robot_coordinate_ids_bind(const model_description_t* description_, robot_coordinate_ids_t* out_ids_);
+static scene_result_t robot_instance_create(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, vec3f_t translate_, vec3f_t rotation_, robot_instance_t* out_robot_);
 
 // Camera.
 static scene_result_t sample_robot_camera_create(const flight_camera_key_bind_t* camera_key_binds_, int framebuffer_width_, int framebuffer_height_, mat4x4f_t* out_view_matrix_, mat4x4f_t* out_projection_matrix_, flight_camera_t** out_flight_camera_);
@@ -105,8 +114,6 @@ static scene_result_t floor_grid_mesh_initialize(renderer_frontend_t* renderer_f
 
 // Render Packet.
 static scene_result_t render_packet_build(const sample_robot_t* sample_robot_, render_packet_t* packet_);
-static scene_result_t robot_draw_request_count_add(const untextured_model_resource_map_t* resource_map_, size_t* io_untextured_mesh_count_, size_t* io_line_mesh_count_);
-static scene_result_t robot_draw_requests_append(const untextured_model_resource_map_t* resource_map_, const sample_robot_model_t* robot_, render_packet_t* packet_);
 
 // Scene Vtable.
 static const scene_vtable_t s_sample_robot_vtable = {
@@ -125,24 +132,24 @@ const scene_vtable_t* sample_robot_vtable_get(void) {
 static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend_, const void* scene_config_, const char* asset_root_path_, int framebuffer_width_, int framebuffer_height_, void** out_scene_concrete_) {
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
-    model_framework_result_t ret_model_framework = MODEL_FRAMEWORK_INVALID_ARGUMENT;
     general_allocator_result_t ret_general_allocator = GENERAL_ALLOCATOR_INVALID_ARGUMENT;
     render_packet_result_t ret_render_packet = RENDER_PACKET_INVALID_ARGUMENT;
     light_result_t ret_light = LIGHT_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+    model_3d_result_t ret_model_3d = MODEL_3D_INVALID_ARGUMENT;
 
     const sample_robot_scene_config_t* scene_config = NULL;
     sample_robot_t* tmp_sample_robot = NULL;
-    untextured_model_resource_map_t* tmp_resource_map = NULL;
     flight_camera_t* tmp_flight_camera = NULL;
-    sample_robot_model_t* tmp_robot1 = NULL;
-    sample_robot_model_t* tmp_robot2 = NULL;
     render_packet_t* tmp_render_packet = NULL;
     mat4x4f_t tmp_floor_grid_model_matrix = { 0 };
 
     mat4x4f_t tmp_view_matrix = { 0 };
     mat4x4f_t tmp_projection_matrix = { 0 };
     line_mesh_t tmp_floor_grid_mesh = { 0 };
+
+    robot_instance_t tmp_robot1 = { 0 };
+    robot_instance_t tmp_robot2 = { 0 };
 
     bool floor_grid_mesh_imported = false;
 
@@ -168,13 +175,6 @@ static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("sample_robot_create(%s) - render_packet_create failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    // Model Resource Map.
-    ret = robot_resource_map_create(renderer_frontend_, asset_root_path_, &tmp_resource_map);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("sample_robot_create(%s) - robot_resource_map_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
@@ -205,26 +205,16 @@ static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend
     }
 
     // Sample Robot1.
-    ret = sample_robot_model_create(tmp_resource_map, &tmp_robot1);
+    ret = robot_instance_create(renderer_frontend_, asset_root_path_, vec3f_initialize(-135.0f, 0.0f, -600.0f), vec3f_initialize(270.0f, 0.0f, 0.0f), &tmp_robot1);
     if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("sample_robot_create(%s) - sample_robot_model_create failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    ret = sample_robot_model_placement_set(vec3f_initialize(-135.0f, 0.0f, -600.0f), vec3f_initialize(270.0f, 0.0f, 0.0f), tmp_robot1);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("sample_robot_create(%s) - sample_robot_model_placement_set failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("sample_robot_create(%s) - robot_instance_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
     // Sample Robot2.
-    ret = sample_robot_model_create(tmp_resource_map, &tmp_robot2);
+    ret = robot_instance_create(renderer_frontend_, asset_root_path_, vec3f_initialize(150.0f, 0.0f, -1000.0f), vec3f_initialize(270.0f, 0.0f, 0.0f), &tmp_robot2);
     if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("sample_robot_create(%s) - sample_robot_model_create failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    ret = sample_robot_model_placement_set(vec3f_initialize(150.0f, 0.0f, -1000.0f), vec3f_initialize(270.0f, 0.0f, 0.0f), tmp_robot2);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("sample_robot_create(%s) - sample_robot_model_placement_set failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("sample_robot_create(%s) - robot_instance_create failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
@@ -238,7 +228,6 @@ static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend
     floor_grid_mesh_imported = true;
 
     tmp_sample_robot->scene_config = *(const sample_robot_scene_config_t*)scene_config_;
-    tmp_sample_robot->robot_resource_map = tmp_resource_map;
     tmp_sample_robot->flight_camera = tmp_flight_camera;
     tmp_sample_robot->robot1 = tmp_robot1;
     tmp_sample_robot->robot2 = tmp_robot2;
@@ -262,9 +251,8 @@ static scene_result_t sample_robot_create(renderer_frontend_t* renderer_frontend
     // Output.
     *out_scene_concrete_ = (void*)tmp_sample_robot;
     tmp_sample_robot = NULL;
-    tmp_resource_map = NULL;
-    tmp_robot1 = NULL;
-    tmp_robot2 = NULL;
+    tmp_robot1.model = NULL;
+    tmp_robot2.model = NULL;
     tmp_flight_camera = NULL;
     tmp_render_packet = NULL;
 
@@ -282,11 +270,22 @@ cleanup:
             return ret;
         }
     }
-    if(NULL != tmp_robot2) {
-        sample_robot_model_destroy(&tmp_robot2);
+    if(NULL != tmp_robot2.model) {
+        ret_model_3d = untextured_model_destroy(renderer_frontend_, &tmp_robot2.model);
+        if(MODEL_3D_SUCCESS != ret_model_3d) {
+            ret = SCENE_DATA_CORRUPTED;
+            ERROR_MESSAGE("sample_robot_create(%s) - Robot instance rollback failed.", scene_result_to_str(ret));
+            return ret;
+        }
     }
-    if(NULL != tmp_robot1) {
-        sample_robot_model_destroy(&tmp_robot1);
+
+    if(NULL != tmp_robot1.model) {
+        ret_model_3d = untextured_model_destroy(renderer_frontend_, &tmp_robot1.model);
+        if(MODEL_3D_SUCCESS != ret_model_3d) {
+            ret = SCENE_DATA_CORRUPTED;
+            ERROR_MESSAGE("sample_robot_create(%s) - Robot instance rollback failed.", scene_result_to_str(ret));
+            return ret;
+        }
     }
     if(NULL != tmp_render_packet) {
         render_packet_destroy(&tmp_render_packet);
@@ -294,25 +293,18 @@ cleanup:
     if(NULL != tmp_flight_camera) {
         flight_camera_destroy(&tmp_flight_camera);
     }
-    if(NULL != tmp_resource_map && NULL != renderer_frontend_) {
-        ret_model_framework = untextured_model_resource_map_destroy(renderer_frontend_, &tmp_resource_map);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = SCENE_DATA_CORRUPTED;
-            ERROR_MESSAGE("sample_robot_create(%s) - untextured_model_resource_map_destroy failed.", scene_result_to_str(ret));
-            return ret;
-        }
-    }
     if(NULL != tmp_sample_robot) {
         general_allocator_free((void**)&tmp_sample_robot, GENERAL_ALLOCATOR_MEMORY_TAG_APPLICATION);
     }
     return ret;
 }
 
+// TODO: そのうちresult codeを返す形に変更する
 static void sample_robot_destroy(renderer_frontend_t* renderer_frontend_, void** scene_concrete_) {
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
-    model_framework_result_t ret_model_framework = MODEL_FRAMEWORK_INVALID_ARGUMENT;
     renderer_frontend_result_t ret_renderer_frontend = RENDERER_FRONTEND_INVALID_ARGUMENT;
+    model_3d_result_t ret_model_3d = MODEL_3D_INVALID_ARGUMENT;
 
     if(NULL == scene_concrete_ || NULL == *scene_concrete_ || NULL == renderer_frontend_) {
         return;
@@ -333,13 +325,19 @@ static void sample_robot_destroy(renderer_frontend_t* renderer_frontend_, void**
     }
 
     render_packet_destroy(&sample_robot->render_packet);
-    sample_robot_model_destroy(&sample_robot->robot1);
-    sample_robot_model_destroy(&sample_robot->robot2);
     flight_camera_destroy(&sample_robot->flight_camera);
 
-    ret_model_framework = untextured_model_resource_map_destroy(renderer_frontend_, &sample_robot->robot_resource_map);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ERROR_MESSAGE("sample_robot_destroy(%s) - untextured_model_resource_map_destroy failed.", scene_result_to_str(SCENE_DATA_CORRUPTED));
+    ret_model_3d = untextured_model_destroy(renderer_frontend_, &sample_robot->robot1.model);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("sample_robot_destroy(%s) - untextured_model_destroy failed.", scene_result_to_str(ret));
+        return;
+    }
+
+    ret_model_3d = untextured_model_destroy(renderer_frontend_, &sample_robot->robot2.model);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("sample_robot_destroy(%s) - untextured_model_destroy failed.", scene_result_to_str(ret));
         return;
     }
 
@@ -491,131 +489,223 @@ static bool sample_robot_is_valid(const void* scene_concrete_) {
         return false;
     }
 
-    const sample_robot_t* sample_robot = (const sample_robot_t*)scene_concrete_;
-
-    if(!general_allocator_ptr_is_allocated(sample_robot)) {
-        return false;
-    }
-
-    // Owned Model Resource Map.
-    if(NULL == sample_robot->robot_resource_map) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(sample_robot->robot_resource_map)) {
-        return false;
-    }
-    if(!untextured_model_resource_map_is_valid(sample_robot->robot_resource_map)) {
-        return false;
-    }
-
-    // Owned Robot Instances.
-    if(NULL == sample_robot->robot1 || NULL == sample_robot->robot2) {
-        return false;
-    }
-    if(sample_robot->robot1 == sample_robot->robot2) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(sample_robot->robot1) ||
-       !general_allocator_ptr_is_allocated(sample_robot->robot2)) {
-        return false;
-    }
-    if(!sample_robot_model_is_valid(sample_robot->robot1) ||
-       !sample_robot_model_is_valid(sample_robot->robot2)) {
-        return false;
-    }
-
-    // Each Robot owns an independent Transform Tree.
-    if(sample_robot->robot1->transform_tree ==
-       sample_robot->robot2->transform_tree) {
-        return false;
-    }
-
-    // Owned Camera.
-    if(NULL == sample_robot->flight_camera) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(sample_robot->flight_camera)) {
-        return false;
-    }
-    if(!flight_camera_is_valid(sample_robot->flight_camera)) {
-        return false;
-    }
-
-    // Owned Render Packet.
-    if(NULL == sample_robot->render_packet) {
-        return false;
-    }
-    if(!general_allocator_ptr_is_allocated(sample_robot->render_packet)) {
-        return false;
-    }
-    if(!render_packet_is_valid(sample_robot->render_packet)) {
-        return false;
-    }
-
-    // Animation / Camera Configuration.
-    if(!isfinite(sample_robot->robot_animation_time) ||
-       !isfinite(sample_robot->camera_speed)) {
-        return false;
-    }
-    if(sample_robot->camera_speed < 0.0f) {
-        return false;
-    }
-
-    // Matrices.
-    if(!mat4f_is_finite(&sample_robot->floor_grid_model_matrix) || !mat4f_is_finite(&sample_robot->view_matrix) || !mat4f_is_finite(&sample_robot->projection_matrix)) {
-        return false;
-    }
-
-    // Lighting.
-    if(!directional_light_is_valid(&sample_robot->directional_light)) {
-        return false;
-    }
-    if(!ambient_light_is_valid(&sample_robot->ambient_light)) {
-        return false;
-    }
-
     return true;
 }
 
-static scene_result_t robot_resource_map_create(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, untextured_model_resource_map_t** out_resource_map_) {
+// AI(Chat GPT) Generated.
+static scene_result_t robot_animation_update(float delta_time_, sample_robot_t* sample_robot_) {
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
-    model_framework_result_t ret_model_framework = MODEL_FRAMEWORK_INVALID_ARGUMENT;
+    model_3d_result_t ret_model_3d = MODEL_3D_INVALID_ARGUMENT;
 
-    untextured_model_assembly_config_t* config = NULL;
-    untextured_model_resource_map_t* tmp_resource_map = NULL;
+    robot_instance_t* robot1 = NULL;
+    robot_instance_t* robot2 = NULL;
 
-    // Debug Axis Configuration.
-    const uint32_t segment_count = 32;
-    const cone_t cone = { .height = 10.0f, .radius = 10.0f };
-    const cylinder_t cylinder = { .height = 30.0f, .radius = 5.0f };
+    float next_animation_time = 0.0f;
+    float left_finger_angle = 0.0f;
 
-    bool config_created = false;
+    IF_ARG_NULL_GOTO_CLEANUP(sample_robot_, ret, SCENE_INVALID_ARGUMENT);
+
+    robot1 = &sample_robot_->robot1;
+    robot2 = &sample_robot_->robot2;
+
+    next_animation_time = sample_robot_->robot_animation_time + delta_time_;
+
+    // Robot 1.
+
+    // Base: continuous rotation (30 deg/sec).
+    ret_model_3d = untextured_model_rotation_set(
+        robot1->model,
+        robot1->coordinate_ids.base_yaw,
+        vec3f_initialize(0.0f, 0.0f, fmodf(30.0f * next_animation_time, 360.0f))
+    );
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_animation_update(%s) - Failed to update robot1 base yaw.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Shoulder: smooth oscillation (-45 to 0 deg).
+    ret_model_3d = untextured_model_rotation_set(
+        robot1->model,
+        robot1->coordinate_ids.shoulder_pitch,
+        vec3f_initialize(0.0f, -22.5f + 22.5f * cosf(0.8f * next_animation_time), 0.0f)
+    );
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_animation_update(%s) - Failed to update robot1 shoulder pitch.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Robot 2.
+
+    // Wrist: continuous rotation (40 deg/sec).
+    ret_model_3d = untextured_model_rotation_set(
+        robot2->model,
+        robot2->coordinate_ids.wrist_roll,
+        vec3f_initialize(fmodf(40.0f * next_animation_time, 360.0f), 0.0f, 0.0f)
+    );
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_animation_update(%s) - Failed to update robot2 wrist roll.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Elbow: smooth oscillation (-45 to 45 deg).
+    ret_model_3d = untextured_model_rotation_set(
+        robot2->model,
+        robot2->coordinate_ids.elbow_pitch,
+        vec3f_initialize(0.0f, 45.0f * sinf(0.6f * next_animation_time), 0.0f)
+    );
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_animation_update(%s) - Failed to update robot2 elbow pitch.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Gripper: symmetric opening and closing.
+    left_finger_angle = 22.5f * (1.0f - cosf(1.2f * next_animation_time));
+
+    ret_model_3d = untextured_model_rotation_set(
+        robot2->model,
+        robot2->coordinate_ids.left_finger,
+        vec3f_initialize(0.0f, 0.0f, left_finger_angle)
+    );
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_animation_update(%s) - Failed to update robot2 left finger.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_model_3d = untextured_model_rotation_set(
+        robot2->model,
+        robot2->coordinate_ids.right_finger,
+        vec3f_initialize(0.0f, 0.0f, -left_finger_angle)
+    );
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_animation_update(%s) - Failed to update robot2 right finger.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    sample_robot_->robot_animation_time = next_animation_time;
+
+    ret = SCENE_SUCCESS;
+
+cleanup:
+    return ret;
+}
+
+// AI(Chat GPT) Generated.
+static scene_result_t robot_coordinate_ids_bind(const model_description_t* description_, robot_coordinate_ids_t* out_ids_) {
+
+    robot_coordinate_ids_t tmp_ids = { 0 };
+
+    const struct {
+        const char* name;
+        uint16_t* coordinate_id;
+    } bindings[] = {
+        { "base_yaw",       &tmp_ids.base_yaw },
+        { "shoulder_pitch", &tmp_ids.shoulder_pitch },
+        { "elbow_pitch",    &tmp_ids.elbow_pitch },
+        { "wrist_roll",     &tmp_ids.wrist_roll },
+        { "left_finger",    &tmp_ids.left_finger },
+        { "right_finger",   &tmp_ids.right_finger },
+        { "tcp",            &tmp_ids.tcp },
+    };
+
+    const size_t binding_count =
+        sizeof(bindings) / sizeof(bindings[0]);
+
+    if(NULL == description_ || NULL == out_ids_) {
+        return SCENE_INVALID_ARGUMENT;
+    }
+
+    for(size_t i = 0; i != description_->coordinate_count; ++i) {
+        const coordinate_description_t* coordinate =
+            &description_->coordinate_descriptions[i];
+
+        for(size_t j = 0; j != binding_count; ++j) {
+            if(choco_string_is_equal(
+                choco_string_c_str(coordinate->coordinate_name),
+                bindings[j].name)) {
+
+                if(0 != *bindings[j].coordinate_id) {
+                    ERROR_MESSAGE(
+                        "robot_coordinate_ids_bind - Duplicate coordinate name: %s.",
+                        bindings[j].name
+                    );
+                    return SCENE_RUNTIME_ERROR;
+                }
+
+                *bindings[j].coordinate_id =
+                    coordinate->coordinate_id;
+
+                break;
+            }
+        }
+    }
+
+    for(size_t i = 0; i != binding_count; ++i) {
+        if(0 == *bindings[i].coordinate_id) {
+            ERROR_MESSAGE(
+                "robot_coordinate_ids_bind - Coordinate not found: %s.",
+                bindings[i].name
+            );
+            return SCENE_RUNTIME_ERROR;
+        }
+    }
+
+    *out_ids_ = tmp_ids;
+
+    return SCENE_SUCCESS;
+}
+
+static scene_result_t robot_instance_create(renderer_frontend_t* renderer_frontend_, const char* asset_root_path_, vec3f_t translate_, vec3f_t rotation_, robot_instance_t* out_robot_) {
+    scene_result_t ret = SCENE_INVALID_ARGUMENT;
+
+    model_3d_result_t ret_model_3d = MODEL_3D_INVALID_ARGUMENT;
+
+    untextured_model_t* tmp_model = NULL;
+    model_description_t* tmp_description = NULL;
+    robot_coordinate_ids_t tmp_ids = { 0 };
 
     IF_ARG_NULL_GOTO_CLEANUP(renderer_frontend_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(asset_root_path_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(out_resource_map_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NOT_NULL_GOTO_CLEANUP(*out_resource_map_, ret, SCENE_BAD_OPERATION);
+    IF_ARG_NULL_GOTO_CLEANUP(out_robot_, ret, SCENE_INVALID_ARGUMENT);
 
-    ret = sample_robot_model_dummy_config_loader(&config);
+    ret_model_3d = untextured_model_create(renderer_frontend_, asset_root_path_, "sample_robot_scene/models", "robot_sample", true, vec4u8_initialize(255, 0, 0, 255), &tmp_model, &tmp_description);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_instance_create(%s) - untextured_model_create failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret = robot_coordinate_ids_bind(tmp_description, &tmp_ids);
     if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("robot_resource_map_create(%s) - sample_robot_model_dummy_config_loader failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    config_created = true;
-
-    // Model Resource Map.
-    ret_model_framework = untextured_model_resource_map_create(renderer_frontend_, "sample_robot_resource_map", config, asset_root_path_, vec4u8_initialize(255, 0, 0, 255), &cone, &cylinder, segment_count, &tmp_resource_map);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_resource_map_create(%s) - untextured_model_resource_map_create failed.", scene_result_to_str(ret));
+        ERROR_MESSAGE("robot_instance_create(%s) - robot_coordinate_ids_bind failed.", scene_result_to_str(ret));
         goto cleanup;
     }
 
-    untextured_model_assembly_config_destroy(&config);
+    model_description_destroy(&tmp_description);
 
-    *out_resource_map_ = tmp_resource_map;
-    tmp_resource_map = NULL;
+    ret_model_3d = untextured_model_translate_set(tmp_model, 0, translate_);    // coordinate_id = 0: root node
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_instance_create(%s) - untextured_model_translate_set failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    ret_model_3d = untextured_model_rotation_set(tmp_model, 0, rotation_);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("robot_instance_create(%s) - untextured_model_rotation_set failed.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    out_robot_->coordinate_ids = tmp_ids;
+    out_robot_->model = tmp_model;
+    tmp_model = NULL;
 
     ret = SCENE_SUCCESS;
 
@@ -623,70 +713,17 @@ cleanup:
     if(SCENE_DATA_CORRUPTED == ret || SCENE_SUCCESS == ret) {
         return ret;
     }
-    if(config_created) {
-        untextured_model_assembly_config_destroy(&config);
+    if(NULL != tmp_model) {
+        ret_model_3d = untextured_model_destroy(renderer_frontend_, &tmp_model);
+        if(MODEL_3D_SUCCESS != ret_model_3d) {
+            ret = SCENE_DATA_CORRUPTED;
+            ERROR_MESSAGE("robot_instance_create(%s) - Model rollback failed.", scene_result_to_str(ret));
+            goto cleanup;
+        }
     }
-    if(NULL != renderer_frontend_ && NULL != tmp_resource_map) {
-        untextured_model_resource_map_destroy(renderer_frontend_, &tmp_resource_map);
+    if(NULL != tmp_description) {
+        model_description_destroy(&tmp_description);
     }
-    return ret;
-}
-
-static scene_result_t robot_animation_update(float delta_time_, sample_robot_t* sample_robot_) {
-    // Chat GPT Generated.
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    sample_robot_posture_t robot1_posture = { 0 };
-    sample_robot_posture_t robot2_posture = { 0 };
-
-    float next_animation_time = 0.0f;
-
-    // Preconditions.
-    IF_ARG_NULL_GOTO_CLEANUP(sample_robot_, ret, SCENE_INVALID_ARGUMENT);
-
-    // Prepare.
-    next_animation_time = sample_robot_->robot_animation_time + delta_time_;
-
-    robot1_posture = sample_robot_->robot1->posture;
-    robot2_posture = sample_robot_->robot2->posture;
-
-    // Robot 1.
-    // Base: continuous rotation (30 deg/sec).
-    robot1_posture.base_motor_angle = fmodf(30.0f * next_animation_time, 360.0f);
-
-    // Shoulder: smooth oscillation (-45 to 0 deg).
-    robot1_posture.shoulder_motor_angle = -22.5f + 22.5f * cosf(0.8f * next_animation_time);
-
-    // Robot 2.
-    // Wrist: continuous rotation (40 deg/sec).
-    robot2_posture.wrist_motor_angle = fmodf(40.0f * next_animation_time, 360.0f);
-
-    // Elbow: smooth oscillation (-45 to 45 deg).
-    robot2_posture.elbow_motor_angle = 45.0f * sinf(0.6f * next_animation_time);
-
-    // Gripper: symmetric opening and closing.
-    robot2_posture.left_finger_angle = 22.5f * (1.0f - cosf(1.2f * next_animation_time));
-    robot2_posture.right_finger_angle = -robot2_posture.left_finger_angle;
-
-    // Update robot postures.
-    ret = sample_robot_model_posture_set(&robot1_posture, sample_robot_->robot1);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("robot_animation_update(%s) - sample_robot_model_posture_set failed for robot1.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret = sample_robot_model_posture_set(&robot2_posture, sample_robot_->robot2);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("robot_animation_update(%s) - sample_robot_model_posture_set failed for robot2.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    // Commit.
-    sample_robot_->robot_animation_time = next_animation_time;
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
     return ret;
 }
 
@@ -803,10 +840,17 @@ cleanup:
     return ret;
 }
 
+// AI(Chat GPT) Generated.
 static scene_result_t render_packet_build(const sample_robot_t* sample_robot_, render_packet_t* packet_) {
     scene_result_t ret = SCENE_INVALID_ARGUMENT;
 
+    model_3d_result_t ret_model_3d = MODEL_3D_INVALID_ARGUMENT;
     render_packet_result_t ret_render_packet = RENDER_PACKET_INVALID_ARGUMENT;
+
+    const bool show_debug_aabb = true;
+
+    untextured_model_draw_request_count_t robot1_request_count = { 0 };
+    untextured_model_draw_request_count_t robot2_request_count = { 0 };
 
     size_t untextured_mesh_count = 0;
     size_t line_mesh_count = 0;
@@ -814,19 +858,43 @@ static scene_result_t render_packet_build(const sample_robot_t* sample_robot_, r
     IF_ARG_NULL_GOTO_CLEANUP(sample_robot_, ret, SCENE_INVALID_ARGUMENT);
     IF_ARG_NULL_GOTO_CLEANUP(packet_, ret, SCENE_INVALID_ARGUMENT);
 
-    ret = robot_draw_request_count_add(sample_robot_->robot_resource_map, &untextured_mesh_count, &line_mesh_count);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("render_packet_build(%s) - robot_draw_request_count_add failed.", scene_result_to_str(ret));
+    // Draw Request Counts.
+    ret_model_3d = untextured_model_draw_request_count_get(sample_robot_->robot1.model, show_debug_aabb, &robot1_request_count);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("render_packet_build(%s) - untextured_model_draw_request_count_get failed for robot1.", scene_result_to_str(ret));
         goto cleanup;
     }
-    ret = robot_draw_request_count_add(sample_robot_->robot_resource_map, &untextured_mesh_count, &line_mesh_count);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("render_packet_build(%s) - robot_draw_request_count_add failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    line_mesh_count++;  // floor grid mesh
 
+    ret_model_3d = untextured_model_draw_request_count_get(sample_robot_->robot2.model, show_debug_aabb, &robot2_request_count);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("render_packet_build(%s) - untextured_model_draw_request_count_get failed for robot2.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    if(!size_add_checked(robot1_request_count.untextured_mesh_count, robot2_request_count.untextured_mesh_count, &untextured_mesh_count)) {
+        ret = SCENE_OVERFLOW;
+        ERROR_MESSAGE("render_packet_build(%s) - Untextured mesh count overflow.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    if(!size_add_checked(robot1_request_count.line_mesh_count, robot2_request_count.line_mesh_count, &line_mesh_count)) {
+        ret = SCENE_OVERFLOW;
+        ERROR_MESSAGE("render_packet_build(%s) - Line mesh count overflow.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Floor Grid.
+    if(!size_add_checked(line_mesh_count, 1, &line_mesh_count)) {
+        ret = SCENE_OVERFLOW;
+        ERROR_MESSAGE("render_packet_build(%s) - Line mesh count overflow.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Render Packet Initialization.
     render_packet_deinitialize(packet_);
+
     ret_render_packet = render_packet_initialize(line_mesh_count, 0, 0, untextured_mesh_count, 0, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
@@ -834,215 +902,27 @@ static scene_result_t render_packet_build(const sample_robot_t* sample_robot_, r
         goto cleanup;
     }
 
-    ret = robot_draw_requests_append(sample_robot_->robot_resource_map, sample_robot_->robot1, packet_);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("render_packet_build(%s) - robot_draw_requests_append failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    ret = robot_draw_requests_append(sample_robot_->robot_resource_map, sample_robot_->robot2, packet_);
-    if(SCENE_SUCCESS != ret) {
-        ERROR_MESSAGE("render_packet_build(%s) - robot_draw_requests_append failed.", scene_result_to_str(ret));
+    // Robot Models.
+    ret_model_3d = untextured_model_render_packet_push(sample_robot_->robot1.model, show_debug_aabb, packet_);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("render_packet_build(%s) - untextured_model_render_packet_push failed for robot1.", scene_result_to_str(ret));
         goto cleanup;
     }
 
+    ret_model_3d = untextured_model_render_packet_push(sample_robot_->robot2.model, show_debug_aabb, packet_);
+    if(MODEL_3D_SUCCESS != ret_model_3d) {
+        ret = scene_result_convert_model_3d(ret_model_3d);
+        ERROR_MESSAGE("render_packet_build(%s) - untextured_model_render_packet_push failed for robot2.", scene_result_to_str(ret));
+        goto cleanup;
+    }
+
+    // Floor Grid.
     ret_render_packet = render_packet_line_mesh_push(&sample_robot_->floor_grid_mesh, &sample_robot_->floor_grid_model_matrix, packet_);
     if(RENDER_PACKET_SUCCESS != ret_render_packet) {
         ret = scene_result_convert_render_packet(ret_render_packet);
         ERROR_MESSAGE("render_packet_build(%s) - render_packet_line_mesh_push failed.", scene_result_to_str(ret));
         goto cleanup;
-    }
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-static scene_result_t robot_draw_request_count_add(const untextured_model_resource_map_t* resource_map_, size_t* io_untextured_mesh_count_, size_t* io_line_mesh_count_) {
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    model_framework_result_t ret_model_framework = MODEL_FRAMEWORK_INVALID_ARGUMENT;
-
-    size_t tmp_untextured_mesh_count = 0;
-    size_t tmp_debug_axis_mesh_count = 0;
-    size_t tmp_debug_aabb_mesh_count = 0;
-
-    size_t result_untextured_mesh_count = 0;
-    size_t result_line_mesh_count = 0;
-
-    IF_ARG_NULL_GOTO_CLEANUP(resource_map_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(io_untextured_mesh_count_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(io_line_mesh_count_, ret, SCENE_INVALID_ARGUMENT);
-
-    ret_model_framework = untextured_model_resource_map_untextured_mesh_count_get(resource_map_, &tmp_untextured_mesh_count);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_draw_request_count_add(%s) - untextured_model_resource_map_untextured_mesh_count_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!size_add_checked(tmp_untextured_mesh_count, *io_untextured_mesh_count_, &result_untextured_mesh_count)) {
-        ret = SCENE_OVERFLOW;
-        ERROR_MESSAGE("robot_draw_request_count_add(%s) - Untextured mesh count overflow.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_model_framework = untextured_model_resource_map_debug_axis_mesh_count_get(resource_map_, &tmp_debug_axis_mesh_count);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_draw_request_count_add(%s) - untextured_model_resource_map_debug_axis_mesh_count_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!size_add_checked(result_untextured_mesh_count, tmp_debug_axis_mesh_count, &result_untextured_mesh_count)) {
-        ret = SCENE_OVERFLOW;
-        ERROR_MESSAGE("robot_draw_request_count_add(%s) - Untextured mesh count overflow.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    ret_model_framework = untextured_model_resource_map_debug_aabb_mesh_count_get(resource_map_, &tmp_debug_aabb_mesh_count);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_draw_request_count_add(%s) - untextured_model_resource_map_debug_aabb_mesh_count_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    if(!size_add_checked(tmp_debug_aabb_mesh_count, *io_line_mesh_count_, &result_line_mesh_count)) {
-        ret = SCENE_OVERFLOW;
-        ERROR_MESSAGE("robot_draw_request_count_add(%s) - Line mesh count overflow.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    *io_line_mesh_count_ = result_line_mesh_count;
-    *io_untextured_mesh_count_ = result_untextured_mesh_count;
-
-    ret = SCENE_SUCCESS;
-
-cleanup:
-    return ret;
-}
-
-static scene_result_t robot_draw_requests_append(const untextured_model_resource_map_t* resource_map_, const sample_robot_model_t* robot_, render_packet_t* packet_) {
-    scene_result_t ret = SCENE_INVALID_ARGUMENT;
-
-    model_framework_result_t ret_model_framework = MODEL_FRAMEWORK_INVALID_ARGUMENT;
-    render_packet_result_t ret_render_packet = RENDER_PACKET_INVALID_ARGUMENT;
-
-    size_t mesh_count = 0;
-    uint16_t coordinate_id = 0;
-
-    untextured_mesh_t untextured_mesh = { 0 };
-    line_mesh_t line_mesh = { 0 };
-    mat4x4f_t model_matrix = { 0 };
-
-    // Preconditions.
-    IF_ARG_NULL_GOTO_CLEANUP(resource_map_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(robot_, ret, SCENE_INVALID_ARGUMENT);
-    IF_ARG_NULL_GOTO_CLEANUP(packet_, ret, SCENE_INVALID_ARGUMENT);
-
-    // Untextured Mesh.
-    ret_model_framework = untextured_model_resource_map_untextured_mesh_count_get(resource_map_, &mesh_count);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_draw_requests_append(%s) - untextured_model_resource_map_untextured_mesh_count_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    if(UINT16_MAX < mesh_count) {
-        ret = SCENE_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("robot_draw_requests_append(%s) - Mesh count limit exceeded.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    for(size_t i = 0; i < mesh_count; ++i) {
-        ret_model_framework = untextured_model_resource_map_untextured_mesh_binding_get(resource_map_, (uint16_t)i, &untextured_mesh, &coordinate_id);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = scene_result_convert_model_framework(ret_model_framework);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - untextured_model_resource_map_untextured_mesh_binding_get failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_model_framework = model_transform_tree_world_matrix_get(robot_->transform_tree, coordinate_id, &model_matrix);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = scene_result_convert_model_framework(ret_model_framework);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - model_transform_tree_world_matrix_get failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_render_packet = render_packet_untextured_mesh_push(&untextured_mesh, &model_matrix, packet_);
-        if(RENDER_PACKET_SUCCESS != ret_render_packet) {
-            ret = scene_result_convert_render_packet(ret_render_packet);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - render_packet_untextured_mesh_push failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-    }
-
-    // Debug Axis.
-    ret_model_framework = untextured_model_resource_map_debug_axis_mesh_count_get(resource_map_, &mesh_count);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_draw_requests_append(%s) - untextured_model_resource_map_debug_axis_mesh_count_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    if(UINT16_MAX < mesh_count) {
-        ret = SCENE_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("robot_draw_requests_append(%s) - Mesh count limit exceeded.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    for(size_t i = 0; i < mesh_count; ++i) {
-        ret_model_framework = untextured_model_resource_map_debug_axis_mesh_binding_get(resource_map_, (uint16_t)i, &untextured_mesh, &coordinate_id);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = scene_result_convert_model_framework(ret_model_framework);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - untextured_model_resource_map_debug_axis_mesh_binding_get failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_model_framework = model_transform_tree_world_matrix_get(robot_->transform_tree, coordinate_id, &model_matrix);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = scene_result_convert_model_framework(ret_model_framework);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - model_transform_tree_world_matrix_get failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_render_packet = render_packet_untextured_mesh_push(&untextured_mesh, &model_matrix, packet_);
-        if(RENDER_PACKET_SUCCESS != ret_render_packet) {
-            ret = scene_result_convert_render_packet(ret_render_packet);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - render_packet_untextured_mesh_push failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-    }
-
-    // Debug AABB.
-    ret_model_framework = untextured_model_resource_map_debug_aabb_mesh_count_get(resource_map_, &mesh_count);
-    if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-        ret = scene_result_convert_model_framework(ret_model_framework);
-        ERROR_MESSAGE("robot_draw_requests_append(%s) - untextured_model_resource_map_debug_aabb_mesh_count_get failed.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-    if(UINT16_MAX < mesh_count) {
-        ret = SCENE_LIMIT_EXCEEDED;
-        ERROR_MESSAGE("robot_draw_requests_append(%s) - Mesh count limit exceeded.", scene_result_to_str(ret));
-        goto cleanup;
-    }
-
-    for(size_t i = 0; i < mesh_count; ++i) {
-        ret_model_framework = untextured_model_resource_map_debug_aabb_mesh_binding_get(resource_map_, (uint16_t)i, &line_mesh, &coordinate_id);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = scene_result_convert_model_framework(ret_model_framework);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - untextured_model_resource_map_debug_aabb_mesh_binding_get failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_model_framework = model_transform_tree_world_matrix_get(robot_->transform_tree, coordinate_id, &model_matrix);
-        if(MODEL_FRAMEWORK_SUCCESS != ret_model_framework) {
-            ret = scene_result_convert_model_framework(ret_model_framework);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - model_transform_tree_world_matrix_get failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
-
-        ret_render_packet = render_packet_line_mesh_push(&line_mesh, &model_matrix, packet_);
-        if(RENDER_PACKET_SUCCESS != ret_render_packet) {
-            ret = scene_result_convert_render_packet(ret_render_packet);
-            ERROR_MESSAGE("robot_draw_requests_append(%s) - render_packet_line_mesh_push failed.", scene_result_to_str(ret));
-            goto cleanup;
-        }
     }
 
     ret = SCENE_SUCCESS;

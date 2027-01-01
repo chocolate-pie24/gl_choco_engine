@@ -1,4 +1,5 @@
-# Sample Robot v5 — common motor geometry
+# Sample Robot Model
+# Coordinate ID 0 is implicitly created by the engine.
 
 version = 1
 
@@ -74,7 +75,7 @@ translate = [62.0, 0.0, 0.0]
 rotation = [0.0, 0.0, 0.0]
 [/coordinate]
 
-# Base motor housing (fixed to world / foundation)
+# Base motor housing
 [coordinate]
 name = base_motor_housing
 id = 9
@@ -83,7 +84,7 @@ translate = [0.0, 0.0, 0.0]
 rotation = [0.0, 0.0, 0.0]
 [/coordinate]
 
-# Fixed foundation (separate from yaw rotation)
+# Fixed foundation
 [coordinate]
 name = fixed_foundation
 id = 13
@@ -92,7 +93,7 @@ translate = [0.0, 0.0, 0.0]
 rotation = [0.0, 0.0, 0.0]
 [/coordinate]
 
-# Motor mount / shoulder Y
+# Shoulder motor mount
 [coordinate]
 name = motor_mount_shoulder_y
 id = 10
@@ -101,7 +102,7 @@ translate = [0.0, 0.0, 140.0]
 rotation = [-90.0, 0.0, 0.0]
 [/coordinate]
 
-# Motor mount / elbow Y
+# Elbow motor mount
 [coordinate]
 name = motor_mount_elbow_y
 id = 11
@@ -110,7 +111,7 @@ translate = [150.0, 0.0, 0.0]
 rotation = [-90.0, 0.0, 0.0]
 [/coordinate]
 
-# Motor mount / wrist X
+# Wrist motor mount
 [coordinate]
 name = motor_mount_wrist_x
 id = 12
@@ -119,119 +120,83 @@ translate = [120.0, 0.0, 0.0]
 rotation = [0.0, 90.0, 0.0]
 [/coordinate]
 
+
+# Mesh bindings
+
 [mesh]
 name = base_motor_mount
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = base_motor_mount
-material = link_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 1
 [/mesh]
 
 [mesh]
 name = base_support
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = base_support
-material = link_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 13
 [/mesh]
 
 [mesh]
-name = motor_base
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = motor
-material = actuator_mat
+name = motor
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 9
 [/mesh]
 
 [mesh]
-name = motor_shoulder
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = motor
-material = actuator_mat
+name = motor
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 10
 [/mesh]
 
 [mesh]
-name = motor_elbow
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = motor
-material = actuator_mat
+name = motor
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 11
 [/mesh]
 
 [mesh]
-name = motor_wrist
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = motor
-material = actuator_mat
+name = motor
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 12
 [/mesh]
 
 [mesh]
 name = shoulder_link
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = shoulder_link
-material = link_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 2
 [/mesh]
 
 [mesh]
 name = elbow_link
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = elbow_link
-material = link_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 3
 [/mesh]
 
 [mesh]
 name = wrist_link
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = wrist_link
-material = link_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 4
 [/mesh]
 
 [mesh]
 name = tool_interface
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = tool_interface
-material = actuator_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 4
 [/mesh]
 
 [mesh]
 name = gripper_body
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = gripper_body
-material = end_tool_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 8
 [/mesh]
 
 [mesh]
 name = left_finger
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = left_finger
-material = end_tool_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 5
 [/mesh]
 
 [mesh]
 name = right_finger
-geometry_subdirectory = stl/robot_sample
-material_subdirectory = materials/robot_sample
-geometry = right_finger
-material = end_tool_mat
+mesh_subdirectory = sample_robot_scene/meshes
 coordinate_id = 6
 [/mesh]

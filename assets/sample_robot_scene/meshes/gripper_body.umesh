@@ -1,0 +1,6 @@
+version = 1
+
+geometry_subdirectory = sample_robot_scene/geometries
+geometry_resource_name = gripper_body
+material_subdirectory = sample_robot_scene/materials
+material_resource_name = end_tool_mat

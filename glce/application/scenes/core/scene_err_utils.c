@@ -11,7 +11,7 @@
 
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
-#include "application/model_framework/core/model_framework_types.h"
+#include "engine/model_3d/core/model_3d_types.h"
 
 #include "application/scenes/core/scene_types.h"
 
@@ -37,31 +37,6 @@ const char* scene_result_to_str(scene_result_t result_) {
         return STRINGIFY(SCENE_UNDEFINED_ERROR);
     default:
         return STRINGIFY(SCENE_UNDEFINED_ERROR);
-    }
-}
-
-scene_result_t scene_result_convert_model_framework(model_framework_result_t result_) {
-    switch(result_) {
-    case MODEL_FRAMEWORK_SUCCESS:
-        return SCENE_SUCCESS;
-    case MODEL_FRAMEWORK_INVALID_ARGUMENT:
-        return SCENE_INVALID_ARGUMENT;
-    case MODEL_FRAMEWORK_RUNTIME_ERROR:
-        return SCENE_RUNTIME_ERROR;
-    case MODEL_FRAMEWORK_NO_MEMORY:
-        return SCENE_NO_MEMORY;
-    case MODEL_FRAMEWORK_LIMIT_EXCEEDED:
-        return SCENE_LIMIT_EXCEEDED;
-    case MODEL_FRAMEWORK_BAD_OPERATION:
-        return SCENE_BAD_OPERATION;
-    case MODEL_FRAMEWORK_DATA_CORRUPTED:
-        return SCENE_DATA_CORRUPTED;
-    case MODEL_FRAMEWORK_OVERFLOW:
-        return SCENE_OVERFLOW;
-    case MODEL_FRAMEWORK_UNDEFINED_ERROR:
-        return SCENE_UNDEFINED_ERROR;
-    default:
-        return SCENE_UNDEFINED_ERROR;
     }
 }
 
@@ -281,6 +256,32 @@ scene_result_t scene_result_convert_resource_pipeline(resource_pipeline_result_t
         return SCENE_RUNTIME_ERROR;
     case RESOURCE_PIPELINE_UNDEFINED_ERROR:
         return SCENE_UNDEFINED_ERROR;
+    default:
+        return SCENE_UNDEFINED_ERROR;
+    }
+}
+
+scene_result_t scene_result_convert_model_3d(model_3d_result_t result_) {
+    switch(result_) {
+    case MODEL_3D_SUCCESS:
+        return SCENE_SUCCESS;
+    case MODEL_3D_INVALID_ARGUMENT:
+        return SCENE_INVALID_ARGUMENT;
+    case MODEL_3D_RUNTIME_ERROR:
+        return SCENE_RUNTIME_ERROR;
+    case MODEL_3D_NO_MEMORY:
+        return SCENE_NO_MEMORY;
+    case MODEL_3D_LIMIT_EXCEEDED:
+        return SCENE_LIMIT_EXCEEDED;
+    case MODEL_3D_BAD_OPERATION:
+        return SCENE_BAD_OPERATION;
+    case MODEL_3D_DATA_CORRUPTED:
+        return SCENE_DATA_CORRUPTED;
+    case MODEL_3D_OVERFLOW:
+        return SCENE_OVERFLOW;
+    case MODEL_3D_UNSUPPORTED_FILE:
+        return SCENE_RUNTIME_ERROR;
+    case MODEL_3D_UNDEFINED_ERROR:
     default:
         return SCENE_UNDEFINED_ERROR;
     }

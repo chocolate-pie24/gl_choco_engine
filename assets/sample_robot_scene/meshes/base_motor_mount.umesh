@@ -1,0 +1,6 @@
+version = 1
+
+geometry_subdirectory = sample_robot_scene/geometries
+geometry_resource_name = base_motor_mount
+material_subdirectory = sample_robot_scene/materials
+material_resource_name = link_mat
