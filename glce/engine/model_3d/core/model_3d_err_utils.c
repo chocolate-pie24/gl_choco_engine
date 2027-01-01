@@ -16,6 +16,8 @@
 #include "engine/systems/renderer/resources/meshes/core/mesh_types.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
+#include "engine/systems/renderer/render_packet/core/render_packet_types.h"
+
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
 #include "engine/model_3d/core/model_3d_types.h"
@@ -294,6 +296,31 @@ model_3d_result_t model_3d_result_convert_glce_config_utility(glce_config_utilit
         return MODEL_3D_UNDEFINED_ERROR;
     case GLCE_CONFIG_UTILITY_UNSUPPORTED_FORMAT:
         return MODEL_3D_UNSUPPORTED_FILE;
+    default:
+        return MODEL_3D_UNDEFINED_ERROR;
+    }
+}
+
+model_3d_result_t model_3d_result_convert_render_packet(render_packet_result_t result_) {
+    switch(result_) {
+    case RENDER_PACKET_SUCCESS:
+        return MODEL_3D_SUCCESS;
+    case RENDER_PACKET_INVALID_ARGUMENT:
+        return MODEL_3D_INVALID_ARGUMENT;
+    case RENDER_PACKET_RUNTIME_ERROR:
+        return MODEL_3D_RUNTIME_ERROR;
+    case RENDER_PACKET_OVERFLOW:
+        return MODEL_3D_OVERFLOW;
+    case RENDER_PACKET_BAD_OPERATION:
+        return MODEL_3D_BAD_OPERATION;
+    case RENDER_PACKET_DATA_CORRUPTED:
+        return MODEL_3D_DATA_CORRUPTED;
+    case RENDER_PACKET_NO_MEMORY:
+        return MODEL_3D_NO_MEMORY;
+    case RENDER_PACKET_LIMIT_EXCEEDED:
+        return MODEL_3D_LIMIT_EXCEEDED;
+    case RENDER_PACKET_UNDEFINED_ERROR:
+        return MODEL_3D_UNDEFINED_ERROR;
     default:
         return MODEL_3D_UNDEFINED_ERROR;
     }

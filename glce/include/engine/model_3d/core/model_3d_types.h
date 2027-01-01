@@ -10,6 +10,7 @@ extern "C" {
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <stddef.h>
 
 #include "engine/core/geometry_primitive/vertex.h"
 
@@ -38,6 +39,11 @@ typedef struct {
     vec3f_t translate;
     vec3f_t rotation;
 } model_3d_coordinate_t;
+
+typedef struct {
+    size_t untextured_mesh_count;
+    size_t line_mesh_count;
+} untextured_model_draw_request_count_t;
 
 bool model_3d_type_is_valid(model_3d_type_t type_);
 

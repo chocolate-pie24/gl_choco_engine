@@ -211,6 +211,11 @@ model_3d_result_t model_3d_config_loader_load(const char* asset_root_path_, cons
     tmp_config->model_type = model_type_;
     tmp_config->coordinate_count = coordinate_count;
     tmp_config->mesh_count = mesh_count;
+    if(!model_3d_config_is_valid(tmp_config)) {
+        ret = MODEL_3D_UNSUPPORTED_FILE;
+        ERROR_MESSAGE("model_3d_config_loader_load(%s) - Unsupported file.", model_3d_result_to_str(ret));
+        goto cleanup;
+    }
 
     *out_config_ = tmp_config;
     tmp_config = NULL;
@@ -243,6 +248,13 @@ void model_3d_config_destroy(model_3d_config_t** config_) {
     if(NULL == config_ || NULL == *config_) {
         return;
     }
+#if defined(DEBUG_BUILD) || defined(TEST_BUILD)
+    if(!model_3d_config_is_valid(*config_)) {
+        ERROR_MESSAGE("model_3d_config_destroy(%s) - Provided *config_ is corrupted.", model_3d_result_to_str(MODEL_3D_DATA_CORRUPTED));
+        return;
+    }
+#endif
+
     if(NULL != (*config_)->coordinates) {
         general_allocator_free((void**)&(*config_)->coordinates, GENERAL_ALLOCATOR_MEMORY_TAG_MODEL_3D);
     }
@@ -283,6 +295,7 @@ bool model_3d_mesh_binding_definition_is_valid(const model_3d_mesh_binding_defin
 }
 
 // AI(Chat GPT) Generated.
+// configファイルはuntrusted boundaryであるためENABLE_VALID_DEEPは使用せず全ビルド条件でDEEP validationを行う
 bool model_3d_config_is_valid(const model_3d_config_t* config_) {
     size_t allocation_size = 0;
 
@@ -346,6 +359,11 @@ bool model_3d_config_is_valid(const model_3d_config_t* config_) {
     for(size_t i = 0; i != config_->mesh_count; ++i) {
         if(!model_3d_mesh_binding_definition_is_valid(
                 &config_->mesh_bindings[i])) {
+            return false;
+        }
+
+        if(config_->coordinate_count <
+        config_->mesh_bindings[i].coordinate_id) {
             return false;
         }
     }

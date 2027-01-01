@@ -21,6 +21,8 @@ extern "C" {
 #include "engine/systems/renderer/resources/meshes/core/mesh_types.h"
 #include "engine/systems/renderer/resources/pipelines/core/resource_pipeline_types.h"
 
+#include "engine/systems/renderer/render_packet/core/render_packet_types.h"
+
 #include "engine/systems/renderer/renderer_frontend/core/renderer_frontend_types.h"
 
 #include "engine/model_3d/core/model_3d_types.h"
@@ -46,6 +48,8 @@ model_3d_result_t model_3d_result_convert_fs_stream(fs_stream_result_t result_);
 model_3d_result_t model_3d_result_convert_fs_path(fs_path_result_t result_);
 
 model_3d_result_t model_3d_result_convert_glce_config_utility(glce_config_utility_result_t result_);
+
+model_3d_result_t model_3d_result_convert_render_packet(render_packet_result_t result_);
 
 #ifdef __cplusplus
 }

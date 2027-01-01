@@ -11980,3 +11980,89 @@ Debug Mesh再取得時に発生する不要なVertex生成の解消は、今回�
 ### Implementation / Verification
 
 `glce_source_context(20261230-072010).txt`の関連Sourceを静的確認した。対象Static GeometryのLocal AABB保持、Mesh Config Loaderからの生成指定廃止、および既存Sceneの明示的なDebug Mesh生成・解放経路を確認済み。添付されたAsset仕様書・Converterに廃止対象の指定がないことを確認し、実際のMesh Config修正については開発者の完了報告に基づく。本追記に伴う追加Source変更、Build / GPU実行、Commit結果の確認は行っていない。
+
+---
+
+## Decision: Model 3Dを型別Facadeで公開し、Config Loader・Mesh Map・Transform TreeをDomain内部へ閉じる
+
+**Status:** Accepted / Partially Implemented  
+**Date:** 2027-01-01  
+**Scope:** TODO-015 / TODO-052 / TODO-084 Phase 3 / Model 3D Domain Boundary
+
+### Decision
+
+- 汎用Model Frameworkは `engine/model_3d/` に独立Domainとして配置し、Rendererの公開APIに依存する。Rendererからの逆依存およびModel Registryは導入しない。
+- Untextured Model / Textured Modelは独立Vertical Sliceであり、型別Facade（`untextured_model.h/.c`、将来 `textured_model.h/.c`）をDomain直下に設ける。共通のResult Code等は従来の規則に沿いPublic側の `core/model_3d_types.h` に配置する。単一 `model_3d.h/.c` やUmbrella Headerを強制しない。
+- Facadeが個体のMesh MapおよびTransform Treeを別々のObjectとして所有する。CreateではAsset指定に基づきConfigを一度Loadし、Map / Treeを生成後にConfigを破棄する。Destroyは両者のLifetimeを統括する。MapにTreeや初期Tree Templateを内包させない。
+- Config Loader、Mesh Map、Transform TreeはDomain Privateとし、ApplicationはModelの公開Facadeを通じて生成・破棄・姿勢操作・描画要求追加・容量算定を行う。Map / Treeの内部構造や生成順を公開しない。Private Headerは実装側に置き、内部Struct共有の必要がない限り `internal/` を設けない。
+- 個体ごとにMap / Treeを所有し、実Geometry / Material等の共有は既存Renderer側のRegistryとReference Countに委ねる。CPU側のMapを複数個体で共有する仕組みは実需要を確認してから検討する。
+- Robot固有の関節意味・制御・入力、Camera / Light / Scene全体の表示制御・Render Packet LifecycleはApplicationに残す。
+- Model Configは型別Asset（`.umesh_model`、Textured側 `.tmesh_model`）を選択し、座標定義とMesh Asset参照・Coordinate IDのBindingを一つのConfigとして保持する。個別Geometry / Material / TextureのFile解釈をModel Domainに持ち込まない。Debug Meshの生成・サイズ・表示はAsset Configに含めない。
+
+### Context / Rationale
+
+旧Application Model FrameworkではConfig、共有Resource Map、初期Tree、Model個体の操作とDraw Request反復がApplicationに流出していた。Map・Tree・Loaderを独立した責務として設計し直したが、独立モジュールの構築を利用者に意識させる必要はない。
+
+Domain内部で責務を分離することと、外部への公開窓口を分割することは別問題である。FacadeにLifecycle統括と描画要求の窓口を集約しながら、型別Vertical Sliceと共通Moduleの分離を維持することで、Applicationの依存を減らし、内部構造変更を外部から隠蔽できる。
+
+Facadeにまとめる際にMapへTreeを戻す案、Map CreateからTreeを複数Outputで生成する案、Domain全体を単一Headerへ集約する案も検討した。生成の利便性はFacadeで解決できるため、Mapの責務拡大や不要な共通型・集約Headerを採用する必要はない。Headerの公開は型別Facadeと共通Public型に限定し、C言語のAPI命名は所属Domain / 型別機能が明確になるよう維持する。
+
+### Consequences / Supersession
+
+2026-10-30以降のResource Mapによる初期Transform Tree Template所有・SceneでのTree Clone/Binding取得、および2026-12-25「ModelはMeshと座標階層を組み合わせる上位Domainとし、Rendererへ逆依存させない」の共有Map＋初期Tree所有案を、新Facade / 個体別Map・Tree所有へ置き換える。組立てとMesh Resource管理の分離、型別Mesh・Model、Rendererへの逆依存禁止、Resource Registryでの共有は維持する。
+
+単一 `.glce_model` 維持という旧拡張子案は、型別Model Assetへ置き換える。Facadeの正確な公開API引数・形式仕様・Validation深さは該当実装で確定する。旧Application FrameworkはSample Robotを移行してから削除する。
+
+## Decision: 固定TopologyのTransform TreeをCoordinate ID直接参照の配列で構成する
+
+**Status:** Accepted / Implemented (局所実装)  
+**Date:** 2027-01-01  
+**Scope:** Model 3D / Transform Tree
+
+### Decision
+
+- Treeは連続したCoordinate配列を所有し、Coordinate IDを配列Indexと一致させる。入力IDは1〜N、順不同を許す。一意性と範囲により連番の成立を保証し、ID 0はTree生成時に暗黙生成する。Rootも通常の姿勢更新対象となる。
+- Parent Coordinate IDを保持し、生成時に親の存在・全CoordinateからのRoot到達性・循環なしを検査する。不正な入力TopologyはInvalid Argumentとして拒否し、Recoverable FailureのCleanupを実行する。
+- Local MatrixはT×R、角度はdegree、World Matrixは対象CoordinateからRootまで親を辿って合成する。Cloneは独立したTreeとRoot姿勢を持つ。
+- Topologyは生成時に確定させる。固定Topologyなのでfirst-child / next-sibling等のPointer結合、NodeごとのAllocationやID検索は不要。Dynamic Reparenting・Cacheは必要性が具体化した段階で評価する。
+- 外部数値のfinite検証はLoaderの受理時に行い、Treeへのコピー・姿勢SetterではTrusted Boundaryとして重複検査しない。Topologyの受理時検査と内部診断のResult validationは区別する。RELEASEで不要な診断を常時実行せず、Allocatorの汎用APIは変更しない。
+
+### Rationale / Consequences
+
+旧Pointer Treeは子・兄弟の走査やID探索を前提にしていた。今回の用途は固定座標階層と個体姿勢更新であり、ID直接参照と親Chainだけで必要な操作を成立させられる。構造・Allocation・探索を簡素化しながら、非連続・重複IDや循環参照を生成時に拒否できる。以前のTree表現選択は本Decisionの対象に限って置き換える。
+
+## Decision: Debug AxisはScene所有のUnit Axis Meshを共有し、Modelの描画時に借用する
+
+**Status:** Accepted / Implementation Deferred (初回Model・Scene移行後)  
+**Date:** 2027-01-01  
+**Scope:** Model 3D / Renderer Frontend / Scene / Debug Axis
+
+### Decision
+
+- Axisは座標系・姿勢の可視化であり、特定MeshのGeometryやAABBに従属するResourceではない。Mesh非依存の単位長X / Y / Z RGB Untextured Meshを生成・取得する共通API（名称候補 `renderer_frontend_unit_axis_mesh_create`）を整備する。基本形状・色・寸法比は従来のAxisを踏襲する。
+- 必要なSceneが3本を一組として生成・取得し、利用権を保持する。ModelやMesh MapはAxis Meshを所有せず、同Sceneの単体Mesh・複数Modelが描画時に借用する。SceneはPacketが描画で消費されるまでRightを保持してからReleaseする。Renderer Registryが実Resourceを所有する既存契約は変えない。
+- Geometryの生成と表示寸法の決定を分け、`axis_matrix = coordinate_world_matrix * uniform_scale(axis_length)` で描画時にScaleを適用する。ScaleはTree、通常Mesh、Debug AABBに影響させない。単体Meshでは従来のLocal AABB由来の寸法を維持し、Modelでは構成Meshから得たAxis候補寸法の最小値を共通表示長とする従来方針を継承する。具体的な70%規則の扱い・例外寸法・Root表示の範囲は後続実装時に確認する。
+- Modelの既存公開 `render_packet_push` にScene所有の借用Axis Mesh配列（`const untextured_mesh_t axis_meshes_[3]` 相当）を追加する。NULLならAxisをPushしない。通常Mesh・AABBを含む一括Pushの窓口を維持し、Axis専用の公開Push APIを追加しない。
+- Model内部ではTransform Treeの対象Coordinateを反復し、Meshを持たないTCP等も描画する。一つのCoordinateに複数MeshがBindingされてもAxisを重複Pushしない。World Matrixを取得し、既存 `render_packet_untextured_mesh_push` を利用する。Render PacketはMesh値と行列をコピーするだけで利用権を取得しない。Count算定では3本 × 表示対象Coordinate数を考慮する。
+- AABBは幾何情報とその可視化を区別する従来方針を維持し、Debug AABB Meshは対応するMesh Mapが必要に応じて取得・保持する。Axis MeshだけをScene所有へ変更する。
+
+### Rationale
+
+既存Axis生成経路は元MeshのLocal AABBから寸法を決めて実寸Geometryを生成するが、座標系の表示寸法は描画時Uniform Scaleで表現できる。単位長の3本をSceneで共有すれば、Model個体や座標ごとの取得・解放、Axis Meshの配列をMapに持つ必要がなくなる。Global Builtin常設やAxis専用Registryは現段階で必要ない。
+
+公開のAxis専用Pushを分ける案も検討したが、Sceneは1セットを渡すかNULLで表示を止めるだけでよい。通常のModel Pushに借用引数を追加する方が利用者が知るAPIを少なくできる。Modelが座標反復と姿勢合成を担うため、Facadeの情報隠蔽も維持できる。
+
+### Consequences / Implementation Order
+
+2026-12-30の「Static GeometryのLocal AABB保持を必須化し、Debug AABB / Debug Axisを独立したRuntime生成Resourceとする」のうち、Axis生成が入力Meshに依存する契約を本Decisionで置き換える。Local AABB必須化、Debug MeshのAsset Config指定廃止、Runtime生成・既存Mesh描画経路の利用は維持する。
+
+1. AxisなしでModel 3Dを完成する。
+2. Sample Robotを新Facadeに接続し、旧Application Model Frameworkを削除する。
+3. Unit Axis関連APIを整備し、STL Viewerを新描画形式へ移行する。BrokenStoneSlab等の既存利用箇所も移行し、全利用箇所の移行後に旧Mesh依存Axis生成APIを廃止する。
+4. Model 3DにAxis描画を追加し、Sample Robotで復旧・確認する。その後Textured Modelへ展開する。
+
+今回の初回Model / Scene移行ではAxis描画をDone Gateから外す。既存Sceneの旧Axis APIは移行まで維持する。必要なScale Matrix生成・既存ShaderのUniform Scale時の描画、CountとPacket容量、Right Lifetimeを後続で検証する。Managerの再取得時の不要Vertex生成問題は別途Phase 5で扱う。
+
+### Implementation / Verification
+
+最新 `glce_source_context(20261231-230414).txt` ではConfig Loader、配列ベースTransform Tree、公開FacadeのOpaque型とMap / Tree所有Struct、Private Header配置を確認した。Mesh MapはCreate途中であり、Facadeの操作API・Scene接続・Axis新方式は未実装。旧Axis経路は残存している。以前のTree局所試験ではDEBUG / RELEASEで正常系・代表不正ID・Topology等を確認したが、最新全体Build / Link / Scene描画・Failure Injection・Commit / Merge結果は本追記では再検証していない。

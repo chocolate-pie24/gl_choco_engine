@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (c) 2026 chocolate-pie24
 
-#include "engine/model_3d/model_3d_transform_tree.h"
+#include "engine/model_3d/transform_tree/model_3d_transform_tree.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -20,7 +20,11 @@
 
 #include "engine/model_3d/core/model_3d_types.h"
 #include "engine/model_3d/core/model_3d_err_utils.h"
-#include "engine/model_3d/internal/model_3d_transform_tree_internal.h"
+
+struct model_3d_transform_tree {
+    size_t coordinate_count;
+    model_3d_coordinate_t* coordinates;
+};
 
 static bool topology_is_valid(const model_3d_transform_tree_t* tree_);
 
